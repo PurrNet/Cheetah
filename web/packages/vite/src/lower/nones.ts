@@ -6,7 +6,7 @@
  */
 import ts from "@typescript/typescript6";
 import { setByConstructor } from "./always.js";
-import { nothing, type None } from "./maybe.js";
+import { noneIn, nothing, type None } from "./maybe.js";
 
 type Word = "null" | "undefined";
 
@@ -17,15 +17,21 @@ const ELSEWHERE = "elsewhere";
 interface Flow {
     readonly words: Set<Word>;
     readonly from: Set<Flow>;
+    /** What may have no value, and is given as what always has one: `this.names[i]!`. */
+    readonly unsaid: ts.Expression[];
+    /** The place it is of. */
+    readonly at?: ts.Node;
 }
 
 export class Nones {
     private readonly places = new Map<ts.Node, Flow>();
     private readonly given = new Map<ts.Node, Flow>();
-    private readonly elsewhere: Flow = { words: new Set(), from: new Set() };
+    private readonly elsewhere: Flow = flowOf();
     private readonly strict: boolean;
     /** The lines that ask for one of the two alone: `=== undefined`. */
     private readonly asked: { readonly word: Word; readonly of: Flow }[] = [];
+    /** All that what is asked for a word may have come from, by the word. */
+    private readonly asksOf = new Map<Word, ReadonlySet<Flow>>();
     private isRead = false;
     /** Whether any file has the word `undefined`. */
     private says: boolean | undefined;
@@ -38,9 +44,27 @@ export class Nones {
     /** What `node` is where it has no value: null where no line leaves it without one. */
     of(node: ts.Expression): None | null {
         this.readAll();
-        const to: Flow = { words: new Set(), from: new Set() };
+        const to = flowOf();
         this.flow(to, node);
         return this.wordOf(to);
+    }
+
+    /** What `node` may be that its type doesn't say: undefined, of `name` after `const name: string = this.names[i]!`. */
+    unsaid(node: ts.Expression): "null" | "undefined" | null {
+        while (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
+        if (ts.isElementAccessExpression(node)) return null; // (Asked itself)
+        this.readAll();
+        const first = flowOf(), seen = new Set([first]);
+        this.flow(first, node);
+        for (const of of seen) {
+            for (const e of of.unsaid) {
+                const none = noneIn(this.checker.getTypeAtLocation(e)) ?? (ts.isElementAccessExpression(e) && this.checker.isArrayType(this.checker.getTypeAtLocation(e.expression)) ? "undefined" : null);
+                if (none) return none === "null" ? none : "undefined";
+            }
+            // (A place whose type says it is asked before it's given on. What a list has comes from all over)
+            for (const from of of.from) if (from !== this.elsewhere && !(from.at && !ts.isFunctionLike(from.at) && noneIn(this.checker.getTypeAtLocation(from.at)))) seen.add(from);
+        }
+        return null;
     }
 
     /** Whether the page has to read the field `place` as undefined where it names nothing: some line asks for that, and none for null. */
@@ -48,8 +72,15 @@ export class Nones {
         this.says ??= this.sources.some(f => f.text.includes("undefined"));
         if (!this.says) return false;
         this.readAll();
-        const to = this.at({ place }), asks = new Set(this.asked.filter(({ of }) => behind(of).has(to)).map(({ word }) => word));
-        return asks.has("undefined") && !asks.has("null") && this.wordOf(to) === "undefined";
+        const to = this.at({ place });
+        return this.isAsked("undefined", to) && !this.isAsked("null", to) && this.wordOf(to) === "undefined";
+    }
+
+    /** Whether some line asks for `word` alone of what may have come from `flow`. */
+    private isAsked(word: Word, flow: Flow): boolean {
+        let asks = this.asksOf.get(word);
+        if (!asks) this.asksOf.set(word, asks = behind(...this.asked.filter(a => a.word === word).map(a => a.of)));
+        return asks.has(flow);
     }
 
     private readAll(): void {
@@ -69,7 +100,7 @@ export class Nones {
         if (source === ELSEWHERE) return this.elsewhere;
         const [of, key] = "place" in source ? [this.places, source.place] : [this.given, source.gives];
         let flow = of.get(key);
-        if (!flow) of.set(key, flow = { words: new Set(), from: new Set() });
+        if (!flow) of.set(key, flow = flowOf(key));
         return flow;
     }
 
@@ -102,7 +133,7 @@ export class Nones {
         for (const [one, other] of [[node.left, node.right], [node.right, node.left]] as const) {
             const word = nothing(one) ?? (ts.isTypeOfExpression(other) && ts.isStringLiteralLike(one) && one.text === "undefined" ? "undefined" : null);
             if (!word) continue;
-            const of: Flow = { words: new Set(), from: new Set() };
+            const of = flowOf();
             this.flow(of, ts.isTypeOfExpression(other) ? other.expression : other);
             this.asked.push({ word, of });
         }
@@ -201,6 +232,7 @@ export class Nones {
 
     /** Whatever `node` may be without a value, to `to`. */
     private flow(to: Flow, node: ts.Expression): void {
+        if (ts.isNonNullExpression(node) || ts.isAsExpression(node)) to.unsaid.push(node.expression);
         if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isNonNullExpression(node) || ts.isAwaitExpression(node) || ts.isSpreadElement(node)) return this.flow(to, node.expression);
         if (node.kind === ts.SyntaxKind.NullKeyword) return void to.words.add("null");
         if (ts.isVoidExpression(node) || ts.isIdentifier(node) && node.text === "undefined") return void to.words.add("undefined");
@@ -212,6 +244,7 @@ export class Nones {
         if (ts.isOptionalChain(node)) to.words.add("undefined");
         if (ts.isElementAccessExpression(node)) {
             to.words.add("undefined");
+            to.unsaid.push(node);
             return void to.from.add(this.elsewhere);
         }
         if (ts.isCallExpression(node)) return this.gives(to, node);
@@ -252,9 +285,13 @@ export class Nones {
     }
 }
 
-/** `flow`, and all that it may have come from. */
-function behind(flow: Flow): Set<Flow> {
-    const seen = new Set<Flow>([flow]);
+function flowOf(at?: ts.Node): Flow {
+    return { words: new Set(), from: new Set(), unsaid: [], ...(at ? { at } : {}) };
+}
+
+/** `flows`, and all that they may have come from. */
+function behind(...flows: readonly Flow[]): Set<Flow> {
+    const seen = new Set<Flow>(flows);
     for (const of of seen) for (const from of of.from) seen.add(from);
     return seen;
 }

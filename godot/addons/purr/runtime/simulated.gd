@@ -6,6 +6,7 @@
 ##   #@on(damaged) @local @verified                       # handles it on this machine, once the server confirms it
 ##   #@on_changed(hp)                                     # runs when a field changes (with @local and @verified too)
 ##   #@command @with_ownership                            # a command its owner sends (@sender: anyone, and it is told who)
+##   #@should_predict                                     # says whether the machine of the player it's given predicts this node
 ## These are calls, in any script:
 ##   Simulated.send_command(arena.rename, [3])            # sends a command from this machine
 ##   Simulated.local(player.damaged, _flash)              # hears a node's signal from a script that isn't simulated
@@ -416,7 +417,7 @@ static func _data() -> PurrData:
 	var state := _state()
 	if not state.has("data"):
 		var made := PurrData.new()
-		var path := PurrRunner.default_game_folder().path_join("godot.json")
+		var path := PurrRunner.map_file(PurrRunner.default_game_folder())
 		var built: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 		if built is Dictionary:
 			made.read(built.get("data", {}))

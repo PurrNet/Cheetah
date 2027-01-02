@@ -1,0 +1,6 @@
+// expect: 'glow' is a local field of 'Lamp', so the match can't use it
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+component Lamp { bool on; local float glow; }
+predict Lit(Lamp lamp, PlayerID player) { return lamp.glow > 1; }

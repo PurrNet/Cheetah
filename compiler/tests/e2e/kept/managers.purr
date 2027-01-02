@@ -1,0 +1,107 @@
+// Managers and singletons, which are predicted where something near goes by them: a wind the match changes, one that is
+// read, one a command writes, one made of all there is, and one only heroes write. Tasks and timers too
+
+component Leaf { [Position] float2 at; int blown; int number; [Native] long tainted; }
+component Lamp { [Position] float2 at; bool lit; int until; int times; [Native] long tainted; [Native] long touched; }
+singleton Wind { float2 way; int until; int turns; }
+singleton Orders { int given; int last; float strength; }
+singleton Census { int leaves; float2 middle; int lit; [Native] long tainted; }
+singleton Steps { int all; [Native] long tainted; }
+local singleton Desk { bool send; int amount; }
+
+event(EarlySpawned) Fill(with Main, mut Wind wind, mut Orders orders)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    wind.until = 30;
+    orders.strength = 1;
+    for (var i = 0; i < 20; i++) Spawn(Leaf { at = Anywhere(random, 38), number = i });
+    for (var i = 0; i < 6; i++) Spawn(Lamp { at = Anywhere(random, 38), until = 10 + random.NextInt(100) });
+}
+
+system Blow(mut Wind wind)
+{
+    wind.until -= 1;
+    if (wind.until > 0) return;
+    wind.until = 20 + Random.NextInt(120);
+    wind.turns += 1;
+    wind.way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.1;
+}
+
+[After(Blow)]
+system Drift(mut Leaf leaf, Wind wind, Orders orders)
+{
+    leaf.at = float2(Closer(leaf.at.x + wind.way.x * orders.strength), Closer(leaf.at.y + wind.way.y * orders.strength));
+    leaf.blown += 1;
+}
+
+[After(Blow), Before(Drive)]
+system Push(mut Hero hero, Wind wind, Orders orders)
+{
+    hero.pushed += wind.way * orders.strength * 0.3;
+    if (orders.given % 2 == 1) hero.health -= 0.01;
+}
+
+command(int amount) Order(mut Orders orders, PlayerID sender)
+{
+    orders.given += 1;
+    orders.last = amount;
+    orders.strength = 0.5 + (amount % 4) * 0.5;
+}
+
+view Say(mut Desk desk)
+{
+    if (!desk.send) return;
+    desk.send = false;
+    Order(desk.amount);
+}
+
+[After(Drift)]
+system Count(mut Census census, query (Leaf leaf) leaves, query (Lamp lamp) lamps)
+{
+    census.leaves = 0;
+    census.lit = 0;
+    census.middle = float2(0, 0);
+    foreach (var row in leaves) { census.leaves += 1; if (row.leaf.at.x > 0) census.middle.x += 1; else census.middle.y += 1; }
+    foreach (var row in lamps) if (row.lamp.lit) census.lit += 1;
+}
+
+system Mark(mut Census census, with Main, query (with Leaf, with Far) leaves, query (with Lamp, with Far) lamps, query (Leaf l) blown, query (Lamp l) lit, Time time)
+{
+    foreach (var row in blown) if (row.l.tainted != 0) census.tainted = time.tick + 1;
+    foreach (var row in lit) if (row.l.tainted != 0) census.tainted = time.tick + 1;
+    foreach (var row in leaves) census.tainted = time.tick + 1;
+    foreach (var row in lamps) census.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Tally(mut Steps steps, Hero hero, query (Hero h) heroes, Time time)
+{
+    steps.all += 1 + hero.number;
+    foreach (var row in heroes) if (row.h.tainted != 0 || AtEdge(row.h.at, hero.at)) steps.tainted = time.tick + 1; // One a machine may not predict yet
+}
+
+async void Shine(mut Lamp lamp, Time time)
+{
+    await Wait.Ticks(15);
+    lamp.lit = false;
+    lamp.touched = time.tick + 1; // A task goes on in predicted ticks, whoever is far
+}
+
+system Light(mut Lamp lamp, Time time)
+{
+    lamp.until -= 1;
+    if (lamp.until > 0) return;
+    lamp.until = 90 + Random.NextInt(200);
+    lamp.lit = true;
+    lamp.times += 1;
+    Shine(lamp, time);
+}
+
+view LookLeafs(Leaf it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookLamps(Lamp it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of)
+predict Lit(Lamp lamp, PlayerID player) { return lamp.times % 2 == 0; }
+predict Right(Leaf leaf, PlayerID player) { return leaf.at.x > 0; }
+#endif

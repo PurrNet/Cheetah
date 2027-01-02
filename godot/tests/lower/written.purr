@@ -73,3 +73,5 @@ namespace Godot
         return $"[P: {box.position}, S: {box.size}]";
     }
 }
+
+// plain values: 

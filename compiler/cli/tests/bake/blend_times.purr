@@ -1,0 +1,36 @@
+asset List<byte> S_C_walk = "walk.clip";
+data Animator.Clip C_walk
+{
+    length = 1, loop = true, rate = 1, frames = 2, tracks = 1,
+    trackOf = [0],
+    samples = S_C_walk,
+}
+
+asset List<byte> S_C_run = "walk.clip";
+data Animator.Clip C_run
+{
+    length = 0.600000024, loop = true, rate = 1.66666663, frames = 2, tracks = 1,
+    trackOf = [0],
+    samples = S_C_run,
+}
+
+data Animator.Controller K_mover
+{
+    parameters = [Animator.Parameter { hash = -1931733373 }, Animator.Parameter { hash = -69523947 }],
+    parameterNames = ["x", "y"],
+    layers = [Animator.Layer { hash = 1619415391 }],
+    layerNames = ["Base"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { motion = 3, transitions = 1, hash = 1326225478, pathHash = -1624498838 }, Animator.State { motion = 4, hash = -2146256263, pathHash = 1345470293 }],
+    stateNames = ["Move", "Turn"],
+    statePaths = ["Base.Move", "Base.Turn"],
+    stateTags = ["", ""],
+    transitions = [Animator.Transition { destination = 1, duration = 0.200000003, conditions = 1 }],
+    conditions = [Animator.Condition { mode = Animator.ConditionMode.LessOrEqual, threshold = 0.200100005, of = Animator.Measure.Ends }],
+    motions = [Animator.MotionNode { clip = Animator.Clip.C_walk }, Animator.MotionNode { clip = Animator.Clip.C_run }, Animator.MotionNode { kind = Animator.MotionKind.Nearest, parameterX = 1, goes = Animator.Goes.Shown, carries = Animator.Carries.Place, reads = Animator.Reads.Last, children = 2, clock = 0 }, Animator.MotionNode { kind = Animator.MotionKind.Blend1D, parameterX = 0, goes = Animator.Goes.Between, reads = Animator.Reads.First, firstChild = 2, children = 3, clock = 7 }, Animator.MotionNode { kind = Animator.MotionKind.Blend1D, parameterX = 0, cycle = 1.25, reads = Animator.Reads.Last, firstChild = 5, children = 2 }],
+    children = [Animator.Child { }, Animator.Child { motion = 1, position = float2(1, 0) }, Animator.Child { }, Animator.Child { motion = 1, position = float2(1, 0) }, Animator.Child { motion = 2, position = float2(2, 0) }, Animator.Child { }, Animator.Child { motion = 1, position = float2(1, 0) }],
+    blendClocks = 17,
+    bones = [Animator.Bone { position = float3(0, 1, 0) }],
+    boneNames = ["Hips"],
+}
+

@@ -73,7 +73,11 @@ typedef struct body {
     bool lock_y;
     bool paused;
     float step_sleep_time;
+    purr_float3 early; // Only in a game that asks where a body's weight is (box2d.purr), and nothing here goes by it
 } body;
+
+// What every game's Body has, its padding too: notes and keys are of this much
+#define BODY_BYTES 104
 
 typedef struct box {
     purr_float2 size;
@@ -143,7 +147,7 @@ typedef struct physics {
     bool sleeping;
     bool per_body; // Physics.touchesPerBody
     bool damp_first;
-    uint8_t unused0[1];
+    bool keeps_speed; // Physics.keepsSpeed
     int32_t bodies;
     int32_t shapes;
     uint8_t unused1[4];
@@ -170,7 +174,8 @@ typedef struct physics {
     purr_map fixtures;
     purr_list topology;
     bool topology_changed;
-    uint8_t topology_padding[7];
+    bool mixed; // Whether a shape was ever told to mix otherwise than usual (mixing.inc)
+    uint8_t topology_padding[6];
     int64_t shard_moves; // Shards.moves as the last tick had it
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
@@ -178,7 +183,7 @@ typedef struct physics {
     purr_map pieces;       // Each collider of several shapes, by its entity
 } physics;
 
-_Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
+_Static_assert(sizeof(body) == 112 && offsetof(body, early) == 100 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
                    && sizeof(circle) == 28 && sizeof(touch) == 72 && sizeof(blow) == 56 && sizeof(met) == 40
                    && sizeof(physics) == 472 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
                "box2d.purr's types changed: these are theirs");
@@ -186,7 +191,7 @@ _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offse
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 8
                    && offsetof(physics, contact_stiffness) == 12 && offsetof(physics, contact_damping) == 16
                    && offsetof(physics, contact_speed) == 20 && offsetof(physics, bounce_speed) == 24
-                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32 && offsetof(physics, damp_first) == 34
+                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32 && offsetof(physics, damp_first) == 34 && offsetof(physics, keeps_speed) == 35
                    && offsetof(physics, bodies) == 36 && offsetof(physics, shapes) == 40
                    && offsetof(physics, stamp) == 48 && offsetof(physics, size) == 56
                    && offsetof(physics, moved) == 60 && offsetof(physics, dropped) == 64
@@ -244,7 +249,12 @@ static inline int32_t flags_left(const int32_t flags, const bool asleep)
 #define SHARED_BODIES 2048
 #endif
 
-#define WORLDS 4
+// A server or a client keeps one going. A client that predicts only what's near keeps two, the server's ticks and its
+// own. This is enough for a server and three clients in one program: with too few, each takes another's and ticks start
+// from an image. A world takes memory, so there are more only once one has held what's far
+#define WORLDS 8
+#define WORLDS_UNHELD 4
+static bool ever_held;
 
 typedef struct body_controls {
     int64_t id;
@@ -291,6 +301,7 @@ typedef struct world {
     uint64_t kinds_at;    // ...a body's kind that was known is another, or none
     uint64_t controls_at; // ...a body's controls were put down
     uint64_t shapes_at;   // ...a shape's bytes were put down or forgotten, or all of them were
+    uint64_t shapes_from; // ...or the world was made, or made again from an image
 } world;
 
 static world worlds[WORLDS];
@@ -365,6 +376,10 @@ static remade_shape *remades;
 static int32_t remade_count;
 static int32_t remade_room;
 
+// The touches of one-way platforms (OneWay) whose shapes the running tick took off their bodies: each goes on between
+// those made in their place, if any (through.inc)
+static int32_t through_count;
+
 // The shapes of colliders that are several that went in the running tick, each with its collider (pairs.inc), and
 // whether these and `sheds` are in the order of their handles
 static int32_t piece_count;
@@ -431,6 +446,27 @@ typedef struct new_body {
     purr_float2 impulse;
     float turn;
 } new_body;
+
+// How fast a body spins that was made this tick, and is where its center of mass is no more once its shapes are on it, goes:
+// as its component says, which the step gives it again (give_speeds). Box2D would have it go as fast as the point its center
+// is at by then, and the code that set the speed meant the body, whose shapes were there for it already.
+typedef struct new_speed {
+    int64_t body;
+    purr_float2 velocity;
+} new_speed;
+
+static new_speed *new_speeds;
+static int32_t new_speed_count, new_speed_room;
+
+static void keep_new_speed(const int64_t body, const purr_float2 velocity)
+{
+    if (new_speed_count == new_speed_room) {
+        const int32_t room = new_speed_room ? new_speed_room * 2 : 64;
+        new_speeds = purr_realloc(new_speeds, (size_t)new_speed_room * sizeof *new_speeds, (size_t)room * sizeof *new_speeds);
+        new_speed_room = room;
+    }
+    new_speeds[new_speed_count++] = (new_speed){body, velocity};
+}
 
 static new_body *made;
 static int32_t made_count;
@@ -738,7 +774,7 @@ static void make(world *w, const int workers)
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room);
-    w->kinds_at = w->controls_at = w->shapes_at = moment();
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment();
 }
 
 static void unmake(world *w)
@@ -829,6 +865,7 @@ bool b2t_open(const int64_t stamp)
         abort();
     }
     made_count = made_taken = 0;
+    new_speed_count = 0;
     entered = kinds_moved = controls_moved = false;
     entered_count = 0;
     lull_count = 0;
@@ -836,6 +873,7 @@ bool b2t_open(const int64_t stamp)
     waiter_count = 0;
     shed_count = 0;
     remade_count = 0;
+    through_count = 0;
     said_count = -1;
     piece_count = 0;
     sheds_sorted = false;
@@ -851,17 +889,28 @@ bool b2t_open(const int64_t stamp)
     return false;
 }
 
+// Whether a body of the tick's world keeps its speed where its center of mass moves and where it's off (Physics.keepsSpeed).
+// The world's setting is the program's, and the match says it every tick
+static bool speeds_kept;
+
+void b2t_keep_speeds(const bool keep)
+{
+    speeds_kept = keep;
+    b2World_KeepSpeeds(active->id, keep);
+}
+
 // One of C's worlds, made from a match's image and at its stamp.
 static world *restore(const uint8_t *image, const int32_t size, const int64_t stamp)
 {
     const int workers = workers_now();
     world *w = NULL;
-    for (int i = 0; i < WORLDS && !w; i++) {
+    const int most = ever_held ? WORLDS : WORLDS_UNHELD;
+    for (int i = 0; i < most && !w; i++) {
         if (!worlds[i].made) w = &worlds[i];
     }
-    for (int i = 0; i < WORLDS && !w; i++) { // None to spare: the one a tick had longest ago
+    for (int i = 0; i < most && !w; i++) { // None to spare: the one a tick had longest ago
         bool oldest = true;
-        for (int k = 0; k < WORLDS; k++) oldest = oldest && worlds[i].used <= worlds[k].used;
+        for (int k = 0; k < most; k++) oldest = oldest && worlds[i].used <= worlds[k].used;
         if (oldest) w = &worlds[i];
     }
     // An empty one for a match that starts, and for other workers than it has
@@ -883,7 +932,7 @@ static world *restore(const uint8_t *image, const int32_t size, const int64_t st
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room); // Its bodies are the image's now: none is known
-    w->kinds_at = w->controls_at = w->shapes_at = moment(); // ...and no run is left alone by what was
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment(); // ...and no run is left alone by what was
     w->image_size = size;
     w->before_good = false; // Its next image is written whole
     b2World_SetCustomFilterCallback(w->id, sensor_filter, NULL);
@@ -903,6 +952,7 @@ void b2t_restore(const uint8_t *image, const int32_t size, const int64_t stamp)
 
 static void shed_add(int64_t shape, int64_t body, int64_t chain);
 static int64_t chain_handle(b2ShapeId shape);
+static void through_keep(b2ShapeId shape);
 
 // The shapes of a body that goes, for what the step says of them (pairs.inc): all where `whole`, or a chain's alone
 static void shed_body(const b2BodyId id, const bool whole)
@@ -945,6 +995,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
         const b2ShapeId id = shape_of(active, shapes[i]);
         if (!b2Shape_IsValid(id)) continue;
         shed_add(shapes[i], body_handle(b2Shape_GetBody(id)), chain_handle(id));
+        through_keep(id);
         b2DestroyShape(id, true);
         note('h', &shapes[i], sizeof shapes[i]);
     }
@@ -964,8 +1015,10 @@ void b2t_forget(void)
         free(worlds[i].shape_sources);
         worlds[i] = (world){0};
     }
+    ever_held = false;
     active = NULL;
     asked = NULL;
+    new_speed_count = 0;
     made_count = made_taken = 0;
     entered = kinds_moved = controls_moved = false;
     entered_count = 0;
@@ -975,6 +1028,7 @@ void b2t_forget(void)
     slept = false;
     shed_count = 0;
     remade_count = 0;
+    through_count = 0;
     said_count = -1;
     piece_count = 0;
     sheds_sorted = false;
@@ -1173,6 +1227,7 @@ static bool sync_body(body *b)
         }
         b->id = handle(id.index1, id.generation);
         if (b->id != 0) know(w, id.index1, (uint8_t)(def.type + 1));
+        if (b->spin != 0 && def.type == b2_dynamicBody && !b->asleep && !b->paused) keep_new_speed(b->id, b->velocity);
         did |= 1u;
     } else {
         // What code wrote since the last step, and only that: a body nothing
@@ -1248,7 +1303,7 @@ static bool sync_body(body *b)
         did |= 32u;
     }
     if (did) {
-        note('b', &was, sizeof was);
+        note('b', &was, BODY_BYTES);
         note('d', &did, sizeof did);
     }
     return did & 1u;
@@ -1371,7 +1426,7 @@ static void enter_asked(purr_rows *rows, const physics *p)
     uint64_t key = 0;
     uint64_t content = PURR_HASH_START;
     uint64_t version = PURR_HASH_START;
-    if (keeping && !kinds_moved && purr_rows_same(rows, 0, 0, sizeof(body), &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
+    if (keeping && !kinds_moved && purr_rows_same(rows, 0, 0, BODY_BYTES, &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
     if (kept_has(key)) return;
     bool nothing = true;
     const purr_entity *entities = purr_rows_entities(rows);
@@ -1388,9 +1443,35 @@ static void enter_asked(purr_rows *rows, const physics *p)
     if (nothing) kept_add(key);
 }
 
+// An entity that became this player's in a predicted tick (Prediction.Owned) was far in the ones before, so its body is
+// held still (HoldFar). It's woken where it is, with its component's speeds: it has none in the set it's held in
+static void let_go_near(const purr_rows *rows)
+{
+    const b2World *c = b2GetWorldFromId(active->id);
+    if (!c->holding) return;
+    const uint32_t count = purr_rows_count(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        const b2BodyId id = body_of(active, b.id);
+        if (b.id == 0 || !b2Body_IsValid(id)) continue;
+        const int set = c->bodies.data[id.index1 - 1].setIndex;
+        if (set < b2_firstSleepingSet || !c->solverSets.data[set].held) continue;
+        note('y', &b.id, sizeof b.id);
+        note('y', &b.velocity, sizeof b.velocity);
+        note('y', &b.spin, sizeof b.spin);
+        b2Body_SetAwake(id, true);
+        if (!numbers_good(&b)) continue; // Enter puts them right
+        b2Body_SetLinearVelocity(id, (b2Vec2){b.velocity.x, b.velocity.y});
+        b2Body_SetAngularVelocity(id, b.spin);
+    }
+}
+
 void b2t_enter(purr_rows *rows, physics *p)
 {
     if (purr_rows_asked(rows)) {
+        let_go_near(rows);
         touch_wrong(rows, p); // What Begin put right without writing a row, of this chunk's (changed.inc)
         enter_asked(rows, p);
         return;
@@ -1493,8 +1574,11 @@ void b2t_own(purr_rows *rows, physics *p)
     }
 }
 
+static uint64_t shapes_made; // Shapes made, or about to be, which KeepMixing asks of (mixing.inc)
+
 static b2ShapeDef shape_def(const float density, const float friction, const float bounce, const bool sensor)
 {
+    shapes_made++;
     b2ShapeDef def = b2DefaultShapeDef();
     def.density = density;
     def.material.friction = friction;
@@ -1613,12 +1697,27 @@ static void push_old(const world *w, const float damps)
     nudge_count = 0;
 }
 
+// How fast the bodies made this tick go, once their shapes are on them (new_speed). It follows from what made them, which
+// is noted
+static void give_speeds(const world *w)
+{
+    for (int32_t i = 0; i < new_speed_count; i++) {
+        const b2BodyId id = body_of(w, new_speeds[i].body);
+        if (!b2Body_IsValid(id) || !b2Body_IsEnabled(id) || !b2Body_IsAwake(id)) continue;
+        const b2Vec2 now = b2Body_GetLinearVelocity(id);
+        const purr_float2 v = new_speeds[i].velocity;
+        if (now.x != v.x || now.y != v.y) b2Body_SetLinearVelocity(id, (b2Vec2){v.x, v.y});
+    }
+    new_speed_count = 0;
+}
+
 // The impulses the bodies made this tick were spawned with, given now that
 // their shapes are on them and they weigh something, as those of a body that's
 // there are (push_old), after them. In the order the bodies were made, and
 // noted with them (sync_body), so nothing is noted here.
 static void push_new(const world *w, const float damps)
 {
+    give_speeds(w);
     for (int32_t i = 0; i < made_count; i++) push(w, made[i].body, made[i].impulse, made[i].turn, damps);
 }
 
@@ -1680,34 +1779,54 @@ static void tune(const world *w, const float stiffness, const float damping, con
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
 // predictionRange), which HoldFar gives the step to hold where they are
-// (b2World_HoldBodies): each island or sleeping set of them alone doesn't move,
-// and a near body meets it as a static one. Only predicted worlds are tagged,
-// so a server's tick and a confirmed one give none. Each run of predicted ticks
+// (b2World_HoldBodies): they don't move, but for the ones a near body moves, and
+// a near body meets them as static ones. Only predicted worlds are tagged, so a
+// server's tick and a confirmed one give none. Each run of predicted ticks
 // starts from a confirmed world, which holds nothing, and holds them once: the
 // ticks after it find the world holding, and give none either.
 static b2BodyId *far_bodies;
 static int32_t far_count, far_room;
+static bool far_held; // Whether the world held them already when HoldFar looked
 static int32_t holds, held; // For tests: holds made, and awake bodies they put to sleep
 
 int32_t b2t_holds(void) { return holds; }
 int32_t b2t_held(void) { return held; }
 
+static void give_far(const int64_t id)
+{
+    if (far_count == far_room) {
+        const int32_t room = far_room ? far_room * 2 : 256;
+        far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
+        far_room = room;
+    }
+    far_bodies[far_count++] = body_of(active, id);
+}
+
 void b2t_hold_far(purr_rows *rows, physics *p)
 {
     (void)p;
-    if (!active || !active->made || b2World_IsHolding(active->id)) return;
+    if (!active || !active->made) return;
+    far_held = b2World_IsHolding(active->id);
+    if (far_held) return;
     const uint32_t count = purr_rows_count(rows);
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < count; i++) {
-        if (ids[i] == 0) continue; // Not made yet
-        if (far_count == far_room) {
-            const int32_t room = far_room ? far_room * 2 : 256;
-            far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
-            far_room = room;
-        }
-        far_bodies[far_count++] = body_of(active, (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32));
+        if (ids[i] != 0) give_far((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32)); // Else not made yet
     }
+}
+
+// Whether the world held them when HoldFar looked, and something since woke one: a near body it lies on was turned off, or is
+// a belt that goes another way or mixes otherwise now. Simulate then gives them again
+bool b2t_hold_lost(void)
+{
+    return far_held && active && !b2World_IsHolding(active->id);
+}
+
+void b2t_hold_again(const int64_t body, int64_t *stamp)
+{
+    (void)stamp;
+    if (body != 0) give_far(body);
 }
 
 // The bodies MoveTargets found sent to a place this tick (targets.inc): how many, with none sent from here on; each
@@ -1716,6 +1835,7 @@ static int32_t aims_taken(void);
 static void send_targets(const world *w, int32_t count, float dt, int32_t substeps);
 static void land_targets(const world *w, int32_t count);
 static int32_t grouped_count;
+static void through_again(void); // One-way platforms', of shapes made again (through.inc)
 static void let_through_together(void); // One-way platforms' (OneWay.group), below
 
 #include "held.inc"
@@ -1733,13 +1853,31 @@ float b2t_length_units_now(void)
     return b2GetLengthUnitsPerMeter();
 }
 
+// How shapes mix, as Box2D takes it (b2MixingWay): a way there isn't is as usual
+static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
+{
+    return (friction <= b2_mixTaken ? friction : 0u) | (bounce <= b2_mixTaken ? bounce << 8 : 0u);
+}
+
+#include "belts.inc"
+
+static float speed_asked; // The fastest a body goes in the step to come, in meters a second; 0 for Box2D's own
+
+void b2t_limit_speed(const float limit)
+{
+    speed_asked = isfinite(limit) && limit > 0 ? limit : 0;
+}
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
-                 const float spin_limit)
+                 const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
 {
     world *w = active;
     lost_count = 0;
+    const float fastest = speed_asked;
+    speed_asked = 0;
     const int32_t aimed = aims_taken();
+    const int32_t laid = belts_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
     // Gravity that isn't what the world's last step had: the world's own is in its image, so it's the
     // last step's wherever the world came from
@@ -1747,10 +1885,15 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const purr_float2 gravity = gravity_good(asked_gravity, pulled);
     const int32_t substeps = substeps_good(asked_substeps);
     const bool turned = pulled.x != gravity.x || pulled.y != gravity.y;
+    // ...and another way for shapes that don't say how they mix (mixing.inc), which wakes them too
+    const uint32_t mixing = ways_good((uint32_t)friction_mix, (uint32_t)bounce_mix);
+    const bool remixed = b2World_GetMixing(w->id) != mixing;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so.
     const int32_t far = far_count;
     far_count = 0;
+    far_held = false;
+    through_again();
     // A tick the match's time scale gives no fixed step: the world isn't stepped (held.inc)
     step_held = hold_asked;
     if (step_held) {
@@ -1758,12 +1901,15 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         return held_step(w, dt);
     }
     let_through_together();
-    if (!turned && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
+    if (!turned && !remixed && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     if (damp_first) note('D', &damp_first, sizeof damp_first);
+    if (speeds_kept) note('K', &speeds_kept, sizeof speeds_kept);
     if (spin_limit >= 0) note('l', &spin_limit, sizeof spin_limit);
+    if (fastest > 0) note('v', &fastest, sizeof fastest);
+    if (remixed) note('m', &mixing, sizeof mixing);
     push_old(w, damp_first ? dt : 0);
     push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
@@ -1776,6 +1922,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         b2World_EnableSleeping(w->id, !sleeping);
         b2World_EnableSleeping(w->id, sleeping);
     }
+    b2World_SetMixing(w->id, mixing);
     slept = put_to_sleep(w);
     send_targets(w, aimed, dt, substeps);
     // ...and what's far from this client's player is held where it is, in its predicted ticks: a world
@@ -1784,6 +1931,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         note('f', far_bodies, (size_t)far * sizeof *far_bodies);
         const int awake = b2World_GetAwakeBodyCount(w->id);
         b2World_HoldBodies(w->id, far_bodies, far);
+        ever_held = true;
         holds++;
         held += awake - b2World_GetAwakeBodyCount(w->id);
     }
@@ -1793,6 +1941,8 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     if (damp_first) b2World_DampFirst(w->id);
     if (spin_limit >= 0) b2World_LimitSpin(w->id, spin_limit);
+    if (fastest > 0) b2World_SetMaximumLinearSpeed(w->id, fastest);
+    move_belts(w, laid);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)
@@ -2052,7 +2202,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
     // fields hold (kept.inc): a body of such a run that the step says nothing of has nothing to be asked or
     // written, which is all that's looked at of it from then on. Not in a tick whose step put bodies to sleep
     // for code, when any body may be asked whether it's still awake
-    const uint64_t key = slept ? 0 : content_key(rows, 'L', 0, 0, sizeof(body));
+    const uint64_t key = slept ? 0 : content_key(rows, 'L', 0, 0, BODY_BYTES);
     const bool rest = kept_seen(key);
     // ...and where the step left no body whose index lies between such a run's lowest and its highest, or near,
     // no row of it is read: the span is kept with the same number (kept.inc, By span), which is of the ids too
@@ -2119,12 +2269,13 @@ void b2t_leave(purr_rows *rows, const physics *p)
                                && f.step_spin[i] == 0;
             const bool there = f.x[i] == f.step_x[i] && f.y[i] == f.step_y[i] && f.angle[i] == f.step_angle[i];
             // A paused body that's out keeps the speeds its component has, which Box2D has none of (off.inc): it's
-            // at rest where it's where it was left at the speeds it was left at. One whose entity is off keeps those
-            // written this tick, for the next, which it may be on again in
+            // at rest where it's where it was left at the speeds it was left at. So does one whose entity is off, in a
+            // world whose bodies keep theirs (Physics.keepsSpeed); in any other it keeps those written this tick, for
+            // the next, which it may be on again in
             bool kept = false;
             if (!(still && there) && b2Body_IsValid(asked) && !b2Body_IsEnabled(asked)) {
                 if (!more) more = purr_rows_ints(rows, 0, MORE_FLAGS);
-                kept = flags_paused(more[i]);
+                kept = p->keeps_speed || flags_paused(more[i]);
                 sent = !kept && (f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i]);
             }
             const bool same = kept && there && f.vx[i] == f.step_vx[i] && f.vy[i] == f.step_vy[i] && f.spin[i] == f.step_spin[i];
@@ -4165,7 +4316,7 @@ int64_t b2t_copy(const int64_t id, const body *b)
     world *w = active;
     body mended;
     if (!numbers_good(b)) { // What its own shard's Enter refuses, and says, in the same tick
-        mended = *b;
+        memcpy(&mended, b, BODY_BYTES); // No more: `b` is the game's own Body, which ends there in most
         mend_numbers(&mended, NULL);
         b = &mended;
     }
@@ -4190,8 +4341,9 @@ int64_t b2t_copy(const int64_t id, const body *b)
         const b2BodyId made = b2CreateBody(w->id, &def);
         const int64_t copy = handle(made.index1, made.generation);
         if (copy != 0) know(w, made.index1, (uint8_t)(type + 1));
+        if (b->spin != 0 && type == b2_dynamicBody) keep_new_speed(copy, b->velocity); // Its shapes are given it after this
         note('c', &copy, sizeof copy);
-        note('c', b, sizeof *b);
+        note('c', b, BODY_BYTES);
         return copy;
     }
     const b2BodyId at = body_of(w, id);
@@ -4205,7 +4357,7 @@ int64_t b2t_copy(const int64_t id, const body *b)
         if (b2Body_GetAngularVelocity(at) != b->spin) b2Body_SetAngularVelocity(at, b->spin);
     }
     note('m', &id, sizeof id);
-    note('m', b, sizeof *b);
+    note('m', b, BODY_BYTES);
     return id;
 }
 
@@ -4301,10 +4453,13 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
         }
     }
 }
+#include "mixing.inc"
 #include "pairs.inc"
+#include "through.inc"
 #include "changed.inc"
 #include "parts.inc"
 #include "pieces.inc"
+#include "early.inc"
 #include "others.inc"
 #include "off.inc"
 #include "ignored.inc"

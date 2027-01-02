@@ -10,12 +10,18 @@ export class Keys extends Input {
     held = false;
 }
 
+/** What Lamp says again: a page sees one field of each name, the match's or its own. */
+export abstract class Light extends Simulated {
+    lit: i32 = -1000;
+    @local bulb: THREE.Object3D | null = null;
+}
+
 /** There before the second player joins. */
-export class Lamp extends Simulated {
+export class Lamp extends Light {
     lit: i32 = 0;
     mark?: THREE.Mesh;
     /** Set by the page, as it makes the lamp's model (sim.models). */
-    bulb: THREE.Object3D | null = null;
+    @local bulb: THREE.Object3D | null = null;
 
     @simulate step() { this.lit += 1; }
     @on(Events.Spawned) @local spawned() { heard.push("lamp spawned"); }

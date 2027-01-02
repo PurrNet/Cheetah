@@ -47,6 +47,15 @@ component APlacer
     int Ticks = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
 // A wheel as large as its Actor's scale makes it, from the one it was sized by
 void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
 {
@@ -79,7 +88,7 @@ system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Bo
     if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }
@@ -407,6 +416,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -488,7 +499,8 @@ bool UnrealTrace(Box3D.Physics physics, World world, float3 start, float3 end, E
 // its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks
 component UPrimitiveComponent { long Which; int Enabled = 3; }
 
-// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
+// On each of its shapes: whose it is, how it is now (and 4 where queries never ask of it, 8 where it never stops anything), and
+// how it answers and what it weighs with all of it on
 // ...and where on it: its place and its turn there, at a scale of 1, and the scale on its Actor it was sized by
 component UnrealPiece { long Which; int enabled = 3; long mask; float density; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
 
@@ -504,8 +516,8 @@ void UnrealSwitch(mut World world, Entity shape, bool off, float density)
 // One shape as its component is now
 void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
 {
-    bool asked = its.enabled % 2 != 0;
-    bool solid = its.enabled >= 2;
+    bool asked = its.enabled % 2 != 0 && its.enabled / 4 % 2 == 0;
+    bool solid = its.enabled / 2 % 2 != 0 && its.enabled < 8;
     mut long stops = its.mask & 0x3FFFFFFFL;
     mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;
     if (!asked) sees = 0;
@@ -513,14 +525,14 @@ void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
     long kinds = solid ? 0 : stops & 231L; // Asked for by those kinds' channels, and stopping none (UnrealAnswersTo)
     if (!solid) stops = stops & ~231L;
     long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
-    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
+    UnrealSwitch(world, shape, !asked && !solid, solid ? its.density : 0);
     world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
 }
 
 void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)
 {
-    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;
-    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }
+    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled % 4 == enabled) return;
+    world.Edit<UnrealPiece>(shape, its) { its.enabled = its.enabled / 4 * 4 + enabled; }
     UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
 }
 
@@ -592,3 +604,9 @@ float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
     return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
         Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
 }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+

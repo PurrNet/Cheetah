@@ -1,0 +1,121 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "helper-handed-body";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Runner
+{
+    float speed = 50.0;
+    int ran;
+    float was;
+    List<float> gusts = [1.0, 2.0];
+}
+
+component Sprinter
+{
+}
+
+component RunnerEntity { }
+
+component SprinterEntity { }
+
+event(Spawned) Runner_start(with Runner, mut Body body, without Sprinter)
+{
+    Runner_stop();
+}
+
+event(Spawned) Sprinter_start(with Runner, mut Body body, with Sprinter)
+{
+    Sprinter_stop();
+}
+
+[Tick]
+system Runner_update(mut Runner purrSelf, mut Body body, without Sprinter)
+{
+    Runner_move(1);
+    purrSelf.was = body.velocity.x;
+    if (purrSelf.was < 0.0)
+    {
+        Runner_stop();
+    }
+    for (float i = 0.0; i < 2.0; i++)
+    {
+        Runner_slower();
+    }
+    foreach (var gust in purrSelf.gusts)
+    {
+        Runner_blow(gust);
+    }
+}
+
+[Tick]
+system Sprinter_update(mut Runner purrSelf, mut Body body, with Sprinter)
+{
+    Runner_move(1);
+    purrSelf.was = body.velocity.x;
+    if (purrSelf.was < 0.0)
+    {
+        Sprinter_stop();
+    }
+    for (float i = 0.0; i < 2.0; i++)
+    {
+        Runner_slower();
+    }
+    foreach (var gust in purrSelf.gusts)
+    {
+        Runner_blow(gust);
+    }
+}
+
+void Runner_move(int by) given (mut Runner purrSelf, mut Body body)
+{
+    body.velocity = float2(purrSelf.speed * by, body.velocity.y);
+    Runner_lighter();
+    purrSelf.ran += Runner_isFast(body) ? 2 : 1;
+}
+
+void Runner_lighter() given (Runner purrSelf, mut Body body)
+{
+    body.gravityScale = 0.0;
+    body.paused = purrSelf.ran > 100;
+}
+
+float Runner_slower() given (mut Body it)
+{
+    it.velocity = (it.velocity * 0.5);
+    it.spin -= 1.0;
+    return it.velocity.x;
+}
+
+void Runner_blow(float by) given (mut Body body)
+{
+    body.velocity = (body.velocity + float2(by, 0.0));
+}
+
+bool Runner_isFast(Body body)
+{
+    return body.velocity.x > 10.0;
+}
+
+void Runner_stop() given (mut Body body)
+{
+    body.velocity = float2(0, 0);
+}
+
+void Sprinter_stop() given (mut Body body)
+{
+    Runner_stop();
+    body.spin = 3.0;
+}
+
+event(EarlySpawned) Sprinter_begin(with Main)
+{
+    Spawn(RunnerEntity, Runner, Body { gravityScale = 1.0 }, Box { size = float2(16.0, 16.0) });
+    Spawn(SprinterEntity, Sprinter, Runner, Body { gravityScale = 1.0 }, Box { size = float2(16.0, 16.0) });
+}

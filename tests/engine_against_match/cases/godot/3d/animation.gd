@@ -4,6 +4,7 @@ extends "res://harness/cases_3d.gd"
 
 func cases() -> void:
 	load("res://harness/animated.gd").new().cases(self)
+	load("res://harness/animated_sets.gd").new().cases(self)
 
 	for synced in [false, true]:
 		scenario("hitbox_on_a_bone%s" % ("_synced" if synced else ""), 2.0, "A ray at an AnimatableBody3D on a BoneAttachment3D, whose bone goes along, with Sync To Physics %s." % ("on, as it is by itself" if synced else "off"), {"number": {"ticks": 3}, "flag": {"ticks": 3}, "place": LOOPS.merged({"ticks": 2})})

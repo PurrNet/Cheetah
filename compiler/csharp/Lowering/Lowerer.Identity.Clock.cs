@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -118,13 +119,16 @@ namespace PurrNet.Cheetah.CSharp
                 (staticCode.ContainsKey(property) || propertiesJudged.TryGetValue(property, out var reason) && reason != null))
                 return true;
             return method != null && (lowered.Contains(method.OriginalDefinition) || queued.Contains(method.OriginalDefinition) || madeCalls.Contains(method)
-                || Entries.Any(k => Has(method, k)) && !(Has(method, "Command") && Has(method, "Local")));
+                || MethodMarks.Any(k => Has(method, k)) && !(Has(method, "Command") && Has(method, "Local")));
         }
 
         // Unity waits a frame where it is asked to wait no time, and the simulation's frame is the tick
         const string OneTick = "await Wait.Ticks(1);";
         // ...and `WaitForFixedUpdate` for a tick with the fixed step, on whose side the coroutine goes on (Identity.TimeScale)
         const string OneStep = "await Wait.Steps(1);";
+
+        // Whether a line of Purr declares a name, as `out int left` does: `timeout` doesn't, nor the text "out of time"
+        static bool DeclaresName(string line) => Regex.Matches(line, @"""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|(?<![\w.])out (?!_\W)").Cast<Match>().Any(found => found.Value[0] == 'o');
 
         const string Waits = "Use `yield return null`, `new WaitForSeconds(seconds)`, `new WaitUntil(() => ready)`, another coroutine (`yield return Other();`) or what `StartCoroutine` returned.";
 
@@ -209,8 +213,20 @@ namespace PurrNet.Cheetah.CSharp
                         string condition = Condition(test);
                         if (type.Name == "WaitWhile")
                             condition = Strip(test) is IdentifierNameSyntax || Strip(test) is MemberAccessExpressionSyntax || Strip(test) is InvocationExpressionSyntax ? "!" + condition : "!(" + condition + ")";
+                        string stopped = StoppedCheck();
+                        // (a name the test declares, the game's as in `Ready(out int left)` or one that `Other()?.hp > 3` needs here, can
+                        // be declared once: so the test is written once)
+                        if (DeclaresName(condition))
+                        {
+                            string waited = FreshLocal(y, "waited");
+                            var once = new List<string> { "{", "    mut bool " + waited + " = false;", "    while (true)", "    {", "        if (" + condition + ") break;", "        " + waited + " = true;", "        " + OneTick };
+                            if (stopped != null)
+                                once.Add("        " + stopped);
+                            once.AddRange(new[] { "    }", "    if (!" + waited + ") " + OneTick, "}" });
+                            return once;
+                        }
                         var asked = new List<string> { "if (" + condition + ") " + OneTick, "else while (true)", "{", "    " + OneTick };
-                        if (StoppedCheck() is string stopped)
+                        if (stopped != null)
                             asked.Add("    " + stopped);
                         asked.Add("    if (" + condition + ") break;");
                         asked.Add("}");
@@ -285,7 +301,19 @@ namespace PurrNet.Cheetah.CSharp
 
         // `new WaitForSeconds(t)`: the match's seconds, as whole ticks, which follow the match's time scale. A tick at
         // least, whatever the number, as Unity waits a frame at least: `Wait.Seconds` does
-        List<string> Seconds(ExpressionSyntax seconds) => new List<string> { "await Wait.Seconds(" + Expression(seconds) + ");" };
+        List<string> Seconds(ExpressionSyntax seconds)
+        {
+            var outer = model;
+            model = ModelOf(seconds.SyntaxTree); // (a field's wait can be made in another file)
+            try
+            {
+                return new List<string> { "await Wait.Seconds(" + Expression(seconds) + ");" };
+            }
+            finally
+            {
+                model = outer;
+            }
+        }
 
         // A name nothing the code can name has: `wanted`, with a number where that's taken.
         string FreshLocal(SyntaxNode at, string wanted)
@@ -434,10 +462,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code.Entry)
                 return RunsAsTick(code.Method);
-            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-            bool reaches(Facts from) => from.Calls.Any(site => Same(site.Callee, code.Method)
-                || seen.Add(site.Callee) && facts.TryGetValue(site.Callee, out var callee) && reaches(callee));
-            return facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList().Any(reaches);
+            return ComeTo(new[] { code.Method }, CallersOf()).Any(f => f.Entry && RunsAsTick(f.Method));
         }
 
         // A plain method that starts a coroutine, or calls one that does (`void Hurt() { hp -= 1; StartCoroutine(Flash()); }`).

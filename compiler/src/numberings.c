@@ -56,8 +56,9 @@ void check_numbered_attribute(const attribute *a)
 }
 
 // The number a field holds, or its elements, or a map's keys (its values, where those aren't ints): an int
-static bool holds_ints(const type t)
+static bool holds_ints(type t)
 {
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_box) t = t.decl->fields.items[0].type; // One that's an object
     if (t.kind == TY_INT) return true;
     if (t.kind != TY_LIST && t.kind != TY_ARRAY && t.kind != TY_MAP && t.kind != TY_SET) return false;
     for (int i = 0; i < t.decl->fields.count && i < 2; i++) if (t.decl->fields.items[i].type.kind == TY_INT) return true;

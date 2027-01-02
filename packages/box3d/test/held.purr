@@ -16,6 +16,7 @@ component Held { Kind kind; }
 singleton Weights
 {
     List<Entity> bodies;
+    List<Entity> made; // One of each Made
     int tick;
 }
 
@@ -32,6 +33,64 @@ event(EarlySpawned) Setup(with Main, mut Weights w)
                 mass = kind == Kind.Heavy ? 5.0 : 0.0, automaticCenterOfMass = kind != Kind.Told, centerOfMass = float3(kind == Kind.Told ? 0.25 : 0.0, 0, 0) },
             Box { density = 20, offset = float3(1, 0, 0) }, Held { kind = kind }, Reads));
     }
+}
+
+// What a body made of each kind of shape and of a part weighs, read as it's made and in the tick after, when Box3D has it
+enum Made
+{
+    Boxed,   // Two boxes of unlike weights, one of them a part's, turned
+    Round,   // A sphere and a capsule
+    Hulled,  // Points, moved and scaled, and a mesh of no weight
+    Sensed,  // A sensor alone, which weighs about the body's origin
+    Silent,  // ...beside a box, whose weight alone counts, and a part that's off
+    Filtered,// A box that meets nothing by its filter
+    Bare,    // No shape at all
+    Moves    // Kinematic, as Boxed
+}
+
+component Early { float3 center; float mass; float3 laterCenter; float laterMass; int asked; }
+
+// With a spin limit of its own: a Body of this game has every field that only some games' has, more than C's reads (bridge.c)
+Body Of(Made made)
+{
+    return Body { type = made == Made.Moves ? BodyType.Kinematic : BodyType.Dynamic, position = float3(50, 0, float(int(made)) * 10), gravityScale = 0,
+        maxAngularVelocity = 30 };
+}
+
+// Spawned in the tick, each with its shapes, and its parts after it
+event(Spawned) SetupMade(with Main, mut Weights w)
+{
+    var left = Box { density = 20, offset = float3(1, 0, 0) };
+    var aslant = quaternion(0, 0, 0.6, 0.8);
+    var turned = Box { density = 7, size = float3(1, 2, 3), offset = float3(-2, 1, 0), rotation = aslant };
+    var ball = Sphere { density = 3, radius = 0.5, offset = float3(0, 0, 2) };
+    var zone = Sphere { density = 3, radius = 0.5, offset = float3(0, 0, 2), sensor = true };
+    w.made.Add(Spawn(Of(Made.Boxed), left, Early));
+    Spawn(Part { of = w.made[0] }, turned);
+    w.made.Add(Spawn(Of(Made.Round), ball, Capsule { density = 5, radius = 0.25, height = 2, offset = float3(1, 0, 0), rotation = aslant }, Early));
+    w.made.Add(Spawn(Of(Made.Hulled), Early));
+    Spawn(Part { of = w.made[2] }, HullCollider { density = 9, vertices = [float3(0, 0, 0), float3(1, 0, 0), float3(0, 1, 0), float3(0, 0, 1)], scale = float3(2, 1, 1),
+        offset = float3(1, 1, 1), moveScale = float3(1, 3, 1), moveOffset = float3(0, 0, 5) });
+    w.made.Add(Spawn(Of(Made.Sensed), zone, Early));
+    w.made.Add(Spawn(Of(Made.Silent), zone, left, Early));
+    Spawn(Part { of = w.made[4] }, Box { density = 20, offset = float3(9, 0, 0), off = true });
+    w.made.Add(Spawn(Of(Made.Filtered), left, CollisionFilter { category = 0, mask = 0 }, Early));
+    w.made.Add(Spawn(Of(Made.Bare), Early));
+    w.made.Add(Spawn(Of(Made.Moves), left, Early));
+    Spawn(Part { of = w.made[7] }, turned);
+}
+
+event(Spawned) AskEarly(Physics physics, Body body, mut Early early)
+{
+    early.center = physics.LocalCenterOf(body, true);
+    early.mass = physics.MassOf(body, true);
+}
+
+system AskLater(Physics physics, Body body, mut Early early)
+{
+    early.asked += 1;
+    early.laterCenter = physics.LocalCenterOf(body, true);
+    early.laterMass = physics.MassOf(body, true);
 }
 
 [Before(PhysicsStages.Step)]

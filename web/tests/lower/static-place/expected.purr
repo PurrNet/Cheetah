@@ -1,0 +1,113 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "static-place";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Car
+{
+    int hp = 1;
+}
+
+component Crate
+{
+    int hp = 2;
+}
+
+component Coin
+{
+    int hp = 3;
+}
+
+component Places
+{
+}
+
+/// Places's statics: one value of each for the match
+singleton PlacesStatics
+{
+    List<float3> cars;
+    float3 at;
+    quaternion turn = quaternion.identity;
+}
+
+component Box { }
+
+component Heavy { }
+
+component Light { }
+
+event(EarlySpawned) Places_open(with Main)
+{
+    Spawn(Car, Transform { localPosition = float3(1.0, 0.0, 0.0) });
+    Spawn(Box, Crate, Body { type = BodyType.Dynamic });
+    Spawn(Heavy, Coin, Body { type = BodyType.Dynamic });
+    Spawn(Light, Coin, Transform);
+}
+
+[Tick]
+system Places_read(Transform purrTransform, with Car, mut PlacesStatics purrPlacesStatics)
+{
+    purrPlacesStatics.cars.Add(purrTransform.localPosition);
+    purrPlacesStatics.turn = purrTransform.localRotation;
+}
+
+[Tick]
+system Places_near(Transform purrTransform, with Car, mut PlacesStatics purrPlacesStatics)
+{
+    purrPlacesStatics.at = purrTransform.localPosition;
+}
+
+[Tick]
+system Places_move(mut Transform purrTransform, Car car)
+{
+    purrTransform.localPosition = (purrTransform.localPosition + float3(0.0, 0.0, car.hp));
+    purrTransform.localRotation = quaternion.identity;
+}
+
+[Tick]
+system Places_box(mut Body purrBody, Crate crate, mut PlacesStatics purrPlacesStatics)
+{
+    purrPlacesStatics.at = purrBody.position;
+    purrBody.position = float3(0.0, crate.hp, 0.0);
+}
+
+[Tick]
+system Places_held(with Crate, Body body, mut PlacesStatics purrPlacesStatics)
+{
+    purrPlacesStatics.at = (body.position + body.velocity);
+}
+
+[Tick]
+system Places_some(Coin coin, mut PlacesStatics purrPlacesStatics, mut World purrWorld)
+{
+    purrPlacesStatics.at = purrReadPosition(purrWorld, this);
+    purrSetPosition(purrWorld, this, float3(0.0, coin.hp, 0.0));
+}
+
+event(Spawned) Places_made(Transform purrTransform, with Car, mut PlacesStatics purrPlacesStatics)
+{
+    purrPlacesStatics.at = purrTransform.localPosition;
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.position;
+    return world.Get<Transform>(entity).localPosition;
+}
+
+void purrSetPosition(mut World world, Entity entity, float3 value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.position = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localPosition = value; }
+}

@@ -1,0 +1,7 @@
+using PurrNet.Cheetah;
+
+// arm2d.gd in C#: a striker's arm, whose field the striker's animations set
+public partial class RigArm2D : SimulatedIdentity2D
+{
+    public float Reach = 1;
+}

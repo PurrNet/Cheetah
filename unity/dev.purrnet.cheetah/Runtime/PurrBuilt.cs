@@ -28,6 +28,8 @@ namespace PurrNet.Cheetah.Unity
         public List<PurrAssetLink> assets = new List<PurrAssetLink>();
         // A copy, asleep under this object, of each scene's object the match can have without its scene (PurrCarried.Key)
         public List<PurrPrefabLink> carried = new List<PurrPrefabLink>();
+        // What each machine plays of the PurrAnimators' clips itself, by their controllers
+        public List<PurrLookClips> looks = new List<PurrLookClips>();
         [HideInInspector] public string map = "";
         [HideInInspector] public string projectKey = "";
         [HideInInspector] public PurrHostingMode hostingMode;
@@ -55,6 +57,7 @@ namespace PurrNet.Cheetah.Unity
         // build processor
         internal static List<PurrPrefabLink> Prefabs;
         internal static List<PurrAssetLink> Assets;
+        internal static List<PurrLookClips> Looks;
         static PurrBuilt carrier; // The one whose copies are used, which stays as its scene goes
         internal static string Map;
         internal static string ProjectKey;
@@ -66,11 +69,13 @@ namespace PurrNet.Cheetah.Unity
         internal static string Version, TelemetryProject;
         internal static KeyCode ConsoleKey;
         static Dictionary<(string, long), Object> assetByKey; // Assets by GUID and ID, made as the first is asked for
+        internal static System.Func<PurrUnityMap.Looks, PurrLookClips> MakeLooks; // The editor's, which makes them of the project
 
         void Awake()
         {
             Prefabs = prefabs;
             Assets = assets;
+            Looks = looks;
             if (carried.Count > 0)
             {
                 if (carrier != null) Destroy(carrier.gameObject); // The first scene is loaded again: its copies are these now
@@ -129,6 +134,18 @@ namespace PurrNet.Cheetah.Unity
             return null;
         }
 
+        // What each machine plays of the clips of the controller `looks` itself, or null
+        internal static PurrLookClips LooksOf(PurrUnityMap.Looks looks)
+        {
+            if (MakeLooks != null) return MakeLooks(looks);
+            if (Looks == null) return null;
+            foreach (var one in Looks)
+            {
+                if (one.hash == looks.hash) return one;
+            }
+            return null;
+        }
+
         // The prefab of `guid` among those the player's build linked, or null
         internal static GameObject PrefabOf(string guid)
         {
@@ -148,5 +165,27 @@ namespace PurrNet.Cheetah.Unity
         public string guid;
         public long file;
         public Object asset;
+    }
+
+    // What of a controller's clips each machine plays itself (PurrLooks): copies of them with that alone
+    [System.Serializable]
+    public sealed class PurrLookClips
+    {
+        public int hash; // The controller's, as the match has it (Animated.shownHash)
+        public int sets; // How many parts a clip's copies are in, where the match tells each on its own: 0 where it tells its layers
+        public bool[] additive = System.Array.Empty<bool>(); // Each layer it tells
+        public bool always; // They change what shows without the object's renderers: a light, a script's field
+        public string[] switches = System.Array.Empty<string>(); // The objects they turn on and off, or a renderer of
+        public PurrLookClip[] clips = System.Array.Empty<PurrLookClip>();
+
+        internal bool Whole() => System.Array.TrueForAll(clips, c => c.copy != null);
+    }
+
+    [System.Serializable]
+    public struct PurrLookClip
+    {
+        public int hash; // The clip's (ShownClip.hash)
+        public int set;
+        public Object copy; // An AnimationClip, which a project may have no module for
     }
 }

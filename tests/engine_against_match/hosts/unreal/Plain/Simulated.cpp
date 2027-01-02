@@ -20,7 +20,7 @@ AActor* Plain::Simulated(AActor* Other)
 	return Cast<ASimulatedActor>(Other) || Cast<APlainCharacter>(Other) ? Other : nullptr;
 }
 
-// Event Hit comes of bodies whose Simulation Generates Hit Events is on, and an overlap where Generate Overlap Events is
+// Event Hit comes of bodies whose Simulation Generates Hit Events is on, which the match doesn't ask for
 void Plain::Listen(AActor* Actor, FName Broke)
 {
 	TInlineComponentArray<UPhysicsConstraintComponent*> Joints(Actor);
@@ -34,7 +34,6 @@ void Plain::Listen(AActor* Actor, FName Broke)
 	for (UPrimitiveComponent* One : Parts)
 	{
 		One->SetNotifyRigidBodyCollision(true);
-		One->SetGenerateOverlapEvents(true);
 	}
 }
 

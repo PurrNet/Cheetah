@@ -108,14 +108,27 @@ static void gen_availability_delivery(gen *g)
               "    if (l->purr_available_predicted) { purr_world_free(l->purr_available_predicted); free(l->purr_available_predicted); }\n"
               "    if (l->purr_available_verified) { purr_world_free(l->purr_available_verified); free(l->purr_available_verified); }\n"
               "    l->purr_available_predicted = l->purr_available_verified = NULL;\n");
+    const bool confirms = available_confirms(g); // What's far has objects of the confirmed world, which that one may have let go by the next frame
+    if (confirms) sb_put(o, "    if (l->purr_available_confirmed) { purr_world_free(l->purr_available_confirmed); free(l->purr_available_confirmed); }\n"
+                            "    l->purr_available_confirmed = NULL;\n");
     if (sharded(g)) {
         sb_put(o, "    for (uint32_t side = 0; side < 2u; side++) {\n"
                   "        purr_kept_worlds *kept = &l->purr_available_shards[side];\n"
                   "        for (uint32_t i = 0; i < kept->count; i++) { purr_world_free(kept->world[i]); free(kept->world[i]); }\n"
                   "        kept->count = 0;\n    }\n");
     }
-    sb_put(o, "    purr_event_log_free(&l->purr_available_causes);\n}\n\n"
-              "static void purr_local_reconcile_availability(purr_local *l, const purr_world *predicted, const purr_world *verified, bool confirmed)\n{\n"
+    sb_put(o, "    purr_event_log_free(&l->purr_available_causes);\n}\n\n");
+    if (confirms) {
+        sb_printf(o, "// The objects of a world, and what those have in its heap, as one number\n"
+                  "static uint64_t purr_available_objects(const purr_world *w)\n{\n"
+                  "    uint64_t h = %s;\n", world_heap(prog, false) ? "purr_heaps_hash(PURR_HASH_START, &w->heap)" : "PURR_HASH_START");
+        sb_put(o, "    for (uint32_t i = 0; i < sizeof w->purr_stores / sizeof *w->purr_stores; i++) h = purr_objects_hash(h, &w->purr_stores[i], purr_objects_descs[i]);\n"
+                  "    return purr_hash_end(h);\n}\n\n");
+        sb_printf(o, "static void purr_available_keep_objects(purr_world *to, const purr_world *from)\n{\n%s"
+                     "    purr_stores_copy(to->purr_stores, from->purr_stores, purr_objects_descs, %du);\n}\n\n",
+                  world_heap(prog, false) ? "    purr_heaps_copy(&to->heap, &from->heap);\n" : "", prog->shared_structs.count);
+    }
+    sb_put(o, "static void purr_local_reconcile_availability(purr_local *l, const purr_world *predicted, const purr_world *verified, bool confirmed)\n{\n"
               "    // Keep genuine causes until both presentation clocks have reached them.\n"
               "    const uint32_t kept_causes = l->purr_available_causes.count;\n"
               "    uint32_t at = 0;\n"
@@ -167,6 +180,7 @@ static void gen_availability_delivery(gen *g)
                          "        i += cause->size; cause->as &= (uint8_t)~%s;\n    }\n", which, flag);
             continue;
         }
+        const bool objects = confirms && !side;
         sb_printf(o, "    {\n        const purr_world *world = %s;\n"
                      "        purr_world **kept = &l->purr_available_%s;\n"
                      "        const uint32_t room = l->purr_available_causes.count;\n"
@@ -182,9 +196,9 @@ static void gen_availability_delivery(gen *g)
                      "            cause->as &= (uint8_t)~%s;\n        }\n"
                      "        const bool unchanged = world && *kept && world->Time.tick == (*kept)->Time.tick\n"
                      "            && world->entities.pages == (*kept)->entities.pages\n"
-                     "            && purr_world_hash(world) == purr_world_hash(*kept);\n"
+                     "            && purr_world_hash(world) == purr_world_hash(*kept)%s;\n"
                      "        purr_event_log changes = {0};\n"
-                     "        if (!unchanged) purr_world_hear_availability(world, *kept, destroyed, count, &changes, true, &l->Session.player);\n"
+                     "        if (!unchanged) purr_world_hear_availability(world, *kept, destroyed, count, &changes, true, &l->Session.player%s);\n"
                      "        free(destroyed);\n"
                      "        uint32_t change_at = 0;\n"
                      "        for (const purr_heard *r; (r = purr_event_log_next(&changes, &change_at));) {\n"
@@ -194,9 +208,12 @@ static void gen_availability_delivery(gen *g)
                      "        purr_event_log_free(&changes);\n"
                      "        if (world && !unchanged) {\n"
                      "            if (!*kept) *kept = purr_alloc_zeroed(1, sizeof **kept);\n"
-                     "            purr_world_copy(*kept, world);\n"
+                     "            purr_world_copy(*kept, world);\n%s"
                      "        } else if (!world && *kept) { purr_world_free(*kept); free(*kept); *kept = NULL; }\n    }\n",
-                  which, which, flag, flag, flag);
+                  which, which, flag, flag, objects ? "\n            && purr_available_objects(verified) == purr_available_objects(l->purr_available_confirmed)" : "",
+                  objects ? ", l->purr_available_confirmed" : confirms ? ", NULL" : "", flag,
+                  objects ? "            if (!l->purr_available_confirmed) l->purr_available_confirmed = purr_alloc_zeroed(1, sizeof **kept);\n"
+                            "            purr_available_keep_objects(l->purr_available_confirmed, verified);\n" : "");
     }
     sb_put(o, "    purr_event_log pending = {0};\n"
               "    for (uint32_t i = 0; i < l->purr_available_causes.size;) {\n"

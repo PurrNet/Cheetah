@@ -952,8 +952,10 @@ typedef struct build {
     uint64_t headers; // The installed headers, which every compiled file can include
     int jobs;         // How many files compile at once
     bool engine_built;
-    bool editor_libraries;   // Native editor with the installed compiler's default options
+    bool editor_libraries;   // Native, with the installed compiler's default options: it takes what came compiled with purr
     bool installed_engine;   // engine holds the shipped constructor objects and static archive
+    file_list build_engine;  // The shipped engine for build code's program (engine_of_this_machine)
+    const char *build_engine_files[4]; // ...as that is told it, NULL-terminated
     bool generated_lto; // The current generated manifest contains ThinLTO partitions.
     // The game's own code starts compiling as soon as a generate has written it (game_written), into `early`:
     struct compiles *early;   // ...the build's list, NULL for a generate that compiles nothing ahead
@@ -1616,6 +1618,8 @@ static bool ships_universal(const build *b)
     return (cpus & both) == both;
 }
 
+static bool editor_defaults(const build_options *o);
+
 // Finds the compiler and makes the game's .purr folder. False after saying
 // what's wrong.
 static bool setup(build *b, const char *root, const build_options *opts, const bool library)
@@ -1623,6 +1627,7 @@ static bool setup(build *b, const char *root, const build_options *opts, const b
     b->root = root;
     b->opts = opts;
     b->library = library;
+    b->editor_libraries = !opts->web && !opts->android && !opts->ios && editor_defaults(opts);
     b->folder = path_absolute(opts->folder);
     b->name = game_name(b->folder);
     b->include = path_join(root, "include");
@@ -2393,7 +2398,8 @@ static bool queue_game(build *b, compiles *list, const char *gen, const char *ga
                 ok = stamps[at].ok;
                 if (ok) queue_unless_stamped(b, list, source, object, gen, stamps[at].stamp, main, plumbing, thin, stamps[at].lean);
             }
-            if (ok && plumbing && strncmp(name, "game_plumbing_code", 18) != 0) { // (The game's own code writes no schema)
+            if (ok && plumbing && strncmp(name, "game_plumbing_code", 18) != 0 // (The game's own code and its packages' write no schema)
+                && strncmp(name, "game_plumbing_package", 21) != 0) {
                 plumbing_count++;
                 plumbing_hash = (plumbing_hash ^ stamps[at].stamp) * 0x100000001B3ull;
             }
@@ -2597,6 +2603,33 @@ static char *page_imports_flag(const char *output, const char *platform_lib)
     free(dir);
     free(path);
     return flag;
+}
+
+// What makes a Windows program's paths and arguments UTF-8, as purr's own are (purr.manifest), so that a game runs from
+// a folder of any name: otherwise they're in this PC's code page, which has no way to write most of them. It's a manifest
+// in a resource file (.res), which the linker takes as it is. Returns its path, to free(). Its language is 0: the linker
+// leaves one of that out where a library of the game's brings a manifest of its own.
+static char *utf8_program(const build *b)
+{
+    static const char manifest[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">"
+        "<application xmlns=\"urn:schemas-microsoft-com:asm.v3\"><windowsSettings>"
+        "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>"
+        "</windowsSettings></application></assembly>\n";
+    enum { SIZE = sizeof manifest - 1, PADDED = (SIZE + 3) & ~3 };
+    // Two resources, each a header of 32 bytes and its data: an empty one, which every such file starts with, and the
+    // manifest (kind 24) of a program (name 1)
+    uint8_t file[64 + PADDED] = {[4] = 32, [8] = 0xFF, 0xFF, [12] = 0xFF, 0xFF,
+                                 [32] = SIZE & 255, SIZE >> 8, [36] = 32, [40] = 0xFF, 0xFF, 24, 0, 0xFF, 0xFF, 1, 0};
+    memcpy(file + 64, manifest, SIZE);
+    char *path = path_join(b->cache, "utf8.res");
+    size_t size = 0;
+    char *there = sys_read_file(path, &size);
+    const bool same = there && size == sizeof file && memcmp(there, file, size) == 0; // A link stands while it does
+    free(there);
+    if (!same && !sys_write_file(path, (const char *)file, sizeof file)) say_error("can't write %s", path);
+    return path;
 }
 
 // On the web, a C function of the game's that nothing defines: natively a
@@ -2830,6 +2863,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     char *pdb_flag = NULL;
     char *ld_flag = NULL;
     char *imports_flag = NULL;
+    char *utf8 = NULL;
     char *mingw_lib = NULL, *dllcrt = NULL, *crtbegin = NULL, *crtend = NULL, *mingw_L = NULL;
 #ifdef _WIN32
     // Invoke ld.lld directly for Windows MinGW shared libraries (hot-reload game DLLs) to skip clang driver startup
@@ -2954,6 +2988,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
                     arg(&a, "-Xlinker"); // Not -Wl, which would split a path at its commas
                     arg(&a, natvis);
                 }
+                if (!shared) arg(&a, utf8 = utf8_program(b));
                 if (shared) {
                     if (pdb) {
                         pdb_flag = format("-Wl,--pdb=%s", pdb, NULL);
@@ -2998,6 +3033,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     free(pdb_flag);
     free(ld_flag);
     free(imports_flag);
+    free(utf8);
     free(natvis);
     free(lto_cache);
     free(lto_jobs);
@@ -3394,7 +3430,7 @@ static bool debug_views(const build_options *opts)
 // nor leave one.
 
 #define GENERATION_FILE "generation"
-#define GENERATION_FORMAT "purr generation 3"
+#define GENERATION_FORMAT "purr generation 4"
 
 static uint64_t game_stamp(const build *b);
 static uint64_t stamp_assets(char *const *paths, int count);
@@ -3540,9 +3576,9 @@ static void generation_keep(const build *b, const char *gen, const char *key, co
     if (f) {
         const game_info *info = &b->info;
         const char *externs = b->externs ? b->externs : "";
-        fprintf(f, "%s\n%s\n%016llx\n%016llx\n%d\n%u\n", GENERATION_FORMAT, key,
+        fprintf(f, "%s\n%s\n%016llx\n%016llx\n%d\n%u\n%.9g\n", GENERATION_FORMAT, key,
                 (unsigned long long)assets,
-                (unsigned long long)generated_stamp(gen), info->assets_affect_match, (unsigned)info->max_players);
+                (unsigned long long)generated_stamp(gen), info->assets_affect_match, (unsigned)info->max_players, (double)info->pixels);
         const char *const texts[] = {info->simulation, externs};
         for (size_t i = 0; i < sizeof texts / sizeof texts[0]; i++) fprintf(f, "%zu\n%s\n", strlen(texts[i]), texts[i]);
         fprintf(f, "%d\n", info->asset_count);
@@ -3605,6 +3641,9 @@ static bool generation_read(const char *gen, generation *g)
         line = record_line(&at);
         if (!line) break;
         info->max_players = (uint32_t)strtoul(line, NULL, 10);
+        line = record_line(&at);
+        if (!line) break;
+        info->pixels = strtof(line, NULL);
         const char *simulation = record_text(&at, limit);
         g->externs = simulation ? record_text(&at, limit) : NULL;
         if (!g->externs || strlen(simulation) >= sizeof info->simulation) break;
@@ -3733,6 +3772,13 @@ static bool game_declares_main(const compile_input *inputs, const int count)
     return false;
 }
 
+// A Unity project's source: what its compile lowered of the game's C#, or Purr made of its assets and settings
+static compile_input unity_input(const unity_source *s)
+{
+    return (compile_input){.path = s->path, .package = s->package, .text = s->text,
+                           .game_text = !s->package && strncmp(s->path, UNITY_CSHARP_FOLDER, strlen(UNITY_CSHARP_FOLDER)) == 0};
+}
+
 // Adds the scene the match starts in to a Unity project's `inputs`, which have room for one more, where the game
 // declares none and no other start was asked for (--scene: an entry point nobody asked for would be a second).
 // True where it did.
@@ -3769,6 +3815,7 @@ static bool play_inputs(const build *b, compile_input *inputs, int *count, file_
                 if (!owned->items) abort();
                 owned->items[owned->count++] = text;
                 inputs[kept - 1].text = text;
+                inputs[kept - 1].game_text = true;
             } else {
                 say_error("can't read the editor's temporary copy of %s", name);
                 ok = false;
@@ -4080,7 +4127,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
         }
         inputs = realloc(inputs, sizeof(compile_input) * (size_t)(count + unity.count + 2));
         if (!inputs) abort();
-        for (int i = 0; i < unity.count; i++) inputs[count++] = (compile_input){.path = unity.items[i].path, .package = unity.items[i].package, .text = unity.items[i].text};
+        for (int i = 0; i < unity.count; i++) inputs[count++] = unity_input(&unity.items[i]);
         // The scene the match starts in, where the game declares none: beside the build too, where a message that
         // names it finds it
         char *main_path = b->opts->unity && b->opts->output ? path_join(b->opts->output, UNITY_MAIN_FILE) : NULL;
@@ -4280,6 +4327,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                                      .split_code_part_bytes = 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
                                      .build_include = b->include, .build_engine = engine_src,
+                                     .build_engine_made = engine_of_this_machine, .build_engine_user = b,
                                      .visualizers = b->views != NULL,
                                      .embed = b->opts->embed, .embed_players = b->opts->embedded_clients,
                                      .externs = &externs,
@@ -5586,16 +5634,16 @@ static const char *embed_library(const build_options *opts)
 // purr_embed_made_by, which the host calls itself as it's loaded (build_embed_host)
 static const char *const embed_exports[] = {
     // <embed_api exports>
-    "purr_embed_abi", "purr_embed_create", "purr_embed_destroy", "purr_embed_frame", "purr_embed_frame_begin",
-    "purr_embed_frame_ready", "purr_embed_player_camera", "purr_embed_status_of", "purr_embed_view",
-    "purr_embed_view_want", "purr_embed_view_again", "purr_embed_hear_again", "purr_embed_view_more",
-    "purr_embed_inspect", "purr_embed_late_views", "purr_embed_view_pass", "purr_embed_view_passes",
-    "purr_embed_view_verified", "purr_embed_schema", "purr_embed_log_next", "purr_embed_problems",
-    "purr_embed_built_by", "purr_embed_reload_check", "purr_embed_edits_next", "purr_embed_edits_take",
-    "purr_embed_carry", "purr_embed_carried", "purr_embed_input_kept", "purr_embed_input_again",
-    "purr_embed_console", "purr_embed_command", "purr_embed_host_command", "purr_embed_refused",
-    "purr_embed_opening", "purr_embed_opening_take", "purr_embed_local_object", "purr_embed_local_value",
-    "purr_embed_local_field", "purr_embed_read_local_field", "purr_embed_workers_create",
+    "purr_embed_abi", "purr_embed_create", "purr_embed_destroy", "purr_embed_frame", "purr_embed_frame_first",
+    "purr_embed_frame_begin", "purr_embed_frame_ready", "purr_embed_player_camera", "purr_embed_status_of",
+    "purr_embed_view", "purr_embed_view_want", "purr_embed_view_again", "purr_embed_hear_again",
+    "purr_embed_view_more", "purr_embed_inspect", "purr_embed_late_views", "purr_embed_view_pass",
+    "purr_embed_view_passes", "purr_embed_view_verified", "purr_embed_schema", "purr_embed_log_next",
+    "purr_embed_problems", "purr_embed_built_by", "purr_embed_reload_check", "purr_embed_edits_next",
+    "purr_embed_edits_take", "purr_embed_carry", "purr_embed_carried", "purr_embed_input_kept",
+    "purr_embed_input_again", "purr_embed_console", "purr_embed_command", "purr_embed_host_command",
+    "purr_embed_refused", "purr_embed_opening", "purr_embed_opening_take", "purr_embed_local_object",
+    "purr_embed_local_value", "purr_embed_local_field", "purr_embed_read_local_field", "purr_embed_workers_create",
     "purr_embed_workers_frame", "purr_embed_work", "purr_embed_work_again", "purr_embed_work_result",
     "purr_embed_work_next", "purr_embed_work_end", "purr_embed_work_priority", "purr_embed_request",
     "purr_embed_session_next", "purr_embed_player_at", "purr_embed_packet_type", "purr_embed_hear_packets",
@@ -8167,7 +8215,6 @@ static void remove_older_builds(const run *r)
 static int purr_unity_declared(const char *root, const build_options *opts)
 {
     run r = {0};
-    r.b.editor_libraries = editor_defaults(opts); // Before setup, as the build it's for has it: one engine, compiled once
     if (!build_setup(&r.b, root, opts, true)) return 1;
     if (!opts->watch) made_by(&r.b, r.b.made_by_cached); // One installation stamp for the whole build
     r.dir = path_absolute(opts->output);
@@ -8295,7 +8342,6 @@ static int unity_desktop(const char *root, const build_options *opts, file_list 
 {
     run r = {0};
     double step = generation_clock();
-    r.b.editor_libraries = editor_defaults(opts); // Before setup selects the default Apple SDK
     if (!build_setup(&r.b, root, opts, true)) return 1;
     generation_time("setup", step);
     step = generation_clock();
@@ -8939,7 +8985,7 @@ bool purr_schedule(const build_options *opts)
         }
         inputs = realloc(inputs, sizeof(compile_input) * (size_t)(count + unity.count + 2));
         if (!inputs) abort();
-        for (int i = 0; i < unity.count; i++) inputs[count++] = (compile_input){.path = unity.items[i].path, .package = unity.items[i].package, .text = unity.items[i].text};
+        for (int i = 0; i < unity.count; i++) inputs[count++] = unity_input(&unity.items[i]);
         unity_add_main(inputs, &count, opts); // As purr unity has it
     }
     // What a game has at most, its `dev` declarations among it, as purr run runs it. A Unity project's (--assets)

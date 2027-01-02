@@ -1,0 +1,48 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// lever.gd in C#: finds nodes of its scene by their paths, each way C# has
+public partial class RigLever : SimulatedIdentity
+{
+    RigDoor door;
+    Node3D spot;
+    RigLatch latch;
+    public int Ticks;
+    public Vector3 Seen;
+    public Vector3 Under;
+    public Vector3 Second;
+    public int Left = -1;
+
+    public override void _Ready()
+    {
+        door = GetNode<RigDoor>("../Door");
+        spot = GetNode<Node3D>("%Spot");
+        latch = GetNodeOrNull<RigLatch>("../Door/Latch");
+    }
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks != 10) return;
+        door.Turn();
+        GetNode<RigDoor>("../Door").Turn();
+        ((RigDoor)GetNode("../Door")).Turn();
+        GetNode<RigDoor>("../Door").Turns += 1;
+        GetParent().GetNode<RigDoor>("Door").Turn();
+        var held = GetNode("../Door") as RigDoor;
+        held.Turn();
+        latch.Keys--;
+        GetNode<RigLatch>("../Door/Latch").Keys--;
+        Left = latch.Keys;
+        GetNode<Marker3D>("%Spot").Position += new Vector3(0, 0, 2);
+        Seen = spot.GlobalPosition;
+        Under = GetNode<Node3D>("Under/Tip").GlobalPosition;
+        Second = GetNode<Node3D>("%Spot").GlobalPosition;
+    }
+
+    public override void _Process(double delta)
+    {
+        GetNode<Node3D>("Shown").Visible = true;
+    }
+}

@@ -141,6 +141,9 @@ static void b2DestroyWorkerContexts( b2World* world )
 	b2Array_Destroy( world->sensorTaskContexts );
 }
 
+// Purr: whether a body of each world keeps its velocity where its center of mass moves (b2World_KeepSpeeds)
+static bool b2_keepingSpeeds[B2_MAX_WORLDS];
+
 b2WorldId b2CreateWorld( const b2WorldDef* def )
 {
 	_Static_assert( B2_MAX_WORLDS < UINT16_MAX, "B2_MAX_WORLDS limit exceeded" );
@@ -182,6 +185,7 @@ b2WorldId b2CreateWorld( const b2WorldDef* def )
 	world->worldId = (uint16_t)worldId;
 	world->generation = generation;
 	world->inUse = true;
+	b2_keepingSpeeds[worldId] = false;
 
 	world->stack = b2CreateStack( 2048 );
 	b2CreateBroadPhase( &world->broadPhase, &def->capacity );
@@ -798,7 +802,7 @@ static void b2Collide( b2StepContext* context )
 			if ( simFlags & b2_simDisjoint )
 			{
 				// Bounding boxes no longer overlap
-				b2DestroyContact( world, contact );
+				b2DestroyContact( world, contact, false );
 				contact = NULL;
 				contactSim = NULL;
 			}
@@ -910,6 +914,16 @@ void b2World_DampFirst( b2WorldId worldId )
 	b2_dampingFirst[world->worldId] = true;
 }
 
+void b2World_KeepSpeeds( b2WorldId worldId, bool keep )
+{
+	b2_keepingSpeeds[b2GetWorldFromId( worldId )->worldId] = keep;
+}
+
+bool b2KeepsSpeeds( const b2World* world )
+{
+	return b2_keepingSpeeds[world->worldId];
+}
+
 // Purr: how fast bodies may spin in each world's next step, where it's said (b2World_LimitSpin)
 static bool b2_limitingSpin[B2_MAX_WORLDS];
 static float b2_spinLimits[B2_MAX_WORLDS];
@@ -926,6 +940,25 @@ void b2World_LimitSpin( b2WorldId worldId, float limit )
 	b2_spinLimits[world->worldId] = limit;
 }
 
+// Purr: the belts of each world's next step (b2World_MoveBelts)
+typedef struct b2Belts
+{
+	const b2Belt* belts;
+	int count;
+} b2Belts;
+static b2Belts b2_belts[B2_MAX_WORLDS];
+
+void b2World_MoveBelts( b2WorldId worldId, const b2Belt* belts, int count )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	B2_ASSERT( world->locked == false );
+	if ( world->locked )
+	{
+		return;
+	}
+	b2_belts[world->worldId] = (b2Belts){ belts, count };
+}
+
 void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 {
 	B2_CHECK_INPUT( b2IsValidFloat( timeStep ) );
@@ -938,6 +971,10 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 		b2TracyCFrame;
 		return;
 	}
+
+	// Purr: this step's alone (b2World_MoveBelts)
+	b2Belts belts = b2_belts[world->worldId];
+	b2_belts[world->worldId] = (b2Belts){ 0 };
 
 	// Record step inputs before simulation runs
 	B2_REC( world, Step, worldId, timeStep, subStepCount );
@@ -997,6 +1034,8 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	b2StepContext context = { 0 };
 	context.world = world;
 	context.dt = timeStep;
+	context.belts = belts.belts;
+	context.beltCount = belts.count;
 	context.subStepCount = b2MaxInt( 1, subStepCount );
 
 	if ( timeStep > 0.0f )
@@ -1834,12 +1873,47 @@ void b2World_EnableSleeping( b2WorldId worldId, bool flag )
 		for ( int i = b2_firstSleepingSet; i < setCount; ++i )
 		{
 			b2SolverSet* set = b2Array_Get( world->solverSets, i );
-			if ( set->bodySims.count > 0 )
+			// Purr: but for the held ones (b2World_HoldBodies), which the step leaves as they are
+			if ( set->bodySims.count > 0 && set->held == false )
 			{
 				b2WakeSolverSet( world, i );
 			}
 		}
 	}
+}
+
+// Purr: everything that isn't held (b2World_HoldBodies) is woken, as a contact that rests keeps what it mixed (the recycling in b2CollideTask), and none is recycled
+void b2World_SetMixing( b2WorldId worldId, uint32_t mixing )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	if ( world->locked || mixing == world->mixing )
+	{
+		return;
+	}
+
+	B2_REC( world, WorldSetMixing, worldId, mixing );
+	world->mixing = mixing;
+	for ( int i = b2_firstSleepingSet; i < world->solverSets.count; ++i )
+	{
+		if ( world->solverSets.data[i].bodySims.count > 0 && world->solverSets.data[i].held == false )
+		{
+			b2WakeSolverSet( world, i );
+		}
+	}
+	for ( int i = 0; i < world->contacts.count; ++i )
+	{
+		b2Contact* contact = world->contacts.data + i;
+		if ( contact->setIndex != B2_NULL_INDEX )
+		{
+			b2GetContactSim( world, contact )->simFlags &= ~b2_simRelativeTransformValid;
+		}
+	}
+	b2SnapTouchAll( world );
+}
+
+uint32_t b2World_GetMixing( b2WorldId worldId )
+{
+	return b2GetWorldFromId( worldId )->mixing;
 }
 
 bool b2World_IsSleepingEnabled( b2WorldId worldId )

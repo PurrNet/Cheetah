@@ -11,8 +11,10 @@ typedef struct early_input {
     uint32_t slot; // The player's
     uint16_t size;
     bool came; // It's there to predict with
-    bool used; // Its tick was predicted with it, the last time it was
-    bool same; // ...and would have had that very input with none given
+    // Of each run of the predicted ticks (early_inputs.run):
+    bool used[2];  // Its tick was predicted with it, the last time it was
+    bool same[2];  // ...and would have had that very input with none given
+    bool other[2]; // It was predicted with another one, that came before this one
 } early_input;
 
 // What a server's datagram said of ticks to come, as what differs from the inputs of the world before tick `base`
@@ -21,11 +23,15 @@ typedef struct early_unread {
     uint8_t *data;
 } early_unread;
 
-typedef struct early_tick {
-    uint32_t tick, count; // UINT32_MAX for none
+typedef struct early_ran {
     bool ran;     // It was predicted: what the guesses did to the others' inputs in it is known
     bool changed; // `predict_inputs` changed some
     bool let_go;  // Some were taken to have let go: `gone` has whose
+} early_ran;
+
+typedef struct early_tick {
+    uint32_t tick, count; // UINT32_MAX for none
+    early_ran in[2]; // Each run of the predicted ticks
 } early_tick;
 
 struct early_inputs {
@@ -34,9 +40,10 @@ struct early_inputs {
     early_input *inputs;
     uint8_t *bytes; // Of each input, as long as the game's longest
     uint8_t *input; // One of them, unpacked
-    uint64_t *gone;
-    uint32_t from;  // The first predicted tick that ran with another input than came since: UINT32_MAX for none
-    double ran_at;  // When ticks last ran again for what came
+    uint32_t run;     // Which of the two: the ticks in use, or the ones run beside them (session_anew.h)
+    uint64_t *gone;   // Of the one, then of the other
+    uint32_t from[2]; // The first predicted tick that ran with another input than came since: UINT32_MAX for none
+    double ran_at[2]; // When ticks last ran again for what came
     early_unread *unread; // In the order they came
     uint32_t unread_count, unread_room;
 };
@@ -69,8 +76,8 @@ static void early_start(purr_client *c)
     early->inputs = purr_alloc_zeroed((size_t)early->window * early->most, sizeof *early->inputs);
     early->bytes = purr_alloc_zeroed((size_t)early->window * early->most, g->max_input_bytes + 1u);
     early->input = purr_alloc_zeroed(1, (size_t)g->input_size + 1u);
-    early->gone = purr_alloc_zeroed((size_t)early->window * early->words, sizeof *early->gone);
-    early->from = UINT32_MAX;
+    early->gone = purr_alloc_zeroed(2u * (size_t)early->window * early->words, sizeof *early->gone);
+    early->from[0] = early->from[1] = UINT32_MAX;
     for (uint32_t i = 0; i < early->window; i++) early->ticks[i].tick = UINT32_MAX;
 }
 
@@ -106,9 +113,16 @@ static early_input *early_of(const purr_client *c, const early_tick *at, const u
     return NULL;
 }
 
+// Whose inputs the predicted tick took to have let go
+static uint64_t *early_gone(const purr_client *c, const uint32_t tick)
+{
+    const struct early_inputs *early = c->early;
+    return early->gone + ((size_t)early->run * early->window + tick % early->window) * early->words;
+}
+
 // Gives what no code of the match reads of `slot`'s input of `tick` (purr_game.give_unread) to that tick as it was
 // predicted, and to those after it, which went on from it: up to one that another input of theirs came for
-static void give_unread(purr_client *c, const uint32_t tick, const uint32_t slot, const void *input)
+static void give_unread_run(purr_client *c, const uint32_t tick, const uint32_t slot, const void *input)
 {
     const purr_game *g = c->game;
     for (uint32_t t = tick; g->give_unread && t < c->ahead; t++) {
@@ -118,6 +132,16 @@ static void give_unread(purr_client *c, const uint32_t tick, const uint32_t slot
     }
 }
 
+// ...in the ticks in use and in those that run beside them, which take their place (session_anew.h)
+static void give_unread(purr_client *c, const uint32_t tick, const uint32_t slot, const void *input)
+{
+    give_unread_run(c, tick, slot, input);
+    if (!c->game->give_unread || !anew_runs(c)) return;
+    anew_turn(c);
+    give_unread_run(c, tick, slot, input);
+    anew_turn(c);
+}
+
 // The world that has what predicted tick `tick` ran with as `slot`'s input: the one after it, or, where that wasn't kept
 // (predict_from), the first after it that was, if theirs only stayed from the one to the other. NULL: none says it.
 static const void *early_ran_in(const purr_client *c, const uint32_t tick, const uint32_t slot)
@@ -125,9 +149,10 @@ static const void *early_ran_in(const purr_client *c, const uint32_t tick, const
     if (world_kept(c, tick + 1u)) return world_at(c, tick + 1u);
     if (c->game->spend_input) return NULL; // The next tick has none of its movement
     for (uint32_t t = tick; t < c->ahead; t++) {
-        const early_tick *ran = early_at(c, t);
+        const early_tick *at = early_at(c, t);
+        const early_ran *ran = at ? &at->in[c->early->run] : NULL;
         if (t >= c->let_go || t >= c->input_guessed || (ran && (ran->changed || ran->let_go))) return NULL;
-        if (t > tick && early_of(c, ran, slot)) return NULL;
+        if (t > tick && early_of(c, at, slot)) return NULL;
         if (world_kept(c, t + 1u)) return world_at(c, t + 1u);
     }
     return NULL;
@@ -137,16 +162,27 @@ static const void *early_ran_in(const purr_client *c, const uint32_t tick, const
 static bool early_ran_otherwise(const purr_client *c, const uint32_t t, const uint32_t tick, const uint32_t slot)
 {
     const purr_game *g = c->game;
-    const early_tick *ran = early_at(c, t);
+    const early_tick *at = early_at(c, t);
+    const early_ran *ran = at ? &at->in[c->early->run] : NULL;
     if (!ran || !ran->ran) return true;
-    const uint64_t *gone = c->early->gone + (size_t)(t % c->early->window) * c->early->words;
-    if (ran->let_go && (gone[slot >> 6] >> (slot & 63u) & 1u)) return true;
+    if (ran->let_go && (early_gone(c, t)[slot >> 6] >> (slot & 63u) & 1u)) return true;
     if (t != tick) return false;
     // The bytes alone don't say it: a guess that let a button go left no release for the tick to see
     const void *world = ran->changed || !g->world_input ? NULL : early_ran_in(c, tick, slot);
     if (!world) return true;
     g->world_input(world, slot, c->scratch);
     return memcmp(c->scratch, c->early->input, g->input_size) != 0;
+}
+
+// `slot`'s input of `tick`, which is in `early->input`, came: which of the predicted ticks have to run again for it. It's
+// what the ticks after it are guessed with too, for as long as a guess goes on
+static void early_news(purr_client *c, const uint32_t tick, const uint32_t slot)
+{
+    uint32_t *from = &c->early->from[c->early->run];
+    for (uint32_t t = tick; t < c->ahead && t < *from && t - tick <= c->guess; t++) {
+        if (!plays_near(c, t, slot)) break; // (Nor in the ticks after, which go on from it)
+        if (early_ran_otherwise(c, t, tick, slot)) *from = t;
+    }
 }
 
 // `slot`'s input of `tick` came. One that can't be what it says changes nothing: its tick says the same to everyone.
@@ -168,12 +204,16 @@ static void early_take(purr_client *c, const uint32_t tick, const uint32_t slot,
     memcpy(kept, bytes, size);
     in->size = (uint16_t)size;
     in->came = true;
-    in->used = false; // A tick that ran with another one there ran without this one
-    give_unread(c, tick, slot, early->input);
-    // It's what the ticks after it are guessed with too, for as long as a guess goes on
-    for (uint32_t t = tick; t < c->ahead && t < early->from && t - tick <= c->guess; t++) {
-        if (early_ran_otherwise(c, t, tick, slot)) early->from = t;
+    for (uint32_t run = 0; run < 2u; run++) { // A tick that ran with another one there ran without this one
+        in->other[run] |= in->used[run];
+        in->used[run] = false;
     }
+    give_unread(c, tick, slot, early->input);
+    early_news(c, tick, slot);
+    if (!anew_runs(c)) return;
+    anew_turn(c);
+    early_news(c, tick, slot);
+    anew_turn(c);
 }
 
 // A player came or went with `tick`: what there is of their number from there on isn't of who has it now
@@ -224,10 +264,12 @@ static void early_use(purr_client *c, void *world, const uint32_t tick)
     early_input *inputs = early_inputs_of(c, at);
     for (uint32_t i = 0; i < at->count; i++) {
         early_input *in = &inputs[i];
-        in->used = in->came && c->game->read_input(early_bytes(c, in), in->size, c->early->input);
-        if (!in->used) continue;
+        const uint32_t run = c->early->run;
+        in->other[run] = false;
+        in->used[run] = in->came && c->game->read_input(early_bytes(c, in), in->size, c->early->input);
+        if (!in->used[run]) continue;
         view_in_world(c->game, world, tick, c->early->input);
-        in->same = early_give(c, world, in->slot);
+        in->same[run] = early_give(c, world, in->slot);
     }
 }
 
@@ -236,7 +278,7 @@ static void early_known(const purr_client *c, const uint32_t tick, purr_player_s
 {
     const early_tick *at = early_at(c, tick);
     const early_input *inputs = at ? early_inputs_of(c, at) : NULL;
-    for (uint32_t i = 0; at && i < at->count; i++) if (inputs[i].used) purr_players_add(known, inputs[i].slot);
+    for (uint32_t i = 0; at && i < at->count; i++) if (inputs[i].used[c->early->run]) purr_players_add(known, inputs[i].slot);
 }
 
 // Whose input came for a tick so shortly before `tick` that it's still guessed to stay as it was
@@ -254,34 +296,33 @@ static void early_still_guessed(const purr_client *c, const uint32_t tick, purr_
 static void early_guessed(purr_client *c, const uint32_t tick, const bool changed, const purr_player_set *kept)
 {
     early_tick *at = early_begin(c, tick);
-    at->ran = true;
-    at->changed = changed;
-    at->let_go = kept != NULL;
-    uint64_t *gone = c->early->gone + (size_t)(tick % c->early->window) * c->early->words;
+    at->in[c->early->run] = (early_ran){.ran = true, .changed = changed, .let_go = kept != NULL};
+    uint64_t *gone = early_gone(c, tick);
     for (uint32_t i = 0; kept && i < c->early->words; i++) gone[i] = ~(i < kept->words ? kept->bits[i] : 0u);
 }
 
-// The first predicted tick with news to run again for: a tick confirmed meanwhile counts from the verified one
+// The first predicted tick with news to run again for: a tick confirmed meanwhile counts from the verified one. UINT32_MAX
+// for none
 static uint32_t early_from(const purr_client *c)
 {
-    return c->early->from < c->verified ? c->verified : c->early->from;
+    if (!c->early) return UINT32_MAX;
+    const uint32_t from = c->early->from[c->early->run];
+    return from < c->verified ? c->verified : from;
 }
 
-static uint32_t rollback_afforded(const purr_client *c);
-
 // The first predicted tick to run again for what came: UINT32_MAX for none, or none yet. Inputs can come several times a
-// tick, so ticks run again for them once a tick at most, and as seldom as for the confirmed ticks on a machine that can't
-// afford more. What waits goes with any other run (`runs`).
+// tick, so ticks run again for them once a tick at most, and no sooner after any other run than the machine can afford
+// (rollback_due). What waits goes with any other run (`runs`).
 static uint32_t early_predict_from(purr_client *c, const bool runs)
 {
     if (!c->early) return UINT32_MAX;
     const uint32_t from = early_from(c);
     if (from >= c->ahead) {
-        c->early->from = UINT32_MAX;
+        c->early->from[c->early->run] = UINT32_MAX;
         return UINT32_MAX;
     }
-    const double since = c->now - c->early->ran_at;
-    const double least = c->tick_rate ? ((double)rollback_afforded(c) - 0.1) / (double)c->tick_rate : 0.0;
+    const double since = c->now - c->early->ran_at[c->early->run];
+    const double least = c->tick_rate ? 0.9 / (double)c->tick_rate : 0.0;
     return runs || since < 0.0 || since >= least ? from : UINT32_MAX;
 }
 
@@ -439,7 +480,7 @@ static void early_fill(purr_client *c, pending_frame *f, const uint32_t tick)
 // The predicted ticks from `from` on run again, with all that came
 static void early_predicted(purr_client *c, const uint32_t from)
 {
-    if (!c->early || c->early->from == UINT32_MAX || from > early_from(c)) return;
-    c->early->from = UINT32_MAX;
-    c->early->ran_at = c->now;
+    if (early_from(c) == UINT32_MAX || from > early_from(c)) return;
+    c->early->from[c->early->run] = UINT32_MAX;
+    c->early->ran_at[c->early->run] = c->now;
 }

@@ -1,0 +1,476 @@
+// Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE), what is
+// its own (OWNED) or what the game's filter says (FILTER): perf_predict.c plays them.
+#if PHYSICS || LOOT || JOINTS
+using Box3D;
+#endif
+#if PHYSICS2D || JOINTS2D
+using Box2D;
+#endif
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
+#if RANGE
+    predictionRange = 25;
+#endif
+}
+#if LISTS
+component History { List<int> values; }
+#endif
+#if PARENTS
+component Part { int ticks; }
+component Weapon { int swings; }
+component Relic { int held; }
+#endif
+#if BAGS || LISTED
+shared struct Bag { int coins; int spent; Bag? inner; }
+component Bearer { Bag bag; }
+#endif
+#if LISTED
+// BAGS, with a list of every bag there is. Something far changes one of them in each tick, and the list counts as used by
+// what's near: no prediction is kept, and each confirmed tick has the ones after it run again, where a game without a range
+// has that only when a guess was wrong. It costs time and nothing else: purrc_kept_ticks_bags_* have such a list too, and
+// check what it holds.
+singleton Every { List<Bag> all; }
+event(Spawned) Enter(Bearer bearer, mut Every every) { every.all.Add(bearer.bag); }
+#endif
+#if ENEMIES
+component Unit { float3 goal; float speed; int walked; int bumps; PlayerID target; bool chases; }
+#else
+component Unit { float3 goal; float speed; int walked; int bumps; }
+#endif
+#if BLOCK
+component Hero { int steps; float health; int hits; }
+#else
+component Hero { int steps; }
+#endif
+component Shot { float3 way; int left; }
+input Controls { float2 move; }
+singleton Field { int wanted; int made; float side; Random random; int alive; float furthest; float apart; int joined; }
+scene Main { }
+float3 Place(mut Random random, float side) { return float3(random.NextFloat() * 2 - 1, 0, random.NextFloat() * 2 - 1) * side; }
+
+#if PHYSICS || LOOT || JOINTS
+event(EarlySpawned) Ground(with Main) { Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(4000, 2, 4000) }); }
+system Fill(mut Field field)
+{
+#if JOINTS
+    while (field.made < field.wanted) // Chains of four balls
+    {
+        var at = Place(field.random, field.side);
+        mut Entity last = default;
+        for (var i = 0; i < 4; i++)
+        {
+            var ball = Spawn(Body { position = float3(at.x + i * 1.2, 0.5, at.z), velocity = Place(field.random, 3) }, Sphere { radius = 0.5 }, Unit { speed = 1 });
+            if (i > 0) Spawn(Joint { a = last, b = ball }, DistanceJoint { length = 1.2 });
+            last = ball;
+        }
+        field.made += 4;
+    }
+#else
+    while (field.made < field.wanted)
+    {
+        var at = Place(field.random, field.side);
+        Spawn(Body { position = float3(at.x, 0.5, at.z), velocity = Place(field.random, 3) }, Sphere { radius = 0.5 }, Unit { speed = 1 });
+        field.made += 1;
+    }
+#endif
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Body { type = BodyType.Kinematic, position = float3(field.joined * field.apart, 0.5, 0) }, Box { size = float3(1) }, Hero { }, Owner { player = joined.player });
+    field.joined += 1;
+}
+system Drive(Controls input, mut Body body, mut Hero hero, with Owner)
+{
+    body.velocity = float3(input.move.x, 0, input.move.y) * 6;
+    hero.steps += 1;
+}
+#if LOOT
+system Drop(Time time)
+{
+    for (var i = 0; i < 4; i++)
+        Spawn(Body { position = float3(300 + i * 2, 5, time.tick % 60 * 2) }, Sphere { radius = 0.5 }, Shot { left = 30 });
+}
+system Expire(mut Shot shot) { shot.left -= 1; if (shot.left == 0) this.Destroy(); }
+#endif
+// Balls keep rolling around the middle
+system Roll(mut Body body, mut Unit unit, Time time)
+{
+    body.velocity -= Math.Normalize(float3(body.position.x, 0, body.position.z)) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#elif PHYSICS2D || JOINTS2D
+// The same seen from above: nothing pulls the balls down
+event(EarlySpawned) Flat(with Main, mut Physics physics) { physics.gravity = float2(0, 0); }
+system Fill(mut Field field)
+{
+#if JOINTS2D
+    while (field.made < field.wanted) // Chains of four balls
+    {
+        var at = Place(field.random, field.side);
+        mut Entity last = default;
+        for (var i = 0; i < 4; i++)
+        {
+            var way = Place(field.random, 3);
+            var ball = Spawn(Body { position = float2(at.x + i * 1.2, at.z), velocity = float2(way.x, way.z) }, Circle { radius = 0.5 }, Unit { speed = 1 });
+            if (i > 0) Spawn(Joint { a = last, b = ball }, DistanceJoint { length = 1.2 });
+            last = ball;
+        }
+        field.made += 4;
+    }
+#else
+    while (field.made < field.wanted)
+    {
+        var at = Place(field.random, field.side);
+        var way = Place(field.random, 3);
+        Spawn(Body { position = float2(at.x, at.z), velocity = float2(way.x, way.z) }, Circle { radius = 0.5 }, Unit { speed = 1 });
+        field.made += 1;
+    }
+#endif
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Body { type = BodyType.Kinematic, position = float2(field.joined * field.apart, 0) }, Box { size = float2(1) }, Hero { }, Owner { player = joined.player });
+    field.joined += 1;
+}
+system Drive(Controls input, mut Body body, mut Hero hero, with Owner)
+{
+    body.velocity = input.move * 6;
+    hero.steps += 1;
+}
+system Roll(mut Body body, mut Unit unit, Time time)
+{
+    body.velocity -= Math.Normalize(body.position) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#else
+system Fill(mut Field field)
+{
+    while (field.made < field.wanted)
+    {
+#if HIDDEN
+        Spawn(Transform { localPosition = Place(field.random, field.side) + float3(100, 0, 0) },
+            Visibility { group = Visibility.CreateGroup(Audience.All) },
+#elif PARENTS
+        var unit = Spawn(Transform { localPosition = Place(field.random, field.side) },
+#else
+        Spawn(Transform { localPosition = Place(field.random, field.side) },
+#endif
+#if LISTS
+            History { },
+#endif
+#if BAGS || LISTED
+            Bearer { bag = Bag { coins = field.made, inner = field.made % 8 == 0 ? Bag { } : null } },
+#endif
+#if ENEMIES
+            Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3, bumps = field.made % 240 });
+#else
+            Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
+#endif
+#if PARENTS
+        if (field.made % 4 == 0)
+        {
+            var kids = field.made % 8 == 0 ? 2 : 1;
+            for (var c = 0; c < kids; c++)
+            {
+                var part = Spawn(Transform { localPosition = float3(0, 1 + float(c), 0) }, Part { });
+                part.SetParent(unit, false);
+            }
+        }
+#endif
+        field.made += 1;
+    }
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+#if PARENTS
+    var hero = Spawn(Transform { localPosition = float3(field.joined * field.apart, 0, 0) }, Hero { }, Owner { player = joined.player });
+    var weapon = Spawn(Transform { localPosition = float3(0.5, 0, 0) }, Weapon { });
+    weapon.SetParent(hero, false);
+    Spawn(Transform { localPosition = float3(field.joined * field.apart + 1.0, 0, 0) }, Relic { });
+#else
+    Spawn(Transform { localPosition = float3(field.joined * field.apart, 0, 0) }, Hero { }, Owner { player = joined.player });
+#endif
+    field.joined += 1;
+}
+#if BLOCK
+// Units that reached the hero stand in its way and hurt it, as enemies do in most games
+system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner, query (Transform at, with Unit) units)
+{
+    transform.localPosition += float3(input.move.x, 0, input.move.y) * 0.1;
+    hero.steps += 1;
+    mut var push = float3(0, 0, 0);
+    foreach (var unit in units)
+    {
+        var way = transform.localPosition - unit.at.localPosition;
+        var near = Math.LengthSq(way);
+        if (near > 4 || near < 0.0001) continue;
+        var far = Math.Sqrt(near);
+        push += way / far * (2 - far);
+        hero.health -= 0.1;
+        hero.hits += 1;
+    }
+    var hard = Math.Length(push);
+    if (hard > 0.2) push = push / hard * 0.2;
+    transform.localPosition += push;
+}
+#else
+system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner)
+{
+    transform.localPosition += float3(input.move.x, 0, input.move.y) * 0.1;
+    hero.steps += 1;
+}
+#endif
+#endif
+
+#if BAGS || LISTED
+// Each has a bag, one in eight another in it, and one in 512 gets a new one each tick
+system Earn(mut Bearer bearer)
+{
+    bearer.bag.coins += 1;
+    if (bearer.bag.inner is Bag inner) inner.spent += 1;
+    if (bearer.bag.coins % 512 == 0) bearer.bag = Bag { coins = bearer.bag.coins };
+}
+#endif
+#if LISTS
+system Remember(mut History history, Time time)
+{
+    if (history.values.count < 4) history.values.Add(time.tick);
+    else history.values[time.tick % 4] = time.tick;
+}
+#endif
+#if CENSUS
+singleton Census { int count; float sum; }
+system Count(mut Census census, query (Transform at, Unit unit) units)
+{
+    census.count = 0;
+    census.sum = 0;
+    foreach (var row in units)
+    {
+        census.count++;
+        census.sum += row.at.localPosition.x + row.unit.bumps;
+    }
+}
+#endif
+#if TASKS || CENSUS
+async void Pulse(mut Unit unit)
+{
+    while (true) { await Wait.Ticks(2); unit.bumps += 1; }
+}
+event(Spawned) Begin(mut Unit unit) { Pulse(unit); }
+#endif
+#if CHORES
+// Each begins something now and then, and waits in it: about a third of them at any time
+async void Chore(mut Unit unit, int ticks)
+{
+    unit.bumps += 1;
+    await Wait.Ticks(ticks);
+    unit.bumps += 1;
+}
+system Work(mut Unit unit) { if (Random.NextInt(120) == 0) Chore(unit, 20 + Random.NextInt(40)); }
+#endif
+#if HIDDEN
+system Sight(Visibility visible, Time time)
+{
+    Visibility.Set(visible.group, time.tick % 2 == 0 ? Audience.All : Audience.Only(PlayerID(1)));
+}
+#endif
+#if COMMANDS
+local singleton Orders { bool send; }
+view Order(Owner owner, Orders orders) { if (orders.send && owner.player == PlayerID(1)) this.Step(1); }
+command(int amount) Step(mut Hero hero, with ownership) { hero.steps += amount; }
+#endif
+
+#if CROWD
+// Every unit looks at every other and steps away from those too close, as first written in nearly every game
+system Push(mut Transform transform, mut Unit unit, query (Transform at, with Unit) others)
+{
+    mut var away = float3(0, 0, 0);
+    foreach (var other in others)
+    {
+        var way = transform.localPosition - other.at.localPosition;
+        var near = Math.LengthSq(way);
+        if (near > 1 || near < 0.0001) continue;
+        away += way;
+        unit.bumps += 1;
+    }
+    transform.localPosition += away * 0.1;
+}
+#endif
+
+#if CHASE || BLOCK
+// Every unit runs to the nearest hero, wherever it is
+system Chase(mut Transform transform, mut Unit unit, query (Transform at, with Hero) heroes, Time time)
+{
+    mut var best = 1000000.0;
+    mut var to = float3(0, 0, 0);
+    foreach (var hero in heroes)
+    {
+        var way = hero.at.localPosition - transform.localPosition;
+        var far = Math.LengthSq(way);
+        if (far < best) { best = far; to = way; }
+    }
+    if (best > 4) transform.localPosition += to / Math.Sqrt(best) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#endif
+
+#if ENEMIES
+// One unit in 32 runs after a player, wherever it is, and the others walk. Each has somebody else to chase every 4 seconds
+system Pick(mut Unit unit)
+{
+    var turn = unit.walked + unit.bumps;
+    if (turn % 240 != 0) return;
+    var roll = (turn / 240 * 37 + unit.bumps * 11 + int(unit.speed * 1000)) % 64;
+    unit.chases = roll < 2;
+    unit.target = PlayerID(roll);
+}
+system Chase(mut Transform transform, mut Unit unit, query (Transform at, Owner owner, with Hero) heroes, Time time)
+{
+    mut var to = unit.goal;
+    if (unit.chases) foreach (var hero in heroes) if (hero.owner.player == unit.target) to = hero.at.localPosition;
+    var way = to - transform.localPosition;
+    var far = Math.Length(way);
+    unit.walked += 1;
+    if (far < 0.5) { if (!unit.chases) unit.goal = -unit.goal; return; }
+    transform.localPosition += way / far * (unit.speed * time.dt);
+}
+#if FILTER
+predict Chases(Unit unit, PlayerID player) { return unit.chases && unit.target == player; }
+#endif
+#endif
+
+#if HUNT
+// Every unit looks at every hero, and runs only after one within 10 units
+system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with Hero) heroes, Time time)
+{
+    foreach (var hero in heroes)
+    {
+        var way = hero.at.localPosition - transform.localPosition;
+        var far = Math.LengthSq(way);
+        if (far > 100 || far < 4) continue;
+        transform.localPosition += way / Math.Sqrt(far) * (unit.speed * time.dt);
+        unit.bumps += 1;
+        break;
+    }
+}
+#endif
+
+#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS || LISTED || CHORES || BROODS
+system Walk(mut Transform transform, mut Unit unit, Time time)
+{
+    var way = unit.goal - transform.localPosition;
+    var far = Math.Length(way);
+    if (far < 0.5) { unit.goal = -unit.goal; return; }
+    transform.localPosition += way / far * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#endif
+
+#if MANAGER
+// One system goes over every unit itself, as a game's manager does
+system Manage(mut Field field, query (Transform transform, Unit unit) units, Time time, mut World world)
+{
+    field.alive = 0;
+    field.furthest = 0;
+    foreach (var u in units)
+    {
+        var way = u.unit.goal - u.transform.localPosition;
+        var far = Math.Length(way);
+        field.alive += 1;
+        field.furthest = Math.Max(field.furthest, far);
+        world.Edit<Unit>(u.entity, unit)
+        {
+            if (far < 0.5) unit.goal = -unit.goal;
+            else unit.walked += 1;
+        }
+        if (far >= 0.5) world.Edit<Transform>(u.entity, transform) { transform.localPosition += way / far * (u.unit.speed * time.dt); }
+    }
+}
+#endif
+
+#if SHOTS
+// Shots made all over the field each tick, that fly for a second and are gone
+system Shoot(mut Field field)
+{
+    for (var i = 0; i < 60; i++)
+        Spawn(Transform { localPosition = Place(field.random, field.side) }, Shot { way = Place(field.random, 0.3), left = 60 });
+}
+system Fly(mut Transform transform, mut Shot shot)
+{
+    transform.localPosition += shot.way;
+    shot.left -= 1;
+    if (shot.left <= 0) this.Destroy();
+}
+#endif
+
+#if BROODS
+// Things with two others on them come all over the field each tick, and go with them after a second
+component Brood { int left; }
+system Hatch(mut Field field)
+{
+    for (var i = 0; i < 20; i++)
+    {
+        var at = Place(field.random, field.side);
+        var brood = Spawn(Transform { localPosition = at }, Brood { left = 60 });
+        for (var k = 0; k < 2; k++) Spawn(Transform { localPosition = float3(0, 1 + float(k), 0) }, Brood { left = 60 }).SetParent(brood, false);
+    }
+}
+system Rise(mut Transform transform, mut Brood brood)
+{
+    transform.localPosition.y += 0.01;
+    brood.left -= 1;
+    if (brood.left <= 0) this.Destroy();
+}
+#endif
+
+#if PARENTS
+system Spin(mut Transform transform, mut Part part)
+{
+    part.ticks += 1;
+    transform.localPosition.y = 1.0 + float(part.ticks % 10) * 0.05;
+}
+system Swing(mut Transform transform, mut Weapon weapon)
+{
+    weapon.swings += 1;
+    transform.localPosition.z = float(weapon.swings % 8) * 0.1;
+}
+system Equip(Hero hero, Transform at, query (Transform at, with Relic) relics, mut World world)
+{
+    if (hero.steps % 30 == 15)
+    {
+        foreach (var row in relics)
+        {
+            if (world.Parent(row.entity) != default) continue;
+            if (Math.LengthSq(row.at.localPosition - at.localPosition) > 25) continue;
+            row.entity.SetParent(this, false);
+            world.Edit<Relic>(row.entity, r) { r.held += 1; }
+            return;
+        }
+    }
+    else if (hero.steps > 0 && hero.steps % 30 == 0)
+    {
+        foreach (var row in relics)
+        {
+            if (world.Parent(row.entity) != this) continue;
+            row.entity.SetParent(default, true);
+            return;
+        }
+    }
+}
+#endif
+
+// What a game draws of it: where each thing is
+local singleton Drawn { float x; int things; }
+#if PHYSICS || PHYSICS2D || LOOT || JOINTS || JOINTS2D
+view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
+#else
+view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }
+#endif
+#if LISTED
+view LookEvery(Every every, mut Drawn drawn) { foreach (var bag in every.all) drawn.things += bag.coins; }
+#endif

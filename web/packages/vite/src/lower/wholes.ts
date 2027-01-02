@@ -8,6 +8,7 @@ import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
+import { pairsIn, pairsOf } from "./filled.js";
 import { isAll, listed } from "./literals.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
 import { type Constant } from "./outside.js";
@@ -20,6 +21,8 @@ export interface Whole {
     /** The function that gives one element, of a list that is no constant of Purr's, and the one that gives an element of that. */
     readonly each?: string;
     readonly cell?: string;
+    /** The functions that say what a key of a Map has, and whether it's there. */
+    readonly keyed?: { readonly get: string; readonly has: string };
     /** ...how many it has. */
     readonly count?: number;
     /** What it needs beside the systems, by name. */
@@ -86,6 +89,7 @@ export class Wholes {
         if (at === bare(e) || !isWritten(at)) return null;
         if (want?.k === "maybe") want = want.of;
         const declared = this.declared(e);
+        if (want?.k === "map" && ts.isNewExpression(at) && !at.typeArguments) return this.whole(e, at, want) ?? (declared && this.whole(e, at, declared));
         return (declared && this.whole(e, at, declared)) ?? (want && this.whole(e, at, want)) ?? this.typed(e, at);
     }
 
@@ -126,8 +130,10 @@ export class Wholes {
     }
 
     private annotated(constant: Constant): PType | null {
-        const type = this.typeNode(constant);
-        return type ? this.written(type) : this.classes.outside.root(constant.start) ? this.declared(constant.start) : null;
+        const type = this.typeNode(constant), made = type ? null : this.classes.containerQuietly(bare(constant.start));
+        // (One that nothing changes has whole numbers where all of its are)
+        if (made?.k === "map" && made.value.k === "float" && !(bare(constant.start) as ts.NewExpression).typeArguments && pairsOf(bare(constant.start) as ts.NewExpression)?.every(([, v]) => Number.isInteger(this.classes.outside.value(v)))) return { ...made, value: INT };
+        return made ?? (type ? this.written(type) : this.classes.outside.root(constant.start) ? this.declared(constant.start) : null);
     }
 
     /** The type written for a constant: `const STEPS: i32[] = ...`, `... satisfies i32[]`. */
@@ -177,6 +183,14 @@ export class Wholes {
         const name = this.nameOf(e, at), lines = new Map<string, SupportLines>(), said = bare(e).getText();
         const add = (name: string, ...text: string[]) => { lines.set(name, Object.assign(text, { is: { named: said, at } })); };
         const { items } = this.classes.outside, own = type.k === "list" && ts.isArrayLiteralExpression(at) ? items.call(this.classes.outside, at) : undefined;
+        const pairs = type.k === "map" && ts.isNewExpression(at) ? this.pairs(at, type) : null;
+        if (pairs && type.k === "map") { // `PRICES.get(item)`: without the Map, which would be made for each
+            const get = `${name}_get`, has = `${name}_has`, key = `${purrType(type.key)} k`;
+            add(name, `${purrType(type)} ${name}()`, "{", `    return ${code};`, "}");
+            add(get, `${purrType(type.value)}? ${get}(${key})`, "{", ...[...pairs].map(([k, v]) => `    if (k == ${k}) return ${v};`), "    return null;", "}");
+            add(has, `bool ${has}(${key}) { return ${[...pairs.keys()].map(k => `k == ${k}`).join(" || ")}; }`);
+            return { type, code: `${name}()`, count: pairs.size, keyed: { get, has }, lines };
+        }
         if (type.k !== "list" || !own) {
             add(name, `${purrType(type)} ${name}()`, "{", `    return ${code};`, "}");
             return { type, code: `${name}()`, lines };
@@ -199,6 +213,13 @@ export class Wholes {
         pick(type.of, each, "int i", v => v);
         if (row) pick(row, cell, "int i, int j", v => `${v}[j]`);
         return { type, code: `${name}()`, each, count: own.length, ...(row ? { cell } : {}), lines };
+    }
+
+    /** What the constant Map `at` has for each key, the last for one written twice. Null for an empty one and a copy. */
+    private pairs(at: ts.NewExpression, { key, value }: PType & { k: "map" }): ReadonlyMap<string, string> | null {
+        const { outside } = this.classes, [given] = at.arguments ?? [], list = given && outside.literal(given), items = list && ts.isArrayLiteralExpression(list) ? outside.items(list) : undefined;
+        const pairs = items?.length ? pairsIn(items, e => outside.literal(e)) : null, codes = pairs?.map(([k, v]) => [this.constant(k, key), this.constant(v, value)] as const);
+        return codes?.every((c): c is readonly [string, string] => c[0] !== null && c[1] !== null) ? new Map(codes) : null;
     }
 
     /** Each field of `struct` that the constant `e` has: `...RULES`. Null where it's no constant, or one of its fields is none. */
@@ -239,6 +260,33 @@ export class Wholes {
         return /^(?:<<|>>>?|[|&^])$/.test(op) || /^[-+*%]$/.test(op) && (this.isWhole(e.left) || this.isWhole(e.right));
     }
 
+    /** Whether `e` is a whole number, or a list of those: an i32 takes them, whatever type they're written with. */
+    hasWhole(e: ts.Expression): boolean {
+        const { outside } = this.classes, at = outside.follow(e), value = outside.value(at), items = ts.isArrayLiteralExpression(at) ? outside.items(at) : undefined;
+        return items ? items.length > 0 && items.every(i => this.hasWhole(i)) : typeof value === "number" && Number.isInteger(value) && Math.abs(value) <= 2 ** 24;
+    }
+
+    /** ...or is one wherever it's read: `STATS[this.kind].hp`, `wave.count` of `for (const wave of WAVES)`. */
+    readsWhole(e: ts.Expression): boolean {
+        const from = this.classes.outside.source(e), all = from && this.reached(from.constant.start, from.at);
+        return !!all?.length && all.every(v => this.hasWhole(v));
+    }
+
+    /** All that the way `at` into `of` may lead to, null where that isn't known. */
+    private reached(of: ts.Expression, [step, ...rest]: readonly (string | null)[]): ts.Expression[] | null {
+        if (step === undefined) return [of];
+        const { outside } = this.classes, at = outside.literal(of), fields = at && !ts.isArrayLiteralExpression(at) ? outside.fields(at) : undefined;
+        const next = !at ? undefined : ts.isArrayLiteralExpression(at) ? outside.items(at) : fields && (step === null ? [...fields.values()] : fields.has(step) ? [fields.get(step)!] : []);
+        const all = next?.map(v => this.reached(v, rest));
+        return all && all.every(v => v !== null) ? all.flat() : null;
+    }
+
+    /** Whether `list` is `["hp", 3]`, which no list of the match can be. */
+    private isMixed(list: ts.Expression | null | undefined): boolean {
+        return !!list && ts.isArrayLiteralExpression(list) && new Set(list.elements.map(e => this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(this.checker.getTypeAtLocation(e))))).size > 1
+            && list.elements.some(e => isAll(this.checker.getTypeAtLocation(e), ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
+    }
+
     /** Why the match can't have the constant that `e` is or is a part of, and what to write instead. Null where that's no constant's fault. */
     cannot(e: ts.Expression): string | null {
         const { outside } = this.classes, constant = outside.root(e);
@@ -249,6 +297,7 @@ export class Wholes {
         const start = outside.literal(e);
         if (start && this.isData(start)) {
             const list = ts.isArrayLiteralExpression(start), named = typeNamed(name);
+            if (list && start.elements.some(i => this.isMixed(outside.literal(i)))) return `Each item of ${name} holds values of different types. Write it as an object, with a name for each.`;
             return list && !start.elements.every(i => outside.literal(i)) ? `${name} holds values of different types. Write it as an object, with a name for each.`
                 : `${name} has no type of its own. Write one: const ${name}: ${list ? `${named.replace(/s$/, "")}[] = [ ... ]` : `${named} = { ... }`}.`;
         }

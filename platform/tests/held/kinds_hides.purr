@@ -1,0 +1,8 @@
+// ...and in a match that hides something from its players: each object says which one it is to every machine
+settings { maxPlayers = 2; }
+
+system Hide(with Unit, without Visibility)
+{
+    this.Add(Visibility { group = Visibility.CreateGroup(Audience.Only(PlayerID(1))) });
+}
+// plain values:

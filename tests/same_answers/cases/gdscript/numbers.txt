@@ -153,3 +153,110 @@ func go() -> void:
 ### not_there: refused PGD0020
 func go() -> void:
 	print(is_nan(1.0))
+
+### whole_vector_lengths
+func go() -> void:
+	# A Vector2i's squared length is a whole number: half of it is cut short
+	var v := Vector2i(3, 4)
+	print(v.length_squared() / 2, " ", v.distance_squared_to(Vector2i(-2, 7)) / 3)
+	var d := v.length_squared()
+	d /= 2
+	print(d, " ", d % 5)
+	var t := Vector3i(1, 2, 2)
+	print(t.length_squared() / 2, " ", t.distance_squared_to(Vector3i(5, 5, 5)) / 4)
+
+### vector2i_calls
+func go():
+	var v := Vector2i(30, -4)
+	print(v.clamp(Vector2i.ZERO, Vector2i(11, 7)), " ", v.clampi(-2, 9), " ", v.sign(), " ", (v - v).sign())
+	print(v.max(Vector2i(1, 1)), " ", v.min(Vector2i(1, 1)), " ", v.maxi(3), " ", v.mini(-5), " ", v.abs())
+	print(v.snapped(Vector2i(8, 3)), " ", v.snappedi(4), " ", Vector2i(-7, 13).snapped(Vector2i(5, 5)))
+	print(v.max_axis_index(), " ", v.min_axis_index(), " ", v.aspect() < -7.0)
+
+### vector3i_calls
+func go():
+	var v := Vector3i(30, -4, 6)
+	print(v.clamp(Vector3i.ZERO, Vector3i(11, 7, 5)), " ", v.clampi(-2, 9), " ", v.sign())
+	print(v.max(Vector3i(1, 1, 9)), " ", v.min(Vector3i(1, 1, 1)), " ", v.maxi(3), " ", v.mini(-5))
+	print(v.snapped(Vector3i(8, 3, 4)), " ", v.snappedi(4))
+	print(v.max_axis_index(), " ", v.min_axis_index())
+
+### vector_axes
+func go():
+	var v := Vector2(3.5, -9.25)
+	print(v.max_axis_index(), " ", v.min_axis_index(), " ", Vector2(2, 2).max_axis_index(), " ", Vector2(2, 2).min_axis_index())
+	var t := Vector3(3.5, -9.25, 8)
+	print(t.max_axis_index(), " ", t.min_axis_index(), " ", Vector3(1, 1, 1).max_axis_index(), " ", Vector3(1, 1, 1).min_axis_index())
+
+### vector_axis_names
+var facing := Vector2.AXIS_Y
+func turn(d: Vector2, last := Vector2.AXIS_X) -> String:
+	facing = d.abs().max_axis_index()
+	if facing == Vector2.AXIS_X:
+		return "right" if d.x > 0.0 else "left"
+	return "down" if d.y > 0.0 else "up"
+func go() -> void:
+	print("vector_axis_names ", facing, turn(Vector2(3, -1)), turn(Vector2(-3, 1)), turn(Vector2(0.5, 2)), turn(Vector2(0, -1)), facing)
+	match Vector3(1, 2, 9).max_axis_index():
+		Vector3.AXIS_X: print("vector_axis_names x")
+		Vector3.AXIS_Z: print("vector_axis_names z")
+	print("vector_axis_names ", Vector3i.AXIS_Y, Vector2i.AXIS_Y)
+
+### vector2i_steps
+const SIZE := Vector2i(10, 8)
+var cell := Vector2i(1, 1)
+func go() -> void:
+	var goal := Vector2i(12, -4)
+	var seen: Array[Vector2i] = []
+	while seen.size() < 12:
+		cell = (cell + (goal - cell).sign()).clamp(Vector2i.ZERO, SIZE - Vector2i.ONE)
+		seen.append(cell)
+	print("vector2i_steps ", seen)
+	var d := goal - cell
+	print("vector2i_steps ", d.abs().max_axis_index() == Vector2i.AXIS_X, " ", d.max(Vector2i.ZERO) * 2, " ", d.aspect() < 0.0)
+
+### n_nearest_from_inf
+var at: Array[float] = [4.0, -7.5, 1.25, 9.0]
+var low := INF
+func near(of: Array[float], to: float) -> int:
+	var best := -1
+	var far := INF
+	for i in of.size():
+		if absf(of[i] - to) < far:
+			far = absf(of[i] - to)
+			best = i
+	return best if far != INF else -1
+func go() -> void:
+	var none: Array[float] = []
+	var high := -INF
+	for a in at:
+		high = maxf(high, a)
+		low = minf(low, a)
+	print("n_nearest_from_inf %d %d %.2f %.2f" % [near(at, 2.0), near(none, 2.0), low, high])
+	var limit := INF if at.size() > 9 else 3.0
+	print("n_nearest_from_inf %s %s %.1f" % [str(limit == INF), str(-INF < low), minf(INF, 5.0)])
+
+### inf_given
+const FAR := INF
+const RANGE := {"sword": 1.5, "bow": INF}
+@export var reach: float = INF
+func pick(of: Array[Vector2], limit := INF) -> int:
+	var best := -1
+	var d := limit
+	for i in of.size():
+		if of[i].length() < d:
+			d = of[i].length()
+			best = i
+	return best
+func go() -> void:
+	var of: Array[Vector2] = [Vector2(5, 0), Vector2(2, 0)]
+	print("inf_given ", pick(of), " ", pick(of, 1.0), " ", FAR == reach, " ", RANGE["bow"] > 100.0, " ", RANGE["sword"])
+
+### inf_vector
+var target := Vector2.INF
+func seek(at: Vector3 = Vector3.INF, limit := INF, turn := TAU) -> bool:
+	return at != Vector3.INF and limit > 3.0 and turn > 6.0
+func go() -> void:
+	print("inf_vector ", target == Vector2.INF, seek(), seek(Vector3.ONE), seek(Vector3.ONE, 2.0))
+	target = Vector2(1.5, 2.5)
+	print("inf_vector ", target == Vector2.INF, target != Vector2.INF, -Vector2.INF == Vector2(-INF, -INF))

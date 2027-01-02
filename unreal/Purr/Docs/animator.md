@@ -21,6 +21,9 @@ drawn. Its **Event Graph** doesn't run. Set the variables your graph reads from 
 A transition's rule compares the Animation Blueprint's own variables, or how far its state has played. A node or a rule the match
 can't play is an error on that node, which says what to draw in its place.
 
+**To turn a hitbox on for part of a swing**, put a Notify State over that part, and set the hitbox's collision as it
+[begins and ends](#clip-events).
+
 ## Driving it from simulated code
 
 Set its parameters and read its state in the match, as you would with the engine's own animator:
@@ -69,7 +72,8 @@ public:
 Its functions are `SetFloat`, `SetBool`, `SetInteger` (an enum too), `SetTrigger`, `ResetTrigger`,
 `GetCurrentAnimatorStateInfo`, `GetNextAnimatorStateInfo`, `GetAnimatorTransitionInfo`, `IsInTransition`, `Play`, `CrossFade` and layer
 weights. `GetSocketLocation(TEXT("hand_r"))` is where the match has a bone or a socket this tick, for a hit or for what a hand
-throws. In a simulated graph they are the nodes under **Cheetah > Animator**.
+throws. `GetCurveValue(TEXT("Reach"))` is what an animation's curve has this tick, blended as your AnimGraph blends it, and 0
+while nothing that plays has one. In a simulated graph they are the nodes under **Cheetah > Animator**.
 
 A name the Animation Blueprint doesn't have is an error at your line, with the names it has (`PUE0018`).
 
@@ -97,7 +101,43 @@ must continue independently of the animation, schedule it by match tick.
 
 Add a **New Notify** to an animation and name it as one of your events, without the `F`: `SwingHit` for `FSwingHit`. The `ON(SwingHit)`
 methods on that Actor run when the match crosses it. A notify of a class with fields hands them to the event's fields of the same
-names, and a notify state sends the event as it starts.
+names.
+
+A **Notify State** is two events: one named `Slash` sends `FSlashBegin` as it starts and `FSlashEnd` as it ends, or as its
+animation is left. Both take its fields.
+
+```cpp
+#pragma once
+
+#include "Components/BoxComponent.h"
+#include "CoreMinimal.h"
+#include "PurrAnimator.h"
+#include "Simulated.h"
+#include "Blademaster.generated.h"
+
+USTRUCT() struct FSlashBegin : public FMatchEvent { GENERATED_BODY() };
+USTRUCT() struct FSlashEnd : public FMatchEvent { GENERATED_BODY() };
+
+UCLASS()
+class ABlademaster : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrAnimatorComponent> Animator;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Blade;
+
+	ABlademaster()
+	{
+		Animator = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Animator"));
+		Blade = CreateDefaultSubobject<UBoxComponent>(TEXT("Blade"));
+		SetRootComponent(Blade);
+		Blade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	ON(SlashBegin) void Slashes() { Blade->SetCollisionEnabled(ECollisionEnabled::QueryOnly); }
+	ON(SlashEnd) void Slashed() { Blade->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+};
+```
 
 A class of notify with nothing to say to the match, such as **Play Sound**, runs on this machine, as Unreal has it.
 
@@ -108,8 +148,8 @@ A class of notify with nothing to say to the match, such as **Play Sound**, runs
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the Purr Animator advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
@@ -118,3 +158,5 @@ A class of notify with nothing to say to the match, such as **Play Sound**, runs
   `Hit.BoneName` says which bone it met.
 - **Montages** played on the mesh from this machine's code show over the match's pose, in their **Slot**, and change nothing in
   the match.
+- **The first update**: a state machine picks its state by what your code has set in that tick, where Unreal's goes by your
+  variables' defaults.

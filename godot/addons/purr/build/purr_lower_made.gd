@@ -30,7 +30,7 @@ static func prepare(scripts: Array) -> void:
 		for holder: Dictionary in [c] + c.classes:
 			for f: Dictionary in holder.funcs:
 				if f.read:
-					var taken: Dictionary = PurrLowerData._set_again(f.body)
+					var taken: Dictionary = PurrLowerFunctions._set_again(f.body)
 					for p: Dictionary in f.params:
 						taken[p.name] = p.type
 					if own_owner:
@@ -212,7 +212,7 @@ static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, giv
 			while early < 0 and until + 1 < rest.size() and _only_sets(ctx, sp, rest[until + 1], name):
 				until += 1
 			sp.spawns.append({"early": rest[early] if early >= 0 else {}, "until": rest[until], "add": add,
-				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name)})
+				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name) or _in_view(rest.slice(until + 1), name)})
 			return
 		var blocks := blocks_of(s)
 		if blocks.any(func(b: Array) -> bool: return adds_in(b, name)):
@@ -352,7 +352,7 @@ static func ways(stmts: Array, name: String, was := OUTSIDE, said := {}) -> Dict
 					to.out |= its.out
 					to.next |= its.next
 				to.on = on
-			"while", "for", "for_place":
+			"while", "for":
 				var first := ways(s.body, name, to.on, said)
 				var round: int = first.on | first.next
 				if round != 0 and not round & OUTSIDE and not said.has("twice"):
@@ -424,7 +424,7 @@ static func blocks_of(s: Dictionary) -> Array:
 	match s.k:
 		"if":
 			return s.branches.map(func(b: Array) -> Array: return b[1]) + ([s.else_body] if s.else_body != null else [])
-		"while", "for", "for_place":
+		"while", "for":
 			return [s.body]
 		"match":
 			return s.branches.map(func(b: Dictionary) -> Array: return b.get("body", []))
@@ -440,7 +440,7 @@ static func adds_in(stmts: Array, name: String) -> bool:
 static func leaves(stmts: Array, looped := false) -> bool:
 	return stmts.any(func(s: Dictionary) -> bool:
 		return s.k in ["return", "await"] or s.k in ["break", "continue"] and not looped \
-			or blocks_of(s).any(func(b: Array) -> bool: return leaves(b, looped or s.k in ["while", "for", "for_place"])))
+			or blocks_of(s).any(func(b: Array) -> bool: return leaves(b, looped or s.k in ["while", "for"])))
 
 
 ## The first thing in `node` (a line, an expression, a list of them) that needs the entity `name` is, {} where there is none:

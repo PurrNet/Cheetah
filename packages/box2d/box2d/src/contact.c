@@ -370,25 +370,7 @@ void b2CreateContact( b2World* world, b2Shape* shapeA, b2Shape* shapeB )
 	contactSim->manifold = (b2Manifold){ 0 };
 
 	// These get updated in the narrow phase, but these are needed for first touch
-	if ( world->frictionCallback == NULL )
-	{
-		contactSim->friction = b2MixFriction( shapeA->material.friction, shapeB->material.friction );
-	}
-	else
-	{
-		contactSim->friction = world->frictionCallback( shapeA->material.friction, shapeA->material.userMaterialId,
-														shapeB->material.friction, shapeB->material.userMaterialId );
-	}
-
-	if ( world->restitutionCallback == NULL )
-	{
-		contactSim->restitution = b2MixRestitution( shapeA->material.restitution, shapeB->material.restitution );
-	}
-	else
-	{
-		contactSim->restitution = world->restitutionCallback( shapeA->material.restitution, shapeA->material.userMaterialId,
-															  shapeB->material.restitution, shapeB->material.userMaterialId );
-	}
+	b2MixMaterials( world, &shapeA->material, &shapeB->material, &contactSim->friction, &contactSim->restitution );
 
 	contactSim->tangentSpeed = 0.0f;
 	contactSim->simFlags = contact->flags;
@@ -406,7 +388,8 @@ void b2CreateContact( b2World* world, b2Shape* shapeA, b2Shape* shapeB )
 // - a body changes type from dynamic to kinematic or static
 // - a shape is destroyed
 // - contact filtering is modified
-void b2DestroyContact( b2World* world, b2Contact* contact )
+// Purr: `wakeBodies` as in Box3D: the step wakes none, as a held body (b2World_HoldBodies) stays so when one leaves it
+void b2DestroyContact( b2World* world, b2Contact* contact, bool wakeBodies )
 {
 	// Remove pair from set
 	uint64_t pairKey = B2_SHAPE_PAIR_KEY( contact->shapeIdA, contact->shapeIdB );
@@ -545,7 +528,7 @@ void b2DestroyContact( b2World* world, b2Contact* contact )
 	contact->localIndex = B2_NULL_INDEX;
 	b2FreeId( &world->contactIdPool, contactId );
 
-	if ( touching )
+	if ( wakeBodies && touching )
 	{
 		b2WakeBody( world, bodyA );
 		b2WakeBody( world, bodyB );
@@ -597,25 +580,7 @@ bool b2UpdateContact( b2World* world, b2ContactSim* contactSim, b2Shape* shapeA,
 	}
 
 	// Keep these updated in case the values on the shapes are modified
-	if ( world->frictionCallback == NULL )
-	{
-		contactSim->friction = b2MixFriction( shapeA->material.friction, shapeB->material.friction );
-	}
-	else
-	{
-		contactSim->friction = world->frictionCallback( shapeA->material.friction, shapeA->material.userMaterialId,
-														shapeB->material.friction, shapeB->material.userMaterialId );
-	}
-
-	if ( world->restitutionCallback == NULL )
-	{
-		contactSim->restitution = b2MixRestitution( shapeA->material.restitution, shapeB->material.restitution );
-	}
-	else
-	{
-		contactSim->restitution = world->restitutionCallback( shapeA->material.restitution, shapeA->material.userMaterialId,
-															  shapeB->material.restitution, shapeB->material.userMaterialId );
-	}
+	b2MixMaterials( world, &shapeA->material, &shapeB->material, &contactSim->friction, &contactSim->restitution );
 
 	if ( shapeA->material.rollingResistance > 0.0f || shapeB->material.rollingResistance > 0.0f )
 	{

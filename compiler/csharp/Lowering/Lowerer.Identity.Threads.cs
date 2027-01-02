@@ -28,23 +28,26 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         readonly List<ThreadHint> threadHints = new List<ThreadHint>();
+        readonly Dictionary<LoweringDiagnostic, ThreadHint> threadHintOf = new Dictionary<LoweringDiagnostic, ThreadHint>();
 
         // A hint that what is at `at` keeps `code.Method` (or what calls it) on one thread. `asks`: only the whole
         // game decides it, so it is said where the schedule's reason for the method begins with these words (a `*` in
         // them stands for any).
         void ReportThread(SyntaxNode at, string id, string message, string asks = null)
         {
+            // A [ShouldPredict] method that changes what these are about is refused for it (Identity.ShouldPredict)
+            if (code.Predicts && (id == "PCS0900" || id == "PCS0905" || id == "PCS0931"))
+                return;
             // What moves another entity after the animation moves a bone, for this tick: an event would come after the step had
             // placed it again, and the bone has no script to hear it
             if (id == "PCS0903" && code.Method != null && HasStageOrder(code.Method, "After", 2))
                 return;
             // Said once where one read is two (a Rigidbody2D's mass reads its body and its Weight: Unity.Physics2D.Weight)
             var location = at.GetLocation();
-            var said = diagnostics.FirstOrDefault(d => d.Id == id && d.Message == message && d.Location != null && d.Location.SourceTree == location.SourceTree
-                                                       && d.Location.SourceSpan.Start == location.SourceSpan.Start);
+            var said = hintsAt.TryGetValue(HintAt(id, location), out var there) ? there.FirstOrDefault(d => d.Message == message) : null;
             if (said != null)
             {
-                InRegion(threadHints.FirstOrDefault(h => h.Said == said));
+                InRegion(threadHintOf.TryGetValue(said, out var hint) ? hint : null);
                 return;
             }
             int before = diagnostics.Count;
@@ -53,7 +56,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             said = diagnostics[diagnostics.Count - 1];
             said.Asks = asks;
-            threadHints.Add(new ThreadHint { Said = said, Method = code.Method });
+            threadHints.Add(threadHintOf[said] = new ThreadHint { Said = said, Method = code.Method });
             InRegion(threadHints[threadHints.Count - 1]);
         }
 
@@ -92,12 +95,23 @@ namespace PurrNet.Cheetah.CSharp
         // Once every method is known: the methods each hint is about, by their names in the schedule
         void NameThreadHints()
         {
+            // What calls each method, or raises a C# event that does (Identity.Events)
+            Dictionary<IMethodSymbol, List<Facts>> callers = null;
             foreach (var hint in threadHints)
-                hint.Said.OneThread = hint.Regions.Count > 0 ? hint.Regions : SystemsOf(hint.Method);
+            {
+                if (hint.Regions.Count == 0 && callers == null)
+                {
+                    callers = CallersOf().ToDictionary(c => c.Key, c => c.Value.ToList(), (IEqualityComparer<IMethodSymbol>)SymbolEqualityComparer.Default);
+                    foreach (var f in facts.Values)
+                        foreach (var raised in RaisedFrom(f))
+                            Add(callers, raised, f);
+                }
+                hint.Said.OneThread = hint.Regions.Count > 0 ? hint.Regions : SystemsOf(hint.Method, callers);
+            }
         }
 
         // A method the simulation runs is itself; one it calls is every [Simulate] method that reaches it
-        List<string> SystemsOf(IMethodSymbol method)
+        List<string> SystemsOf(IMethodSymbol method, Dictionary<IMethodSymbol, List<Facts>> callers)
         {
             method = (method.ReducedFrom ?? method).OriginalDefinition;
             var found = new List<string>();
@@ -106,28 +120,10 @@ namespace PurrNet.Cheetah.CSharp
                 found.Add(QualifiedMethod(method));
                 return found;
             }
-            foreach (var entry in facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList())
-                if (Reaches(entry, method, new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default)))
-                    found.AddRange(Regions(entry.Method)?.Select(r => QualifiedIn(entry.Method, r.Root)) ?? new[] { QualifiedMethod(entry.Method) });
+            foreach (var entry in ComeTo(new[] { method }, callers).Where(f => f.Entry && RunsAsTick(f.Method)))
+                found.AddRange(Regions(entry.Method)?.Select(r => QualifiedIn(entry.Method, r.Root)) ?? new[] { QualifiedMethod(entry.Method) });
             found.Sort(StringComparer.Ordinal);
             return found;
-        }
-
-        bool Reaches(Facts from, IMethodSymbol to, HashSet<IMethodSymbol> seen)
-        {
-            foreach (var site in from.Calls)
-            {
-                var callee = site.Callee == null ? null : (site.Callee.ReducedFrom ?? site.Callee).OriginalDefinition;
-                if (callee == null || !seen.Add(callee))
-                    continue;
-                if (Same(callee, to) || facts.TryGetValue(callee, out var next) && Reaches(next, to, seen))
-                    return true;
-            }
-            // ...and the methods its raises of C# events call (Identity.Events)
-            foreach (var raised in RaisedFrom(from))
-                if (seen.Add(raised) && (Same(raised, to) || facts.TryGetValue(raised, out var next) && Reaches(next, to, seen)))
-                    return true;
-            return false;
         }
     }
 }

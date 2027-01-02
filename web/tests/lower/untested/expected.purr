@@ -407,7 +407,7 @@ system Seeker_testedChanges(Seeker purrSelf, mut World purrWorld)
     Maybe(purrSelf.spare).SetParent(this);
     Maybe(purrSelf.spare).Remove(Owner);
     this.SetParent(Maybe(purrSelf.target));
-    purrParentSpawn_Shell(Spawn(Shell, Transform { localPosition = float3(0, 0, 0) }), Maybe(purrSelf.spare), true);
+    purrParentSpawn_Health(Spawn(Health, Transform { localPosition = float3(0, 0, 0) }), Maybe(purrSelf.spare), true);
     if (!purrWorld.Exists(purrSelf.spare))
     {
         return;
@@ -495,7 +495,7 @@ void purrVisSetGroup(mut World world, Entity e, VisibilityGroup g)
     }
 }
 
-Entity<Shell> purrParentSpawn_Shell(Entity<Shell> made, Entity parent, bool stays)
+Entity<Health> purrParentSpawn_Health(Entity<Health> made, Entity parent, bool stays)
 {
     made.SetParent(parent, stays);
     return made;

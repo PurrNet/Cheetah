@@ -1,0 +1,204 @@
+// The match's functions, which make and take objects several places have, called by this machine's own code too: what they
+// make there is this machine's
+struct Row
+{
+    int count;
+    List<int> marks;
+
+    int Total()
+    {
+        mut int all = count;
+        foreach (var one in marks) all += one;
+        return all;
+    }
+
+    Row More(int by)
+    {
+        return Row { count = count + by, marks = marks };
+    }
+
+    mut void Mark(int one)
+    {
+        marks.Add(one);
+        count += 1;
+    }
+}
+
+struct Pair<T>
+{
+    T a;
+    T b;
+}
+
+enum Refused
+{
+    Never,
+    Empty
+}
+
+singleton Bag
+{
+    List<Row> rows;
+    Row? best;
+    List<int> spare;
+    Pair<Row> two;
+    Map<int, Row> named;
+}
+
+local singleton Seen
+{
+    Row last;
+    int made;
+    int total;
+    int low;
+    int first;
+    int more;
+    int two;
+    int tried;
+    int found;
+    int marked;
+    int picked;
+    int told;
+    int waited;
+    bool waiting;
+}
+
+event Look
+{
+    int count;
+}
+
+Row Make(int count)
+{
+    return Row { count = count, marks = [count, 1] };
+}
+
+Row Filled(int count)
+{
+    mut Row row = Make(count);
+    row.marks.Add(5);
+    row.Mark(6);
+    return row;
+}
+
+List<Row> Low(List<Row> rows, int most)
+{
+    mut List<Row> low = [];
+    foreach (var row in rows) if (row.count <= most) low.Add(row);
+    return low;
+}
+
+int Sum(Row row)
+{
+    return row.Total() + row.marks.count;
+}
+
+int SumOfNew()
+{
+    return Sum(Make(2)) + Filled(3).marks.count;
+}
+
+Pair<T> Both<T>(T one)
+{
+    return Pair<T> { a = one, b = one };
+}
+
+Row Pick(List<Row> rows, int at) fails Refused
+{
+    if (at >= rows.count) fail Refused.Empty;
+    return rows[at];
+}
+
+bool Named(Map<int, Row> named, int name, out Row row)
+{
+    row = Make(100);
+    if (named.TryGet(name, out var there)) row = there;
+    return named.Has(name);
+}
+
+void Raise(mut Row row, int by)
+{
+    row.count += by;
+    row.marks.Add(by);
+}
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    if (bag.rows.count > 0) return;
+    Row first = Make(1);
+    bag.rows.Add(first);
+    bag.rows.Add(Filled(2));
+    bag.rows.Add(first.More(3));
+    bag.best = first;
+    bag.spare = first.marks;
+    bag.two = Both(first);
+    bag.named[4] = bag.rows[1];
+}
+
+[Tick]
+system Grow(Bag bag)
+{
+    mut Row best = bag.best!;
+    Raise(best, 10);
+    foreach (var row in Low(bag.rows, 3)) row.Mark(0);
+    if (Named(bag.named, 4, out var named)) named.count += 100;
+    Send(Look { count = Sum(Filled(1)) });
+}
+
+async void Wait(mut Seen seen, Bag bag)
+{
+    Row was = Make(7);
+    int total = Sum(bag.rows[0]);
+    await Wait.Frames(1);
+    seen.waited = Sum(was) * 1000 + total;
+}
+
+view Show(mut Seen seen, Bag bag)
+{
+    if (bag.rows.count < 3) return;
+    mut Row made = Make(3);
+    Raise(made, 4);
+    seen.made = made.count * 10 + made.marks.count;
+    seen.last = Filled(4);
+    seen.total = Sum(bag.rows[0]) * 10000 + Sum(made) * 100 + SumOfNew();
+    List<Row> low = Low(bag.rows, 30);
+    seen.low = low.count * 100 + low[0].count;
+    seen.first = Low([Make(9), Make(1)], 5)[0].marks[0];
+    seen.more = bag.rows[1].More(5).count * 100 + made.More(1).marks.count;
+    seen.two = Both(bag.best!).b.count * 100 + Both(made).a.count;
+    seen.tried = (Pick(bag.rows, 0) ?? Make(0)).count * 100 + (Pick(bag.rows, 8) ?? Make(8)).count;
+    seen.found = (Named(bag.named, 4, out var there) ? there.count : 0) + (Named(bag.named, 5, out var none) ? 0 : none.count);
+    if (!seen.waiting)
+    {
+        seen.waiting = true;
+        Wait(seen, bag);
+    }
+}
+
+local event(Look look) OnLook(mut Seen seen, Bag bag)
+{
+    mut Row marked = Filled(look.count);
+    marked.Mark(2);
+    seen.marked = marked.count * 100 + marked.marks.count;
+    seen.told = Sum(bag.rows[1]);
+}
+
+input Controls
+{
+    int count;
+
+    Sample(Devices devices)
+    {
+        Row row = Filled(2);
+        count = Sum(row);
+    }
+
+    Sanitize()
+    {
+        count = Math.Min(count, Make(50).count);
+    }
+}
+
+scene Main;
+// plain values: 

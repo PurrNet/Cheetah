@@ -1,0 +1,66 @@
+src/board.ts: ported
+--- src/board.ts
++++ src/board.ts (ported)
+@@ -1,13 +1,14 @@
+-import { Simulated, type i32 } from "@purrnet/cheetah";
++import { Match, simulate, Simulated, type i32 } from "@purrnet/cheetah";
+ 
+ export class Board extends Simulated {
+   turned: i32 = 0;
+ }
+ 
+-export class Hint {
++export class Hint extends Simulated {
+   waited = 0;
+ 
+-  update(dt: number) {
++  @simulate update() {
++    const dt = Match.deltaTime;
+     this.waited += dt;
+   }
+ }
+src/match.ts: ported
+--- src/match.ts
++++ src/match.ts (ported)
+@@ -1,6 +1,8 @@
+ /* A game of pairs.
+    MIT */
+ 
++import { Match as PurrMatch, simulate as PurrSimulate, Simulated as PurrSimulated } from "@purrnet/cheetah";
++
+ // Its own classes have the package's names.
+ export class Match {
+   found = 0;
+@@ -10,11 +12,12 @@
+   return times * 2;
+ }
+ 
+-export class Simulated {
++export class Simulated extends PurrSimulated {
+ 	score = 0;
+ 	best = new Match();
+ 
+-	update(dt: number): void {
++	@PurrSimulate update(): void {
++		const dt = PurrMatch.deltaTime;
+ 		this.score += simulate(1) * dt;
+ 	}
+ }
+
+Done:
+  src/board.ts:7: simulated: Hint
+  src/board.ts:10: tick: update: dt was in seconds
+  src/match.ts:15: simulated: Simulated
+  src/match.ts:19: tick: update: dt was in seconds
+
+Stays as it is:
+  src/match.ts:7: Simulated keeps it, and it has no tick of its own. Match stays a plain class.
+
+Left for you (4 things):
+  src/main.ts:5: The page can't make a Hint. Make it in a @simulate, @on or @command method.
+  src/main.ts:5: The page can't make a Simulated. Make it in a @simulate, @on or @command method.
+  src/main.ts:8: The match calls Simulated.update each tick. Take this call out.
+  src/main.ts:9: The match calls Hint.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

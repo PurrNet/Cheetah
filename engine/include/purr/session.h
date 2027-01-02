@@ -417,24 +417,30 @@ typedef struct purr_game {
     // so confirmation replays that tick instead of reusing its guess.
     // NULL: guesses keep their previous values until let_go_inputs.
     bool (*predict_inputs)(void *world, const purr_player_set *keep);
-    // A client predicting near its player alone (the predictionRange
-    // setting): tags each entity whose position is farther than that from
-    // all of `player`'s own as one its predicted ticks don't run, a hidden
-    // sparse component only predicted worlds ever have, and takes the tag
-    // from the rest. True if anything is tagged: the ticks run from that
-    // world are never as the server's (play), and run again as each tick is
-    // confirmed. Only ever on a predicted world, before its tick. NULL: a
-    // client predicts everything. Owned uses the same callback to mark
-    // unowned entities and select its dependency closure. It returns true
-    // even without a tagged entity when singleton work may be excluded.
-    bool (*predict_far)(void *world, purr_player_id player);
+    // Mark the rows left to confirmation with purr_far and select the work
+    // needed by the rest. Range uses positions, Owned uses ownership. True
+    // when the predicted tick can omit rows or whole systems, so the client
+    // runs it again at confirmation. NULL predicts everything.
+    // `near`, unless it's NULL, gets the players who own something that isn't
+    // tagged: nobody else's input can change what those ticks run. Everyone,
+    // in a game whose code asks for any player's.
+    bool (*predict_far)(void *world, purr_player_id player, purr_player_set *near);
     // Whether a confirmed world is the predicted one of the same tick but for
-    // what that left out as far: its singletons, entities, rows that aren't
-    // far in `predicted`, commands, tasks, inputs and heap, leaving out
-    // packages' [Native] fields, which are C's own. Then the predicted ticks
-    // after it can stand (play). Owned also ignores singleton values unused
-    // by its selected code. NULL with predict_far.
-    bool (*near_same)(const void *predicted, const void *confirmed);
+    // what that left out as far. Compare live rows by key, the effects of
+    // commands, singletons, tasks, the inputs of the server and of
+    // the players in `near` (predict_far's), and reachable heap values. Skip
+    // far rows' private tasks and anchors, and packages'
+    // [Native] fields, which are C's own. With predictionRange, values of
+    // what is in the outermost tenth of the range in both may differ, if
+    // it is no farther apart in the two than a hundredth of the range: they
+    // are put right as the predicted ticks run again for their age, within
+    // a quarter of a second (half a one where that takes some frames). The
+    // ticks after it may take it farther off until then. Never anything the
+    // player owns. Then the predicted ticks after it can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
+    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
+    // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
+    // when `later` used one that changed: it has to run again. Asked of those ticks in order. NULL: none to bring.
+    bool (*near_carry)(void *later, const void *predicted, const void *confirmed);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or
@@ -534,6 +540,30 @@ typedef struct purr_game {
     // sets for that code to find goes through it (purr/engine.h, purr_engine_of). NULL for a handwritten table, whose
     // code is in the program itself.
     const struct purr_engine *engine;
+    // Add new entities and carry prediction into a tick reusing this set.
+    // Returns true when existing tags stay valid for the following tick (Owned
+    // returns false when `prev` is NULL or an Owner, parent, or row page changed).
+    bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
+    // Retagging a predicted world can also need the confirmed birth clock.
+    bool (*predict_ahead)(void *world, const void *confirmed, purr_player_id player, purr_player_set *near);
+    // What the game's own filters (`predict` in .purr) say of each entity of a confirmed world, for `player`: kept beside the
+    // world, where predict_far, near_same and what's drawn read it, and nowhere else. Once for each tick a client confirms:
+    // a yes counts at once, a no after `hold` ticks of it. `before` is the last confirmed world asked, `ticks` before this
+    // one, or NULL. A world that was asked already, or is the one a client's ticks were predicted in, is left as it is.
+    // share_filters gives a copy of such a world the same answers, which copy_world doesn't, or takes them from it where
+    // `confirmed` is NULL. filters_turned: whether an answer turned to yes in the last tick of `confirmed` and `predicted`
+    // has what it's of left out. NULL without filters.
+    void (*ask_filters)(void *confirmed, const void *before, purr_player_id player, uint32_t hold, uint32_t ticks);
+    void (*share_filters)(void *copy, const void *confirmed);
+    bool (*filters_turned)(const void *predicted, const void *confirmed, purr_player_id player);
+    // Whether the confirmed world is just the predicted one: what that left out is the same too, nothing waits at the edge,
+    // and running again from the confirmed one would leave out the same. Then the predicted ticks after it are as new as if
+    // they had. NULL: can't say, and they run again for their age.
+    bool (*near_whole)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
+    // Keeps in `*born` what `world`'s last `ticks` ticks made of what views ease: over what it kept of the same entities
+    // for one tick, and beside it for more, as those aren't as they began any more. It makes `*born` when there is
+    // something to keep, and lets it go for a NULL world. NULL where nothing is eased.
+    void (*note_born)(const void *world, uint32_t ticks, void **born);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.
@@ -550,16 +580,17 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject). Those of up
-// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
-// the next. A bigger one goes to every player first, as a big command does, and
-// into a tick once they all have it, or half a second past what sending it takes.
-#define PURR_SHARD_MESSAGES_PER_TICK 64u
+// Shard messages a server takes into one tick (purr_server_inject): a crowd that crosses together comes together, as
+// what comes a tick later didn't run that tick. Those of up to 16 KB go in the tick's frame, and past 16 KB in one tick
+// the big ones wait for the next, as the rest does where the frame is full. A bigger one goes to every player first, as
+// a big command does, and into a tick once they all have it, or half a second past what sending it takes.
+#define PURR_SHARD_MESSAGES_PER_TICK 1024u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
 // nothing but the tick's own work bounds it, and a game that does a lot for each answer paces that itself. In any
-// other game an answer is in the tick's frame, and they're shard messages' 64.
+// other game an answer is in the tick's frame, and a tick takes PURR_STORED_IN_FRAME.
 #define PURR_STORED_PER_TICK 256u
+#define PURR_STORED_IN_FRAME 64u
 #define PURR_SHARD_MESSAGE_LIMIT (64u << 20)
 
 // A command of up to PURR_COMMAND_BYTES goes in one datagram, as commands
@@ -666,6 +697,13 @@ typedef struct purr_view_correction {
     // drawn from another. NULL for none.
     const struct purr_view_correction *shards;
     uint32_t shard_count;
+    // The confirmed interval last drawn, for a row entering or leaving prediction.
+    const void *verified;
+    const void *verified_previous;
+    float verified_alpha;
+    // What the ticks run again since then made, as it was at the end of the tick that made it (purr_game.note_born): an
+    // object `before` hasn't got is drawn from there. NULL for none.
+    const void *born;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -910,6 +948,34 @@ void purr_server_store_release(purr_server *s);
 // checkpoint is kept. False where it couldn't be written.
 bool purr_server_store_settle(purr_server *s);
 uint32_t purr_server_tick(const purr_server *s); // Ticks run so far
+// Whether its match ended: it runs no more ticks. Its players may not have the last one yet (purr_server_over).
+bool purr_server_ended(const purr_server *s);
+
+// The clock of a world that several servers run parts of (purr/shards.h), for each of them alike: they run the same
+// ticks, and what their machine was too slow for is kept or dropped for all of them or for none.
+typedef struct purr_world_clock {
+    double since;    // From here on a tick falls due every 1 / tick_rate seconds...
+    int64_t due;     // ...this many of the server's own ticks (purr_server_tick) having been due by then
+    uint32_t through; // It runs none past this many until it's told a later one
+    uint32_t most;   // What it says to players it's behind by, at most: the rest is dropped
+    bool more;       // Another update at the same time follows, which sends what both ran
+} purr_world_clock;
+// From now on the server's ticks are this clock's, not its own.
+void purr_server_set_clock(purr_server *s, const purr_world_clock *clock);
+// How many ticks have been due by `now` on a clock that started at `since`.
+uint64_t purr_ticks_between(double since, double now, uint32_t tick_rate);
+// Ticks a server runs in one update at most
+#define PURR_TICKS_PER_UPDATE 8u
+// What a server that's behind the time owes, by how many ticks it's behind after an update ran all it may
+typedef struct purr_owed_ticks {
+    double behind_since; // When an update first left some, below 0 when none is left
+    bool swamped;        // It didn't get there in time: it owes nothing until an update leaves none
+} purr_owed_ticks;
+uint32_t purr_owed_most(uint32_t tick_rate); // How many it owes at most
+// How many of them stay due: the clock drops the others. `others`: whether a player of another machine is in the match.
+uint32_t purr_owed_keep(purr_owed_ticks *owed, uint32_t behind, bool others, uint32_t tick_rate, double now);
+// Whether a player of another machine is in the match.
+bool purr_server_others(const purr_server *s);
 uint32_t purr_server_player_count(const purr_server *s);
 // Whether its match ended (purr_game.ended) and every player has the last tick, or was given the time for it. Its host
 // lets go of it then: let go of as soon as its world says it ended, it leaves players without what the match came to.
@@ -1067,7 +1133,9 @@ typedef struct purr_client_desc {
     // clock, so no delay but what the game's prediction setting asks, and a
     // run is the same however fast the machine (benchmarks and tests).
     uint64_t (*now_ns)(void);
-    double resim_budget; // Seconds a frame may spend running predicted ticks again; 0 for 0.004
+    // Seconds a frame may spend running predicted ticks again; 0 for 0.004. Below 0 it's that too, but those that run again
+    // for their age alone are always spread over several, clock or not
+    double resim_budget;
     // How long it guesses that another player's input stays as it was, past
     // the last tick the server confirmed: 0 for 0.15 seconds. Further ahead
     // than that, it predicts with the others having let go
@@ -1118,7 +1186,7 @@ typedef struct purr_client_status {
     float rollback_ms;
     float rollback_most_ms;
     float resim_ms;
-    uint32_t rollback_pace; // Confirmed ticks it waits for between rollbacks: 1, or 2 or 3 where one costs much of the budget
+    uint32_t rollback_pace; // Ticks it leaves between rollbacks, whatever they're for: 1, or 2 or 3 where one costs much of the budget
     float early_ms;                // How long this machine's inputs waited at the server before their ticks ran, as it last said: under 0, too late
     uint32_t late_ticks;           // Ticks the server ran without an input this machine sampled for them, which came too late, so far
     // In a Consensus room: most of this machine's inputs of the last seconds came too late, so the match goes on
@@ -1143,7 +1211,7 @@ typedef struct purr_client_status {
     // Repairs taken, in a game with client projections: what this player may know of a tick, sent in the world's
     // place after a tick came out otherwise here, or by the server in a frame's place. No count of faults.
     uint32_t repairs;
-    uint32_t near_kept;            // Confirmed ticks, run whole as something was far, that kept the predicted ticks after them
+    uint32_t near_kept;            // Confirmed ticks run whole that kept later predictions (far rows or shard messages)
     uint64_t world_bytes;          // Bytes the server sent of worlds so far: whole, as deltas, and the hashes of their pages
     uint64_t cookie;               // What makes this player this player again, on the next connection
     char message[PURR_MESSAGE_BYTES]; // Why it left, in words to show the player: a kick's or a ban's, what differs in a wrong build
@@ -1183,6 +1251,8 @@ void purr_client_update(purr_client *c, double now);
 // bigger than PURR_COMMAND_BYTES goes in chunks (see PURR_COMMAND_LIMIT).
 bool purr_client_send_command(purr_client *c, const uint8_t *data, uint32_t size);
 purr_client_status purr_client_status_of(const purr_client *c);
+// Adds the bytes it sent and received over networks so far, as purr_session_status counts them.
+void purr_client_add_traffic(const purr_client *c, uint64_t *sent, uint64_t *received);
 // What views read: the world as predicted, up to predicted_tick. NULL until connected.
 const void *purr_client_world(const purr_client *c);
 // The world up to verified_tick, which the server confirmed. NULL until connected.
@@ -1217,6 +1287,8 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// Update the shards this machine follows together so each can borrow the others' predicted worlds.
+void purr_clients_update(purr_client *const *clients, uint32_t count, double now);
 // The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
 // updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
 // server will have it (engine/src/session_arriving.h).
@@ -1507,6 +1579,9 @@ bool purr_session_host_lost(purr_session *s);
 // _FAILED and `why` ("" for a sentence of the session's own), each with a
 // sentence.
 void purr_session_room_lost(purr_session *s, const char *why);
+// Whether this machine has all of its Consensus room's match, which is over there. A slow one can have seconds of it left to
+// run, and then it doesn't matter that the room's link went.
+bool purr_session_room_over(const purr_session *s);
 // Leaves the match this machine is in, if any: the game hears Disconnected with PURR_DISCONNECT_LEFT. A player in a
 // consensus room tells the relay so, as purr_session_destroy and a purr_session_fail with _LEFT also do: a room this
 // leaves empty, with nobody's connection lost, closes at once and its name can be used again, where one a lost
@@ -1527,6 +1602,11 @@ void purr_session_fail_message(purr_session *s, purr_disconnect_reason reason, c
 // server, a long gap since the last update is a pause (a breakpoint, a
 // browser that froze the page): the match goes on from where it stopped.
 void purr_session_update(purr_session *s, double now);
+// The first half of an update, for a host that sends what the session wrote itself, after its updates: what came, and this
+// machine's inputs. True where those were written, and have to go out now: the ticks that purr_session_update runs next, for
+// the same `now`, take long. Every other update is done whole, as purr_session_inputs_first is false.
+bool purr_session_update_first(purr_session *s, double now);
+bool purr_session_inputs_first(const purr_session *s);
 bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t size);
 // The types of packets this machine hears from now on, in this match and those after it, and who is told of each: none
 // with a `count` of 0. False past PURR_PACKET_TYPES, and then nothing changes. With none, nothing is sent or kept for it.

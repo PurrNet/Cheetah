@@ -13,6 +13,8 @@ struct Money
     bool operator !=(Money a, Money b) { return !(a == b); }
     bool operator <(Money a, Money b) { return a.cents < b.cents; }
     bool operator >(Money a, Money b) { return a.cents > b.cents; }
+    int? operator /(Money a, int parts) { if (parts == 0) return null; return a.cents / parts; } // What one gives can be any type
+    List<int> operator %(Money a, int parts) { return [a.cents / parts, a.cents % parts]; }
 }
 
 struct Length
@@ -37,6 +39,7 @@ singleton Wallet
     bool unequal;
     bool ordered;
     bool eager;
+    int shared;
     int calls;
     float stretched;
 }
@@ -55,6 +58,7 @@ event(EarlySpawned) Setup(with Main, mut Wallet wallet)
     wallet.total += wallet.price;                          // 751: += uses +
     wallet.total -= Money { cents = 1 };                   // 750
     wallet.negated = -wallet.price;
+    wallet.shared = (wallet.total / 7 ?? 0) * 100 + (wallet.total % 7)[1] * 10 + (wallet.total / 0 ?? 9); // 107 each, 1 left
     wallet.equal = 3 * wallet.price == wallet.total;
     wallet.unequal = wallet.total != wallet.price;
     wallet.ordered = wallet.price < wallet.total && wallet.total > wallet.price;

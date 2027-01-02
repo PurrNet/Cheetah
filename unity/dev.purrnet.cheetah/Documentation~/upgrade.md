@@ -61,6 +61,24 @@ If the editor was open while you upgraded, it does the same by itself: where the
 type the new package doesn't have, for example `CS0234: The type or namespace name 'PurrMeshAttribute' does not exist`),
 the editor has purr write the folder again, Unity compiles it, and your scripts load. You don't need to do anything.
 
+## From 0.60 and older
+
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
+**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
+too. Take out the code that made up for it.
+
+**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
+later. A state's `length` now counts its speed, as in Unity.
+
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
+**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
+the second `Animator` or the script that played them.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -73,6 +91,11 @@ send it to an object there instead, or check the distance in the handler. What r
 [Events](events.md#in-a-world-split-between-servers).
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
+**Two Physics Materials** now mix as their **Friction Combine** and **Bounce Combine** say, as in Unity, in 3D and 2D. In 3D
+that's the average of the two unless you set it, so bodies slide a little differently, and a ball bounces half as much off a
+floor with no material. Set the ball's Bounce Combine to **Maximum** for the bounce it had. A match saved or recorded before
+the update goes on by the old rule.
 
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
@@ -101,6 +124,21 @@ hit can go.
 **A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
 object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
 out first with `SetParent(null)`.
+
+**A `CharacterController`'s Material** now counts for what touches it, as in Unity, where it had a friction of 0.6 and no bounce.
+
+**More project settings** now count where you changed them: Physics' **Sleep Threshold**, and Physics 2D's **Linear Sleep
+Tolerance** and **Max Translation Speed**.
+
+**An Animator now starts in its default state**, as in Unity, where it followed an **Entry** transition whose conditions held at
+the start. Entry transitions still count each time the state machine is entered later. From Unity 6.4 the controller's
+**Evaluate Transitions On Start** decides.
+
+**Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
+layer under it, both as in Unity.
+
+**The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
+Layers** or **IK Pass**. Nothing plays differently.
 
 **A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 

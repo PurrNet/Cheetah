@@ -67,6 +67,9 @@ void b2PrepareContacts_Overflow( b2StepContext* context )
 
 		b2ContactConstraint* constraint = constraints + i;
 
+		indexA = b2ContactState( context, contactSim->contactId, 0, indexA );
+		indexB = b2ContactState( context, contactSim->contactId, 1, indexB );
+
 		// 0 is null
 		constraint->indexA = indexA + 1;
 		constraint->indexB = indexB + 1;

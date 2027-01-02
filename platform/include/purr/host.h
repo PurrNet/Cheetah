@@ -160,6 +160,8 @@ typedef struct purr_host_game {
     // Optional: a dev build's inspector (purr/inspect.h, purrc's purr_game_inspect), which reads the match's and this
     // machine's state and changes them, and has the layout checkpoints are saved with; NULL for none
     const struct purr_inspect_api *(*inspect)(void);
+    // Optional: purr_local_lent, for a game whose local state keeps objects of the match's: around local_pack and local_unpack
+    void (*local_lent)(void *local, const void *world, const void *verified);
 } purr_host_game;
 
 // A game's library exports this function, which returns its table.
@@ -297,6 +299,13 @@ static double purr_run_now; // Seconds since the program started
 static double purr_run_heard_now;
 // The frames' summed seconds
 static double purr_run_frame_now;
+// What a frame has from its first half (purr_run_frame_begin) for the rest of it
+static struct {
+    bool on;
+    bool measured_netcode; // For a page that measures the netcode, with its session's update apart
+    float seconds;
+    uint64_t began;
+} purr_run_begun;
 // --latency, --jitter and --loss: this machine's way to a match it joins, as
 // the command line says for everyone or for this player of several
 static purr_net_conditions purr_run_conditions;
@@ -872,7 +881,7 @@ static inline void purr_run_consensus_update(void)
                 purr_run_consensus_deny("The room took too long to open, so this match is played alone. Check the internet "
                                         "connection, then call Session.Open() or start the game again.");
         }
-    } else if (state == PURR_CONSENSUS_FAILED) {
+    } else if (state == PURR_CONSENSUS_FAILED && !purr_session_room_over(s)) {
         char why[PURR_MESSAGE_BYTES];
         snprintf(why, sizeof why, "%s", purr_platform_consensus_why());
         purr_run_consensus_leave();
@@ -1946,10 +1955,8 @@ static inline void purr_run_tweaks_poll(const purr_host_game *game)
     const size_t length = purr_web_tweaks_copy(bytes, sizeof bytes);
     if (!length || length > sizeof bytes) return;
 #else
-    FILE *f = fopen(api->values, "rb");
-    if (!f) return;
-    const size_t length = fread(bytes, 1, sizeof bytes, f);
-    fclose(f);
+    const size_t length = purr_platform_read_start(api->values, bytes, sizeof bytes);
+    if (!length) return;
 #endif
     const uint64_t h = purr_run_bytes_hash(bytes, length);
     if (h == purr_run_tweaks_seen) return;
@@ -2364,6 +2371,7 @@ static inline void purr_run_end(void)
                                           : purr_run_session && purr_session_watches(purr_run_session);
     purr_run_cancel_open();
     purr_run_held = purr_run_held_room = purr_run_room_first = false; // A start held back goes with the game it was of
+    purr_run_begun.on = false;
     purr_run_hosting_leave();
     purr_run_travel_drop();
     purr_run_record_end();
@@ -3235,17 +3243,18 @@ static inline void purr_run_gates(void)
     purr_run_join_gate = NULL;
 }
 
-static inline int purr_run_frame(void *user, const float frame_seconds)
+// A frame up to its session's update
+static inline void purr_run_frame_begin(const float frame_seconds)
 {
-    (void)user;
     // A recording shown with its player's side: the frame is as long as the player's was
     float seconds = frame_seconds;
     purr_run_replay_side_on = purr_run_replay_side_step(&seconds);
     if (purr_run_session) purr_run_checkpoints_poll(); // Before anything of the frame reads the match
     const purr_host_game *game = purr_run_game;
-    // For a page that measures the netcode, with its session's update apart
-    const bool measured_netcode = purr_platform_netcode_wanted();
-    const uint64_t frame_began = measured_netcode ? purr_time_now_ns() : 0;
+    purr_run_begun.on = true;
+    purr_run_begun.seconds = seconds;
+    purr_run_begun.measured_netcode = purr_platform_netcode_wanted();
+    purr_run_begun.began = purr_run_begun.measured_netcode ? purr_time_now_ns() : 0;
     purr_run_reporting = purr_run_report_path && ++purr_run_report_frames > purr_run_report_warmup;
     // Ticks and views say how long their systems and views took only while a report or the embed's window takes it
     purr_profile *measured = purr_run_reporting || purr_run_profiling ? &purr_run_profile : NULL;
@@ -3302,7 +3311,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     }
     // What the match's ticks send, for the game's local handlers: asked for
     // before the update, so the session records from its first tick
-    purr_event_log *heard = game->events ? purr_session_events(s) : NULL;
+    if (game->events) purr_session_events(s);
     purr_run_consensus_update();
     purr_network_match_update(&purr_run_network, purr_run_registered());
     purr_run_gates();
@@ -3333,6 +3342,18 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
             purr_session_fail_message(s, disconnected, reason);
         }
     }
+}
+
+static inline int purr_run_frame(void *user, const float frame_seconds)
+{
+    (void)user;
+    if (!purr_run_begun.on) purr_run_frame_begin(frame_seconds);
+    purr_run_begun.on = false;
+    const float seconds = purr_run_begun.seconds;
+    const bool measured_netcode = purr_run_begun.measured_netcode;
+    const purr_host_game *game = purr_run_game;
+    purr_session *s = purr_run_session;
+    purr_event_log *heard = game->events ? purr_session_events(s) : NULL;
     const uint64_t update_began = measured_netcode ? purr_time_now_ns() : 0;
     // Asked every frame, as a reload can bring the setting or take it away
     purr_session_set_alongside(s, !purr_run_beside && (purr_run_alongside || game->game->ticks_alongside));
@@ -3465,7 +3486,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         purr_platform_quit();
     }
     if (purr_run_reporting) purr_profile_report_mark(&purr_run_report, PURR_FRAME_VIEWS);
-    if (measured_netcode) purr_run_netcode(&status, update_ns, purr_time_now_ns() - frame_began);
+    if (measured_netcode) purr_run_netcode(&status, update_ns, purr_time_now_ns() - purr_run_begun.began);
 
     // The devices keep what happened for the next tick's sample: a key that
     // went down and up between two ticks, how far the mouse moved. Where no

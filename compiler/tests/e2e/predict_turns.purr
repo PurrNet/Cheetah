@@ -1,0 +1,101 @@
+// A filter's answer that changes (predict_turns_test.c): a yes counts at once, and a no only after a quarter of a second of
+// it. What is counted here ran in a client's predicted ticks, or is as the server confirmed it.
+
+settings
+{
+    tickRate = 60;
+#if OWNED
+    prediction = Prediction.Owned;
+#elif RANGE
+    predictionRange = 10;
+#endif
+}
+
+component Ran { int id; int ticks; }
+
+// Who it goes after, as its plan has it in a tick: the same on all machines, so every guess is right
+component Seeker { int plan; PlayerID target; }
+component Lost { }
+
+singleton Plans { PlayerID player; PlayerID other; int ticks; int born; }
+
+input Controls { float2 move; }
+
+scene Main { }
+
+predict Seeks(Seeker seeker, PlayerID player, without Lost) { return seeker.target == player; }
+
+const int Always = 0;
+const int Never = 1;
+const int Stops = 2;    // A yes, and from tick 300 on a no
+const int Starts = 3;   // ...and the other way round
+const int Flickers = 4; // A yes in one tick of ten
+const int Pauses = 5;   // A yes but for 12 ticks from tick 300 on
+const int Waves = 6;    // A second of yes, a second of no
+const int Strays = 7;   // No filter matches it from tick 300 on, and before it's a no
+const int Returns = 8;  // No filter matches it until tick 300, and from then on it's a no
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var plan = 0; plan <= Waves; plan++)
+    {
+#if LATE
+        if (plan != Always && plan != Stops) continue; // Nothing is left out before tick 300
+#endif
+        var it = Spawn(Ran { id = 1 + plan }, Seeker { plan = plan });
+        Spawn(Ran { id = 11 + plan }).SetParent(it, false); // What's under it goes with it
+    }
+#if !LATE
+    Spawn(Ran { id = 1 + Strays }, Seeker { plan = Strays });
+    Spawn(Ran { id = 1 + Returns }, Seeker { plan = Returns }, Lost);
+#endif
+}
+
+event(PlayerJoined joined) Join(mut Plans plans)
+{
+    plans.player = joined.player;
+    plans.other = PlayerID(1);
+}
+
+bool Goes(int plan, int tick)
+{
+    if (plan == Always) return true;
+    if (plan == Stops) return tick < 300;
+    if (plan == Starts) return tick >= 300;
+    if (plan == Flickers) return tick % 10 == 0;
+    if (plan == Pauses) return tick < 300 || tick >= 312;
+    if (plan == Waves) return tick % 120 < 60;
+    return false;
+}
+
+[Before(Aim)]
+system Plan(mut Plans plans, Time time, query (Seeker seeker) all)
+{
+    plans.ticks = time.tick;
+    if (time.tick == 300)
+    {
+        foreach (var one in all)
+        {
+            if (one.seeker.plan == Strays) one.entity.Add(Lost);
+            if (one.seeker.plan == Returns) one.entity.Remove(Lost);
+        }
+    }
+#if !LATE
+    // Born now and then, as a yes and as a no, both predicted before they're confirmed
+    if (time.tick >= 200 && time.tick % 40 == 0 && plans.born < 10)
+    {
+        Spawn(Ran { id = 21 + plans.born }, Seeker { plan = plans.born % 2 == 0 ? Always : Never, target = plans.born % 2 == 0 ? plans.player : plans.other });
+        plans.born += 1;
+    }
+#endif
+}
+
+system Aim(mut Seeker seeker, Plans plans)
+{
+    seeker.target = Goes(seeker.plan, plans.ticks) ? plans.player : plans.other;
+}
+
+system Count(mut Ran ran)
+{
+    ran.ticks += 1;
+}

@@ -134,7 +134,7 @@ event(Changed<AForge.Score> purrChange) AForge_Scored(mut AForge self)
     self.Heard += self.Score.Kills - purrChange.old.Kills;
 }
 
-void AForge_Turn_Each(float3 Was) given (mut AForge self)
+void AForge_Turn_Each(purr_ref float3 Was) given (mut AForge self)
 {
     self.Turned += Math.Length((self.Aim - Was));
 }

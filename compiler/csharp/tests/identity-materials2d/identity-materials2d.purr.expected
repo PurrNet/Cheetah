@@ -72,6 +72,35 @@ system Bouncer_Bounce(mut Bouncer bouncer, Box2D.Body rb, mut World world, mut U
     else bouncer.lowest = Math.Min(bouncer.lowest, rb.position.y);
 }
 
+component Combiner
+{
+    int mode = 3;
+    bool twice;
+    int ticks;
+    int friction;
+    int bounce;
+    bool least;
+    float2 place;
+}
+
+[Tick]
+system Combiner_Slide(mut Combiner combiner, mut Box2D.Body rigidbody2D, mut World world, mut UnityEngine.PhysicsMaterial2DStatics physicsMaterial2DStatics)
+{
+    combiner.ticks += 1;
+    mut var own = UnityCollider2DOn(world, this);
+    if (combiner.ticks == 2)
+    {
+        UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { friction = 0.1, frictionCombine = combiner.mode, bounceCombine = 0, which = UnityMaterial2DMade(physicsMaterial2DStatics) });
+        if (combiner.twice) UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { friction = 0.1, which = UnityMaterial2DMade(physicsMaterial2DStatics) });
+        rigidbody2D.velocity.x = 4;
+    }
+    if (combiner.ticks == 60) UnityCollider2DSetMaterial(world, own, UnityPhysicsMaterial2D { });
+    combiner.friction = UnityCollider2DSharedMaterial(world, own).frictionCombine;
+    combiner.bounce = (UnityCollider2DCombines(world, own) >> 3);
+    combiner.least = (UnityCollider2DCombines(world, own) & 7) == 3;
+    combiner.place = rigidbody2D.position;
+}
+
 component Lifter
 {
     int ticks;
@@ -128,6 +157,10 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(80, 0) }, Box2D.Polygon { points = [float2(-1, -1), float2(1, -1), float2(0, 1)], friction = 0.4 });
     Spawn(Shifter, Box2D.Body { type = Box2D.BodyType.Static, position = float2(90, 0) }, Box2D.Segment { a = float2(-1, 0), b = float2(1, 0), friction = 0.4 });
     Spawn(Bare, Box2D.Body { position = float2(100, 0), gravityScale = 0 }, Box2D.Box { friction = 0.9, bounce = 0.3 });
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = float2(120, -0.5) }, Box2D.Box { size = float2(28, 1), friction = 0.4 });
+    Spawn(Combiner { mode = 3 }, Box2D.Body { position = float2(110, 0.5) }, Box2D.Box { friction = 0.4 });
+    Spawn(Combiner { mode = 4 }, Box2D.Body { position = float2(120, 0.5) }, Box2D.Box { friction = 0.4 });
+    Spawn(Combiner { mode = 3, twice = true }, Box2D.Body { position = float2(130, 0.5) }, Box2D.Box { friction = 0.4 });
 }
 
 component Shifter
@@ -226,6 +259,14 @@ float UnityCollider2DBounciness(World world, Entity collider)
     if (world.Has<Box2D.Pieces>(collider)) return world.Get<Box2D.Pieces>(collider).bounce;
 #endif
     return 0;
+}
+
+// How a collider's material combines with the other's (Unity's Collider2D.frictionCombine and bounceCombine): Unity's
+// number for the friction's mode, and 8 times the bounciness's
+int UnityCollider2DCombines(World world, Entity collider)
+{
+    Expected(collider);
+    return world.TryGet<UnityCollider2DShape>(collider, out var shape) ? shape.combines : 33;
 }
 
 // Unity's Collider2D.friction: the friction its shape meets others with, as the build baked it from its Physics Material
@@ -368,7 +409,7 @@ Entity UnityCollider2DOn(World world, Entity entity)
 }
 
 // Unity's Collider2D.sharedMaterial set: the collider's shape meets others with the material's friction and
-// bounciness from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that
+// bounciness, combined as it says, from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that
 // has them already isn't written.
 void UnityCollider2DSetMaterial(mut World world, Entity collider, UnityPhysicsMaterial2D material)
 {
@@ -387,24 +428,38 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
 {
     mut float friction = UnityMaterialNumber2D(material.friction);
     mut float bounce = UnityMaterialNumber2D(material.bounciness);
+    mut int combines = UnityCombines2D(material.frictionCombine, material.bounceCombine);
     if (material.which == 0)
     {
         friction = 0.4;
         bounce = 0;
+        combines = 33;
     }
+    mut int had = -1;
     if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
     {
         if (material.which == 0)
         {
             friction = shape.friction;
             bounce = shape.bounce;
+            combines = UnityCombines2D(shape.frictionCombine, shape.bounceCombine);
         }
-        if (shape.material != material.which)
+        had = shape.combines;
+        if (shape.material != material.which || had != combines)
         {
             world.Edit<UnityCollider2DShape>(collider, kept)
             {
                 kept.material = material.which;
+                kept.combines = combines;
             }
+        }
+    }
+    if (combines != had && world.Has<Box2D.Mixing>(collider))
+    {
+        Box2D.Mixing mixing = UnityMixing2D(combines);
+        world.Edit<Box2D.Mixing>(collider, kept)
+        {
+            kept = mixing;
         }
     }
     if (world.TryGet<Box2D.Box>(collider, out var box) && (box.friction != friction || box.bounce != bounce))
@@ -461,8 +516,10 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
 
 // Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
 // it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
-// which material of its own it has, 0 for none, and the friction and bounciness it has without one, its Rigidbody2D's material's
-// or Unity's default. The build writes it from the Inspector beside each of the collider's shapes.
+// which material of its own it has, 0 for none, and the friction and bounciness it has without one, and how they combine, its
+// Rigidbody2D's material's or Unity's default; and how what it has now combines, Unity's number for the friction's mode and
+// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes, and where
+// code gives one a material, the Mixing that changes with it.
 component UnityCollider2DShape
 {
     float2 offset;
@@ -470,6 +527,9 @@ component UnityCollider2DShape
     float2 y = float2(0, 1);
     float friction = 0.4;
     float bounce;
+    int frictionCombine = 1;
+    int bounceCombine = 4;
+    int combines = 33;
     long material;
 }
 
@@ -477,7 +537,12 @@ component UnityCollider2DShape
 UnityPhysicsMaterial2D UnityCollider2DSharedMaterial(World world, Entity collider)
 {
     mut var material = UnityCollider2DMaterial(world, collider);
-    material.which = world.TryGet<UnityCollider2DShape>(collider, out var shape) ? shape.material : 0;
+    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
+    {
+        material.which = shape.material;
+        material.frictionCombine = shape.combines & 7;
+        material.bounceCombine = shape.combines >> 3;
+    }
     return material;
 }
 
@@ -488,6 +553,13 @@ component UnityColliderPart
 {
     int collider;
     int piece; // Which of its collider's shapes, from 0
+}
+
+// The modes a material combines its friction and its bounciness by, as one number (UnityCollider2DShape.combines): a
+// number that's none of Unity's modes is its default
+int UnityCombines2D(int friction, int bounce)
+{
+    return (friction >= 0 && friction <= 4 ? friction : 1) | (bounce >= 0 && bounce <= 4 ? bounce : 4) << 3;
 }
 
 // The first of what an overlap found, or none.
@@ -531,6 +603,16 @@ float UnityMaterialNumber2D(float x)
     return x >= 0 ? Math.Min(x, 1000000) : 0;
 }
 
+// ...and as the Box2D package's Mixing, whose Mix has Unity's modes one further on and Unity's defaults as Usual
+Box2D.Mixing UnityMixing2D(int combines)
+{
+    return Box2D.Mixing
+    {
+        friction = (combines & 7) == 1 ? Box2D.Mix.Usual : Box2D.Mix((combines & 7) + 1),
+        bounce = combines >> 3 == 4 ? Box2D.Mix.Usual : Box2D.Mix((combines >> 3) + 1)
+    };
+}
+
 // A part of a collider's offset as a 2D shape holds one: NaN none, past a million either way a million
 float UnityOffsetNumber2D(float x)
 {
@@ -558,13 +640,15 @@ Entity UnityPartObject(World world, Entity collider)
 
 // Unity's PhysicsMaterial2D: the friction and bounciness a 2D collider meets others with, a value of the
 // simulation's. A new one is Unity's default, a friction of 0.4 and no bounce; the build bakes an asset's from its
-// file. Every two colliders mix as Unity's defaults do: the square root of the product of their frictions, and the
-// larger bounciness. `which` says which material it is: an asset's number above 0, one made in code's below, and 0
-// for none, a null in the C#.
+// file. How each combines with the other collider's is Unity's number for the mode: Mean (1) for the friction and
+// Maximum (4) for the bounciness unless it says another. `which` says which material it is: an asset's number above
+// 0, one made in code's below, and 0 for none, a null in the C#.
 struct UnityPhysicsMaterial2D
 {
     float friction = 0.4;
     float bounciness;
+    int frictionCombine = 1;
+    int bounceCombine = 4;
     long which;
 }
 

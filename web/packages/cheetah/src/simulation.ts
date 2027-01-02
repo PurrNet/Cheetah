@@ -193,7 +193,7 @@ export interface LoadOptions {
     readonly lateJoinLimit?: number;
     /** Where the game's `Debug.Log` goes. Default: `console.log`. */
     readonly print?: (line: string) => void;
-    /** Where the game's errors go. Default: `console.error`. */
+    /** Where the errors and the engine's own lines go. Default: `console.error`. */
     readonly printErr?: (line: string) => void;
     /**
      * The element the game is played on, like `renderer.domElement`. The mouse, touches and screen size are measured on it.
@@ -595,7 +595,7 @@ export interface SimulationKind<T extends Simulation, O extends LoadOptions> {
     /** The options its load takes, which it says by name when one isn't. */
     readonly optionNames: readonly string[];
     /** Checks a binding's own options before anything loads: throws what's wrong. */
-    checkOwnOptions(options: O): void;
+    checkOwnOptions(options: O, game: Game): void;
     create(game: Game, page: PurrPage, schema: Schema, options: O): T;
 }
 
@@ -1134,7 +1134,7 @@ export class Simulation implements SimulatedHost {
         const given = (options ?? {}) as O;
         checkGame(game);
         checkOptions(given, this.optionNames);
-        this.checkOwnOptions(given);
+        this.checkOwnOptions(given, game);
         if (typeof window === "undefined" || typeof document === "undefined") {
             throw new PurrError("PWB0001", "Simulation.load only works in a web page. Call it from the page's own script, not on a server or in a worker.");
         }
@@ -1159,7 +1159,7 @@ export class Simulation implements SimulatedHost {
     ];
 
     /** @internal A binding's options, checked by its class. */
-    static checkOwnOptions(_options: LoadOptions): void {}
+    static checkOwnOptions(_options: LoadOptions, _game?: Game): void {}
 
     /** @internal */
     static create(game: Game, page: PurrPage, schema: Schema, _options: LoadOptions): Simulation {
@@ -1322,10 +1322,10 @@ export class Simulation implements SimulatedHost {
             if (orthographic) size = high;
             else fov = 2 * Math.atan(high / near) * (180 / Math.PI);
         }
-        const now = this.playerCamera;
-        now[0] = m[12]!; now[1] = m[13]!; now[2] = m[14]!;
+        const now = this.playerCamera, meter = this._game.pixels ?? 1; // Sent in meters, as every engine's is
+        now[0] = m[12]! / meter; now[1] = m[13]! / meter; now[2] = m[14]! / meter;
         now[3] = pitch; now[4] = yaw; now[5] = roll;
-        now[6] = fov; now[7] = aspect; now[8] = near; now[9] = far; now[10] = size;
+        now[6] = fov; now[7] = aspect; now[8] = near / meter; now[9] = far / meter; now[10] = size / meter;
         now[11] = orthographic ? 1 : 0;
         this.cameraKnown = true;
     }

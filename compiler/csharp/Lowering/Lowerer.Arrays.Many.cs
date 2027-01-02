@@ -132,8 +132,9 @@ namespace PurrNet.Cheetah.CSharp
         // `cells = new int[w, h];`, a statement: the array's own list made as long, so none is made to be copied.
         bool ManyAssigned(ExpressionSyntax e, int depth)
         {
-            if (!(Strip(e) is AssignmentExpressionSyntax a) || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !(ManyLengths(Strip(a.Right)) is List<ExpressionSyntax> sizes)
-                || sizes.Count > 3 || !IsArrayOfMany(a.Left) || !IsPlace(Strip(a.Left)) || Strip(a.Left) is ElementAccessExpressionSyntax || Elsewhere(e))
+            // (Another name may have the array it had: Lowerer.Sharing.cs)
+            if (SayCopies || !(Strip(e) is AssignmentExpressionSyntax a) || !a.IsKind(SyntaxKind.SimpleAssignmentExpression) || !(ManyLengths(Strip(a.Right)) is List<ExpressionSyntax> sizes)
+                || sizes.Count > 3 || !IsArrayOfMany(a.Left) || !IsPlace(Strip(a.Left)) || IsSetByCode(a.Left) || Strip(a.Left) is ElementAccessExpressionSyntax || Elsewhere(e))
                 return false;
             Line(depth, Expression(a.Left) + ".Make(" + string.Join(", ", sizes.Select(Expression)) + ");");
             return true;

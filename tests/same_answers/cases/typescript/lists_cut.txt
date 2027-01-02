@@ -1,0 +1,734 @@
+What `splice` takes out of a list, kept in a variable: `const [card] = this.deck.splice(i, 1);`, `const hand = this.deck.splice(0, 3);`. And an item that is not there, shown: undefined.
+
+
+### CutSome
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(1, 2); this.out.push(cut.join()); cut.push(1); this.out.push(`${cut.length} ${cut.join()}`);
+        this.say(); }
+}
+
+### CutToEnd
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(1); this.out.push(cut.join()); const all = this.l.splice(0); this.out.push(all.join()); const no = this.l.splice(0, 5); this.out.push(`${no.length}`);
+        this.say(); }
+}
+
+### CutUnderNone
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(-3, 2); this.out.push(cut.join()); const b = this.l.splice(-9, 1); this.out.push(b.join()); const c = this.l.splice(9, 1); this.out.push(`${c.length}`);
+        this.say(); }
+}
+
+### CutCalls
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(this.next(), this.next()); this.out.push(cut.join()); const b = this.l.splice(this.low() + 1, this.next()); this.out.push(b.join());
+        this.say(); }
+}
+
+### CutCounts
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const n = -1; const cut = this.l.splice(1, n); this.out.push(`${cut.length}`); const k = 0; const b = this.l.splice(k, k); this.out.push(`${b.length}`); const c = this.l.splice(k, 99); this.out.push(c.join());
+        this.say(); }
+}
+
+### CutPutsIn
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(1, 1, 8, 9); this.out.push(cut.join()); const b = this.l.splice(1, this.next(), this.next(), this.next()); this.out.push(b.join()); const c = this.l.splice(0, 1, this.l.length, this.l[0]!); this.out.push(c.join());
+        this.say(); }
+}
+
+### CutOnePlaces
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [x] = this.l.splice(1, 1); this.out.push(`${x}`); const [y] = this.l.splice(-1, 1); this.out.push(`${y}`); const [z] = this.l.splice(9, 1); this.out.push(`${z}`); const [w] = this.l.splice(-9, 1); this.out.push(`${w}`);
+        this.say(); }
+}
+
+### CutFirstAsked
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(1, 1)[0]; this.out.push(`${x}`); const y = this.l.splice(0, 1)[0]!; this.out.push(`${y + 1}`); const z = this.l.splice(5, 1)[0]; this.out.push(z === undefined ? "none" : "one"); const q = this.l.splice(5, 1)[0] ?? 3; this.out.push(`${q}`);
+        this.say(); }
+}
+
+### CutOneOr
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [x = 7] = this.l.splice(1, 1); this.out.push(`${x}`); const [y = 7] = this.l.splice(9, 1); this.out.push(`${y}`); const [z] = this.l.splice(this.next(), 1); this.out.push(`${z} ${this.n}`);
+        this.say(); }
+}
+
+### CutTwoNames
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [a, b] = this.l.splice(1, 2); this.out.push(`${a} ${b}`); const [c, d] = this.l.splice(1, 2); this.out.push(`${c} ${d}`); const [, e] = this.words.splice(0, 2); this.out.push(`${e}`);
+        this.say(); }
+}
+
+### CutObject
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [card] = this.ss.splice(1, 1); this.out.push(card.name); this.other.push(card);
+        this.say(); }
+}
+
+### CutObjectChanged
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [card] = this.ss.splice(this.next(), 1); if (!card) return; card.hp = 9; this.other.push(card); this.out.push(`${this.other.length}`);
+        this.say(); }
+}
+
+### CutObjectHeld
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const card = this.ss.splice(0, 1)[0]!; card.hp += 5; this.held = card;
+        this.say(); }
+}
+
+### CutObjectNone
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [card] = this.ss.splice(7, 1); this.out.push(card ? card.name : "none"); if (card) this.other.push(card);
+        this.say(); }
+}
+
+### CutObjects
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cards = this.ss.splice(0, 2); this.out.push(cards.map(c => c.name).join()); this.other.push(...cards);
+        this.say(); }
+}
+
+### CutObjectsBack
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const cards = this.ss.splice(1, 2); this.other = cards; const c = this.other.splice(0, 1); for (const x of c) this.out.push(x.name); for (const x of c) this.ss.push(x);
+        this.say(); }
+}
+
+### CutObjectFound
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const i = this.ss.findIndex(s => s.hp === 2); const [card] = this.ss.splice(i, 1); this.other.push(card!); const [d] = this.ss.splice(this.ss.findIndex(s => s.hp === 3), 1); this.other.push(d!);
+        this.say(); }
+}
+
+### CutTexts
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [w] = this.words.splice(this.words.indexOf("y"), 1); this.out.push(w!); const [v] = this.words.splice(this.words.indexOf("q"), 1); this.out.push(v!); const t = this.words.splice(0, 1)[0]; this.out.push(`${t} ${this.words.length}`);
+        this.say(); }
+}
+
+### CutLet
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        let cut = this.l.splice(0, 1); this.out.push(cut.join()); cut = [3]; this.out.push(cut.join()); let [x] = this.l.splice(0, 1); x = 9; this.out.push(`${x}`); let y = this.l.splice(0, 1)[0]!; y += 2; this.out.push(`${y}`);
+        this.say(); }
+}
+
+### CutInLoop
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        for (let i = this.l.length - 1; i >= 0; i--) { if (this.l[i]! % 2 === 0) { const [gone] = this.l.splice(i, 1); this.out.push(`${gone}`); } }
+        this.say(); }
+}
+
+### CutInFunctions
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        [0, 1].forEach(i => { const [gone] = this.l.splice(i, 1); this.out.push(`${gone}`); }); const take = (i: i32) => { const [g] = this.l.splice(i, 1); return g ?? -1; }; this.out.push(`${take(0)} ${take(5)}`);
+        this.say(); }
+}
+
+### CutKinds
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const fs = this.fs.splice(0, 1); this.out.push(fs.join()); const [f] = this.fs.splice(0, 1); this.out.push(`${f! * 2}`); const ks = this.ks.splice(0, 1); this.out.push(`${ks[0] === ItK.B} ${this.ks.length}`);
+        this.say(); }
+}
+
+### CutOfOthers
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const o = this; const [x] = o.l.splice(0, 1); this.r = this; const [y] = this.r.l.splice(0, 1); this.out.push(`${x} ${y}`); const own = [1, 2, 3]; const [z] = own.splice(1, 1); const rest = own.splice(1); this.out.push(`${z} ${own.join()} ${rest.join()}`);
+        this.say(); }
+}
+
+### CutChangedByGiven
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(this.drop(), 1); this.out.push(x.join()); const y = this.l.splice(-1, this.drop()); this.out.push(y.join());
+        this.say(); }
+}
+
+### CutAnotherList: refused PTS0002
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(this.swap(), 1); this.out.push(x.join());
+        this.say(); }
+}
+
+### CutTyped
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x: i32[] = this.l.splice(1, 2); this.out.push(x.join()); const y: i32 = this.l.splice(0, 1)[0]!; this.out.push(`${y}`); const z: i32 | undefined = this.l.splice(4, 1)[0]; this.out.push(z === undefined ? "none" : "one");
+        this.say(); }
+}
+
+### CutAtFraction: refused PTS0005
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(this.f, 1); this.out.push(x.join());
+        this.say(); }
+}
+
+### CutCountFraction: refused PTS0005
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(1, this.f); this.out.push(x.join());
+        this.say(); }
+}
+
+### CutEntities
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.us.push(this); const [u] = this.us.splice(0, 1); this.out.push(u === this ? "me" : "other"); const [v] = this.us.splice(0, 1); this.out.push(v ? "one" : "none"); const us = this.us.splice(0, 1); this.out.push(`${us.length}`);
+        this.say(); }
+}
+
+### CutInSwitch
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        switch (this.n) { case 0: const [x] = this.l.splice(0, 1); this.out.push(`${x}`); break; } if (this.n === 0) { const cut = this.l.splice(1); this.out.push(cut.join()); }
+        this.say(); }
+}
+
+### CutHeldAtOnce
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.held = this.ss.splice(0, 1)[0]!;
+        this.say(); }
+}
+
+### CutPushedAtOnce
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.other.push(...this.ss.splice(0, 2));
+        this.say(); }
+}
+
+### CutOnePushed
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.other.push(this.ss.splice(0, 1)[0]!);
+        this.say(); }
+}
+
+### CutLoopedAtOnce
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        for (const c of this.l.splice(0, 2)) this.out.push(`${c}`);
+        this.say(); }
+}
+
+### CutJoinedAtOnce
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.l.splice(0, 2).join());
+        this.say(); }
+}
+
+### ShownOfNone
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [z] = this.none; this.out.push(`${z}`);
+        this.say(); }
+}
+
+### ShownTwoOfNone
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [a, b] = this.none; this.out.push(`${a} ${b === undefined}`); if (a === undefined) this.out.push("no"); this.out.push(`${b ?? 4}`);
+        this.say(); }
+}
+
+### ShownItem
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const z = this.none[0]; this.out.push(`${z}`);
+        this.say(); }
+}
+
+### ShownText
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [z] = this.words; const [, , , q] = this.words; this.out.push(`${z} ${q}`); if (!q) this.out.push("none");
+        this.say(); }
+}
+
+### ShownObjects
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const [z, y] = this.ss.slice(2); this.out.push(z ? z.name : "none"); this.out.push(y ? y.name : "none");
+        this.say(); }
+}
+
+### ShownLet
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        let [z] = this.none; this.out.push(`${z}`); z = 3; this.out.push(`${z}`);
+        this.say(); }
+}
+
+### ShownParameter
+type ItS = { hp: i32; name: string }; enum ItK { A, B }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
+    next(): i32 { this.n += 1; return this.n; } drop(): i32 { this.l.splice(0, 1); return 1; } swap(): i32 { this.l = [9, 8]; return 1; } low(): i32 { this.n += 1; return -this.n; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.held?.name ?? "-"} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const f = ([a, b]: i32[]) => `${a} ${b}`; this.out.push(f(this.none)); this.out.push(f(this.l));
+        this.say(); }
+}
+
+### CutGetterOne
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const [x] = this.l.splice(this.place, 1); this.out.push(`${x}`); const [y] = this.l.splice(this.place - 1, 1); this.out.push(`${y}`); const [z] = this.l.splice(this.low, 1); this.out.push(`${z}`);
+        this.say(); }
+}
+
+### CutGetterMany
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(this.place, this.place); this.out.push(cut.join()); const b = this.l.splice(this.low + 1, this.place, this.place, this.place); this.out.push(b.join());
+        this.say(); }
+}
+
+### CutReadBefore
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(this.n, this.next()); this.out.push(cut.join()); const b = this.l.splice(this.n, this.place, this.n, this.next(), this.n); this.out.push(b.join());
+        this.say(); }
+}
+
+### CutCountedUp
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        let i = 0; const cut = this.l.splice(i, ++i); this.out.push(cut.join()); const b = this.l.splice(i, i, i++, i); this.out.push(b.join()); const [c] = this.l.splice(i++, 1); this.out.push(`${c} ${i}`);
+        this.say(); }
+}
+
+### CutCalmGetter
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const [x] = this.l.splice(this.calm, 1); this.out.push(`${x}`); const cut = this.l.splice(this.calm, this.next(), this.calm); this.out.push(cut.join());
+        this.say(); }
+}
+
+### CutGetterObjects
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const [s] = this.ss.splice(this.place, 1); this.out.push(s?.name ?? "none"); if (s) this.other.push(s); const two = this.ss.splice(this.n - 1, this.next()); this.other.push(...two);
+        this.say(); }
+}
+
+### CutGetterFirst
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const x = this.l.splice(this.place, 1)[0]; this.out.push(`${x}`); const y = this.l.splice(this.l[0]! - this.next(), 1)[0]!; this.out.push(`${y}`); const [z = this.n] = this.l.splice(this.next() + 9, 1); this.out.push(`${z}`);
+        this.say(); }
+}
+
+### CutSwapped: refused PTS0002
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(1, this.swap()); this.out.push(cut.join());
+        this.say(); }
+}
+
+### CutFirstDropped
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const cut = this.l.splice(this.l.length - 2, this.drop()); this.out.push(cut.join());
+        this.say(); }
+}
+
+### ShownMissing
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const z = this.none[0]; this.out.push(`${z}`); const w = this.words[0]; this.out.push(`${w}!`); const q = this.none.at(-1); this.out.push(`a ${q} b`); const o = this.none.pop(); this.out.push(`${o}`); const g = this.l[1]; this.out.push(`${g}`);
+        this.say(); }
+}
+
+### ShownTakenApart
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const [z] = this.none; this.out.push(`${z}`); const [a, b] = this.words; this.out.push(`${a} ${b}`); const { length } = this.none; this.out.push(`${length}`); const f = this.l.find(x => x > 100); this.out.push(`${f}`);
+        this.say(); }
+}
+
+### ShownSetAgain
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        let z = this.none[0]; this.out.push(`${z}`); z = 4; this.out.push(`${z}`); z = this.l[99]; this.out.push(`${z}`); z = this.l[0]; this.out.push(`${z}`);
+        this.say(); }
+}
+
+### JoinedMissing
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const z = this.none[0]; this.out.push("" + z); this.out.push(String(z)); const w = this.words[3]; this.out.push("a" + w + "b"); let s = "k"; s += w; this.out.push(s); s = s + z; this.out.push(s);
+        this.say(); }
+}
+
+### JoinedThere
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        this.words = ["ab", "cd"]; const w = this.words[1]!; this.out.push("a" + w + "b"); this.out.push(w + w.length); this.out.push(w[0]! + w.slice(1)); const n = this.l[2]!; this.out.push("n" + n + (n + 1) + n * 2); this.out.push(n + 1 + "x");
+        this.say(); }
+}
+
+### JoinedSetAgain
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        this.words = ["ab", "cd"]; let w = this.words[1]!; this.out.push("a" + w); w = w + "z"; this.out.push(w + w.length); w += "k"; this.out.push(`${w}`); let n = this.l[0]!; this.out.push("n" + n); n += 2; this.out.push("n" + n); n++; this.out.push(`${n}`); this.n = n;
+        this.say(); }
+}
+
+### JoinedInLoop
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        this.words = ["ab", "cd"]; for (let i = 0; i < 2; i++) { const w = this.words[i]!; const label = i > 0 ? w : "first"; this.out.push(label + ": " + w); if (w === "cd") this.out.push("is " + w); }
+        this.say(); }
+}
+
+### JoinedObjects
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const s = this.ss[0]!; this.out.push("s" + s.hp + s.name); let best = this.ss[0]!; for (const o of this.ss) if (o.hp > best.hp) best = o; this.out.push("best " + best.name + `${best.hp}`); const h = this.ss[1]!.hp; this.out.push("h" + h); let k = this.ss[2]!.hp; this.out.push("k" + k); k = 3; this.out.push(`${k}`);
+        this.say(); }
+}
+
+### JoinedNames
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const n = this.words[7]!; this.out.push("n" + n); const label = n; this.out.push("l" + label); const b = this.n > 4 ? this.words[1]! : "q"; this.out.push("b" + b);
+        this.say(); }
+}
+
+### JoinedNumbers
+type ItS = { hp: i32; name: string };
+class ItD { l: i32[] = [4, 5, 6, 7]; times: i32 = 0; get at(): i32 { this.times += 1; return this.times; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7, 8, 9]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; d: ItD = new ItD(); none: i32[] = []; words: string[] = [];
+    next(): i32 { this.n += 1; return this.n; } get place(): i32 { this.n += 1; return this.n; } get calm(): i32 { return this.n; } get low(): i32 { this.n += 1; return -this.n; } swap(): i32 { this.l = [9, 8]; return 1; } drop(): i32 { this.l.splice(0, 1); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.ss.map(s => s.name + s.hp).join()} / ${this.other.map(s => s.name + s.hp).join()} ${this.n} ${this.d.l.join()} ${this.d.times}`); }
+    @on(Events.Spawned) run() {
+        const n = this.l[0]!; const m = this.l[1]!; this.out.push("sum " + (n + m)); this.out.push("sum " + n + m); const t = n * m; this.out.push(`${t}` + n); this.l[0] = n + 1; this.out.push("" + this.l[0] + this.l[40]);
+        this.say(); }
+}
+
+### CutDealt
+type ItP = { hp: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]; hands: i32[][] = [[], []]; n: i32 = 0; r: i32 = 0;
+    next(): i32 { return this.n++; } draw(n: i32): i32[] { return this.deck.splice(0, n); } show(xs: i32[]): string { return xs.join(); }
+    @on(Events.Spawned) run() {
+        for (const hand of this.hands) hand.push(...this.deck.splice(0, 2)); this.out.push(`${this.show(this.hands[0]!)} ${this.show(this.hands[1]!)} ${this.show(this.deck)}`);
+        this.hands[this.next()]!.push(...this.draw(this.next())); this.hands[1] = [0, ...this.deck.splice(-1), ...this.hands[1]!]; this.out.push(`${this.show(this.hands[0]!)} ${this.show(this.hands[1]!)} ${this.show(this.deck)}`);
+        this.hands.push(this.deck.splice(1, 1, 50, 60)); this.out.push(`${this.show(this.hands[2]!)} ${this.show(this.deck)} ${this.show(this.deck.splice(9))}.${this.show(this.deck.splice(0, 0))}.`);
+        this.deck.push(...this.deck.splice(0, 2)); this.out.push(this.show(this.deck)); this.out.push(this.show([...this.deck].sort((a, b) => b - a).splice(0, 3)) + this.show(this.deck));
+        this.r = this.deck.length * 10 + this.deck.splice(0, 1).length + this.deck.length; while (this.deck.splice(0, 2).length > 1) this.r += 100; this.out.push(`${this.r} ${this.deck.length} ${this.deck.splice(0, 1)[0] ?? -1}`);
+    }
+}
+
+### CutObjectsInLine
+type ItP = { hp: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1, tags: [] }, { hp: 2, tags: [1] }, { hp: 3, tags: [] }, { hp: 4, tags: [] }, { hp: 5, tags: [] }]; ps: ItP[] = []; a: ItP = { hp: 9, tags: [] };
+    say(of: ItP[]): string { return of.map(p => `${p.hp}/${p.tags.length}`).join(); }
+    @on(Events.Spawned) run() {
+        for (const q of this.qs.splice(0, 2)) { q.hp += 10; q.tags.push(7); this.ps.push(q); } this.out.push(`${this.say(this.ps)} ${this.say(this.qs)}`);
+        this.ps.push(...this.qs.splice(1, 1)); this.ps[2]!.hp *= 2; this.a = this.qs.splice(0, 1)[0]!; this.a.tags.push(1, 2); this.out.push(`${this.say(this.ps)} ${this.say(this.qs)} ${this.a.hp}/${this.a.tags.length}`);
+        this.ps.splice(0, 2).forEach((q, i) => { q.hp -= i; this.qs.push(q); }); this.out.push(`${this.say(this.ps)} ${this.say(this.qs)}`);
+        const got: i32 = this.qs.splice(1, 1)[0]?.hp ?? -1, none: i32 = this.qs.splice(7, 1)[0]?.hp ?? -1; let one: i32 = this.qs.filter(q => q.hp > 1)[0]?.hp ?? -1; this.out.push(`${got} ${none} ${one}`);
+        one = this.qs.filter(q => q.hp > 100)[0]?.hp ?? -1; this.out.push(`${one} ${this.qs.length}`);
+    }
+}
+
+### CutNamedBefore: refused PTS0002
+type ItP = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1 }, { hp: 2 }]; ps: ItP[] = [];
+    @on(Events.Spawned) run() { const first = this.qs[0]!; this.ps.push(...this.qs.splice(0, 1)); this.ps[0]!.hp = 9; this.out.push(`${first.hp}`); }
+}
+
+### CutPutThenChanged: refused PTS0002
+type ItP = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1 }, { hp: 2 }]; ps: ItP[] = [];
+    @on(Events.Spawned) run() { for (const q of this.qs.splice(0)) { this.ps.push(q); q.hp += 5; } this.out.push(`${this.ps[0]!.hp}`); }
+}

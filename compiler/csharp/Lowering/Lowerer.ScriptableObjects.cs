@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
             if (diagnostics.Count > said)
             {
                 entry.Why = $"`{field.Name}` can't be read in simulated code. " + diagnostics[said].Message.TrimEnd('.');
-                diagnostics.RemoveRange(said, diagnostics.Count - said);
+                Unsay(said);
                 return;
             }
             entry.Type = text;
@@ -109,7 +109,7 @@ namespace PurrNet.Cheetah.CSharp
                 return layout;
             }
             foreach (var owner in chain)
-                foreach (var field in owner.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
+                foreach (var field in MembersInOrder(owner).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
                 {
                     var entry = new AssetField { Member = field };
                     layout.Add(entry);
@@ -165,15 +165,19 @@ namespace PurrNet.Cheetah.CSharp
         AssetField AssetFieldOf(ISymbol field) =>
             field != null && IsAssetClass(field.ContainingType) ? AssetLayout(field.ContainingType).FirstOrDefault(f => Same(f.Member, field)) : null;
 
-        // Why a data type has no rows the simulation can name: a generic class, an abstract one no asset is of, and in Unity one
-        // ScriptableObject derived from another (a field of the base's type could hold an asset of either). Null where it has.
-        static string AssetClassRefusal(INamedTypeSymbol type, Compilation compilation)
+        // Why a data type has no rows the simulation can name: a generic class, an abstract one no asset is of, and a tile's class
+        // derived from another's. Null where it has.
+        string AssetClassRefusal(INamedTypeSymbol type)
         {
             if (IsGodotAsset(type))
                 return GenericAsset(type) is INamedTypeSymbol generic
                     ? (Same(generic, type) ? $"`{type.Name}` is generic" : $"`{type.Name}` extends `{generic.Name}`, which is generic") + ", so simulated code can't use its files. Write a Resource class for each type instead."
                     : type.IsAbstract && AssetFamily(type) == null ? $"`{type.Name}` is abstract and no class extends it, so no file can be one. Remove `abstract`, or write a class that extends it." : null;
-            string fix = IsTileAsset(type) ? "Give each kind of tile its own class that derives directly from Tile." : "Give each kind of asset its own class that derives directly from ScriptableObject.";
+            if (!IsTileAsset(type))
+                return GenericAsset(type) is INamedTypeSymbol open
+                    ? (Same(open, type) ? $"`{type.Name}` is generic" : $"`{type.Name}` extends `{open.Name}`, which is generic") + ", so simulated code can't use its assets. Write a ScriptableObject class for each type instead."
+                    : type.IsAbstract && AssetFamily(type) == null ? $"`{type.Name}` is abstract and no class extends it, so no asset can be one. Remove `abstract`, or write a class that extends it." : null;
+            const string fix = "Give each kind of tile its own class that derives directly from Tile.";
             if (type.IsAbstract)
                 return $"`{type.Name}` is abstract, so simulated code can't use its assets. {fix}";
             if (type.IsGenericType)
@@ -193,7 +197,7 @@ namespace PurrNet.Cheetah.CSharp
         // the build holds, with its C# initializer as the value a row that doesn't say one has.
         void AssetShape(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
         {
-            if (AssetClassRefusal(symbol, compilation) is string refused)
+            if (AssetClassRefusal(symbol) is string refused)
             {
                 Report(syntax.Identifier, "PCS0565", refused);
                 return;
@@ -204,7 +208,7 @@ namespace PurrNet.Cheetah.CSharp
             Line(0, "data " + symbol.Name);
             Line(0, "{");
             // Object.name, which a game reads of an asset; the game's own `name` field is that
-            if (!layout.Any(f => f.Member.Name == "name") && !IsGodotAsset(symbol))
+            if (!layout.Any(f => RowField(f.Member) == "name") && !IsGodotAsset(symbol))
                 Line(1, "string name;");
             if (IsTileAsset(symbol)) // (Unity.Tilemaps, TileRow)
                 Line(1, "Tiles.Tile " + TileOfRow + ";");
@@ -260,7 +264,7 @@ namespace PurrNet.Cheetah.CSharp
                 first = false;
                 json.Append("    { \"name\": ").Append(Json(Qualified(type))).Append(", \"class\": ").Append(Json(MetadataName(type)))
                     .Append(IsTileAsset(type) ? ", \"tile\": true" : "").Append(DevKey(type)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
-                    .Append(RowClassFacts(type)).Append(",\n      \"fields\": [");
+                    .Append(RowClassFacts(type)).Append(type.IsAbstract && !IsGodotAsset(type) ? ", \"abstract\": true" : "").Append(",\n      \"fields\": [");
                 var held = AssetLayout(type).Where(f => f.Type != null).ToList();
                 for (int i = 0; i < held.Count; i++)
                 {
@@ -303,18 +307,21 @@ namespace PurrNet.Cheetah.CSharp
             Analyze(body);
             Line(0, TypeName(property.Type, syntax) + " " + PurrName(property) + (dispatched ? "_Own" : "") + "(" + RowParameter(property) + ")");
             Line(0, "{");
-            switch (body)
+            WholeBody(body, 1, () =>
             {
-                case ArrowExpressionClauseSyntax arrow:
-                    Line(1, "return " + Expression(arrow.Expression) + ";");
-                    break;
-                case AccessorDeclarationSyntax get when get.ExpressionBody != null:
-                    Line(1, "return " + Expression(get.ExpressionBody.Expression) + ";");
-                    break;
-                case AccessorDeclarationSyntax get when get.Body != null:
-                    Statements(get.Body.Statements, 1);
-                    break;
-            }
+                switch (body)
+                {
+                    case ArrowExpressionClauseSyntax arrow:
+                        Line(1, "return " + Expression(arrow.Expression) + ";");
+                        break;
+                    case AccessorDeclarationSyntax get when get.ExpressionBody != null:
+                        Line(1, "return " + Expression(get.ExpressionBody.Expression) + ";");
+                        break;
+                    case AccessorDeclarationSyntax get when get.Body != null:
+                        Statements(get.Body.Statements, 1);
+                        break;
+                }
+            });
             Line(0, "}");
         }
 
@@ -323,6 +330,10 @@ namespace PurrNet.Cheetah.CSharp
         // A name alone in a data type's method: the row's field, property or method, read through `self`.
         string AssetName(IdentifierNameSyntax id, ISymbol symbol)
         {
+            // Object.name, which the build keeps as the row's (AssetMember has `item.name`)
+            if (symbol is IPropertySymbol { Name: "name" } && IsUnity(symbol.ContainingType) && !(id.Parent is MemberAccessExpressionSyntax of && of.Name == id) && !(id.Parent is MemberBindingExpressionSyntax)
+                && model.GetEnclosingSymbol(id.SpanStart)?.ContainingType is INamedTypeSymbol within && IsAssetClass(within))
+                return WritesAsset(id) ? AssetWriteRefused(id, symbol, within) : "self.name";
             if (symbol == null || symbol.IsStatic || !(symbol is IFieldSymbol || symbol is IPropertySymbol) || !IsAsset(symbol.ContainingType)
                 || id.Parent is MemberAccessExpressionSyntax through && through.Name == id || id.Parent is MemberBindingExpressionSyntax)
                 return null;

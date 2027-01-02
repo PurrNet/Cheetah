@@ -52,6 +52,18 @@ static void gen_made_by(gen *g, sb *o, const decl *d, const int a)
         sb_printf(o, "%spurr_bindings", between);
         between = ", ";
     }
+    if (takes_cause(by)) {
+        sb_printf(o, "%spurr_made_cause(UINT64_C(%llu), e)", between, (unsigned long long)causal_code(by));
+        between = ", ";
+    }
+    if (by->reads_seed) {
+        sb_printf(o, "%sw->Time.seed", between);
+        between = ", ";
+    }
+    if (by->reads_tweaks) {
+        sb_printf(o, "%s&w->PurrTweaks.values", between);
+        between = ", ";
+    }
     for (int i = 0; i < by->params.count; i++) {
         const param *p = &by->params.items[i];
         if (p->type.kind == TY_WORLD) continue;
@@ -335,7 +347,15 @@ static void gen_made_spawns(gen *g)
     sb_put(o, "PURR_INLINE_HELPER purr_command *purr_local_made_spawn(const purr_local *l, const purr_entity e)\n{\n"
               "    return purr_made_now && !purr_entity_is_null(e) && purr_entity_location(&l->entities, e).archetype == PURR_ARCHETYPE_NONE\n"
               "        ? purr_made_find(l, e, NULL) : NULL;\n}\n\n");
-    bool again = false;
+    bool again = false, caused = false;
+    for (int c = 0; c < g->prog->components.count; c++) {
+        const decl *const d = g->prog->components.items[c];
+        caused |= d->made_looked && d->made_by && takes_cause(d->made_by);
+    }
+    if (caused) sb_put(o, "// The objects a [Made] function makes for a look: each look runs it again, and makes others\n"
+                          "PURR_HELPER uint64_t purr_made_cause(const uint64_t code, const purr_entity e)\n{\n"
+                          "    purr_made_run *run = purr_made_now;\n    while (run->outer) run = run->outer;\n"
+                          "    return purr_causal_mix(purr_causal_entity(code, e), ++run->looks);\n}\n\n");
     for (int c = 0; c < g->prog->components.count; c++) again |= g->prog->components.items[c]->made_looked && g->prog->components.items[c]->made_again;
     if (again) sb_put(o, "// The [Made] functions running, one asked for by another: of which component each is\n"
                          "typedef struct purr_making { struct purr_making *outer; const void *of; } purr_making;\n"
@@ -403,11 +423,11 @@ static void gen_made_values(gen *g, const decl *d)
     const char *copy = type_has_list(t) ? "purr_copy_" : "";
     sb_printf(o, "PURR_HELPER bool purr_made_take_%s(const %s *made, %s *value, const uint32_t where)\n{\n"
                  "    (void)where;\n    if (!made) return false;\n", name, name, name);
-    if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, %s%s(*made), where);\n", name, copy, *copy ? name : "");
+    if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(value, %s%s(*made), where);\n", name, copy, *copy ? name : "");
     else sb_printf(o, "    *value = %s%s(*made);\n", copy, *copy ? name : "");
     sb_put(o, "    return true;\n}\n\n");
     sb_printf(o, "PURR_HELPER void purr_made_put_%s(%s *made, const %s value)\n{\n", name, name, name);
-    if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(made, value, %s);\n}\n\n", name, decl_where(d));
+    if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(made, value, %s);\n}\n\n", name, decl_where(d));
     else sb_put(o, "    *made = value;\n}\n\n");
 }
 

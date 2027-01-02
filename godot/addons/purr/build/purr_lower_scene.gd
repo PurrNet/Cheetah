@@ -62,6 +62,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			ties[over] = true
 		elif n.get("leaves", false) and _has_heights(n):
 			ties[n.path] = true
+	linked.merge(PurrLowerCurves.named(nodes))
 	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
 	var turned: Dictionary = PurrLowerOff.placed(nodes, false) if lower.turns else {}
 	for n: Dictionary in nodes:
@@ -173,6 +174,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 	for n: Dictionary in nodes:
 		if not n.has("joint") and names.has(n.path):
 			out.append_array(says.links.call(n, names))
+	for its: Array in lower.curves.by_others(lower, nodes, names):
+		out.append("%s.Add(%s);" % its)
 	for path: String in turned:
 		if names.has(path):
 			out.append_array(PurrLowerOff.links(names[path], turned[path], PurrLowerCarried.up(by[path]), names))
@@ -308,8 +311,6 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 		if one.loose:
 			var over: String = n.get("above", "")
 			holder = names.get(over, ROOT) if lower.moves.gives or by.get(over, {}).get("leaves", false) else ROOT
-			if holder != ROOT:
-				_holds(lower, there[over])
 		var shown_by := _held_by(says.node_of.call(n), holder)
 		parts.append(shown_by)
 		if turned.has(n.path):
@@ -319,9 +320,9 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			if its.under != "" and its.under != ("." if parent == "" and not has_body else parent) and names.has(its.under):
 				parts.append("Godot.ProcessUnder { above = %s }" % names[its.under])
 		if has_body:
-			var of: String = names[n.path] if one.loose and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
-			if _more(lower, says, one, names, of) and of != ROOT:
-				_holds(lower, one)
+			_more(lower, says, one, names, names[n.path] if one.loose and holder != ROOT else ROOT)   # (what its shapes past the first of a kind go with)
+	for its: Array in lower.curves.by_others(lower, [by["."]] + nodes, names):
+		_entity(top, its[0].trim_prefix(ROOT)).append(its[1])
 	var held := []   # what goes where the root is put after the spawn, its bodies and then its joints: [its name, its parts]
 	for its: String in bodies:
 		held.append([bodies[its].name, there[its].parts])
@@ -349,7 +350,23 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 		top.parts.append("Godot.HoldsBodies { first = %s }" % held[0][0])
 		for i in held.size() - 1:
 			held[i][1].append("Godot.HeldBody { next = %s }" % held[i + 1][0])
+	var taken := {ROOT: []}   # a holder's name: the names of all that go with it, in the tree's order
+	_taken(top, "", taken)
+	var further := []
+	for its: String in there:
+		if its != "." and taken.has(names[its]):
+			there[its].parts.append("Godot.TakesParts { parts = [%s] }" % ", ".join(taken[names[its]]))
+			further.append_array(taken[names[its]])
+	if not taken[ROOT].is_empty() or not further.is_empty():
+		top.parts.append("Godot.TakesParts { parts = [%s]%s }" % [", ".join(taken[ROOT]), "" if further.is_empty() else ", further = [%s]" % ", ".join(further)])
 	return _written(top, "prefab " + called, "")
+
+
+# The parts of the entity of a prefab's text that is named `part_1.shape_0` from its root: "" for the root's own
+static func _entity(one: Dictionary, name: String) -> Array:
+	for its in name.split(".", false):
+		one = one.under[one.under.find_custom(func(under: Dictionary) -> bool: return under.name == its)]
+	return one.parts
 
 
 # A node described from the scene's root, as far from it as it is where the root has no scale
@@ -360,7 +377,7 @@ static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 # What a node has beside its place, its classes' components first
 static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array, placed := false) -> void:
 	parts.append_array(says.values.call(n))
-	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
+	for said: String in [lower.curves.component(lower, n, names, n.path) if PurrLowerCurves.by_itself(n) else "", _walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
 	parts.append_array(owner(lower, n, names, placed))
@@ -457,15 +474,13 @@ static func _stands(lower: RefCounted, one: Dictionary, n: Dictionary, scale: Va
 	lower._carries = true
 
 
-# A body's shapes past its first of a kind, and those code can reach: entities in its block, which go with `of`. Whether it
-# has any
-static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: Dictionary, of: String) -> bool:
+# A body's shapes past its first of a kind, and those code can reach: entities in its block, which go with `of`
+static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: Dictionary, of: String) -> void:
 	var n: Dictionary = one.node
 	if n.get("body", {}).is_empty():
-		return false
+		return
 	var its: String = names[n.path]
 	var within := _within(names, n.path)
-	var had: int = one.under.size()
 	var beside: Array = lower._parts(n)
 	for i in beside.size():
 		one.under.append({"name": "more_%d" % i, "parts": ["%s.Part { of = %s }" % ["Box2D" if n.get("flat", false) else "Box3D", its]] + PurrBuildTiles.of(beside[i], its)
@@ -475,7 +490,6 @@ static func _more(lower: RefCounted, says: Dictionary, one: Dictionary, names: D
 	var by_shapes := PurrLowerShape.moves_by(n, names)
 	if by_shapes != "":
 		one.parts.append(by_shapes)
-	return one.under.size() > had
 
 
 # A Godot.ScenePart with what it goes with
@@ -483,10 +497,13 @@ static func _held_by(part: String, holder: String) -> String:
 	return part.trim_suffix(" }") + ", holder = %s }" % holder if holder != "" and part.begins_with("Godot.ScenePart {") else part
 
 
-static func _holds(lower: RefCounted, one: Dictionary) -> void:
-	lower.parts_hold = true
-	if not one.parts.has("Godot.SceneHolds"):
-		one.parts.append("Godot.SceneHolds")
+# What is under `one` that goes with a holder, by that: its name, `within` being what those under it start with
+static func _taken(one: Dictionary, within: String, taken: Dictionary) -> void:
+	for under: Dictionary in one.under:
+		for part: String in under.parts:
+			if part.begins_with("Godot.ScenePart {") and part.contains(", holder = "):
+				taken.get_or_add(part.get_slice(", holder = ", 1).trim_suffix(" }"), []).append(within + under.name)
+		_taken(under, within + under.name + ".", taken)
 
 
 # Says more fields of one of an entity's components
@@ -562,17 +579,23 @@ static func pixels(lower: RefCounted) -> String:
 
 
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
-## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, in 3D how fast it
-## may spin where the project has a limit, and in 2D the world's speeds, Box2D's own a meter
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, that two materials rub
+## by the lower Friction and bounce by both together, in 3D how fast it may spin and must meet another to bounce, where the project
+## says, and in 2D that a body keeps its speed whatever is done to it, and the world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> PackedStringArray:
-	if gravity is Vector3:
-		var out: PackedStringArray = ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
+	var flat := gravity is Vector2
+	var mix := "Box2D.Mix" if flat else "Box3D.Mix"
+	var out: PackedStringArray = ["physics.gravity = %s;" % (lower._float2(gravity) if flat else lower._float3(gravity)), "physics.touchesPerBody = true;",
+		"physics.dampFirst = true;", "physics.frictionMix = %s.Minimum;" % mix, "physics.bounceMix = %s.Added;" % mix]
+	if not flat:
 		if top_spin >= 0.0:
 			out.append("Box3D.SetSpinLimit(physics, %s);" % lower._float(top_spin))
+		if not is_equal_approx(PurrBuild.bounce_speed_3d(), 1.0):
+			out.append("physics.bounceSpeed = %s;" % lower._float(PurrBuild.bounce_speed_3d()))
 		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
-		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
+	out.append_array(["physics.keepsSpeed = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER), "physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter])
+	return out
 
 
 ## What the scene at `path` has of its own to be walked, before anything of it is spawned: a node's code may ask as it spawns
@@ -593,8 +616,8 @@ static func numbered_level(k: int, path: String) -> String:
 
 
 ## ...and the head of its fill
-static func level_fill(k: int) -> String:
-	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k]
+static func level_fill(k: int, reaches := false) -> String:
+	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d%s)" % [k, k, ", mut %s reached" % PurrLowerNode.REACHED if reaches else ""]
 
 
 static func _text(said: String) -> String:

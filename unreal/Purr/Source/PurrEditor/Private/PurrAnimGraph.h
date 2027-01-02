@@ -19,6 +19,10 @@ struct FPurrAnimGraph
 	enum class EMotion : uint8 { Clip, Blend1D, Triangles2D, Direct };
 	enum class ELeads : uint8 { ByWeight, Always, Never, Alone };
 	enum class ETakes : uint8 { Part, Whole, Cubic }; // Of a transition's Duration, by what's left of where it goes to show
+	enum class ETells : uint8 { Each, All, Most, None }; // Which of a blend's sequences send their notifies
+	// How an evaluator gets to its time, for its notifies and root motion: straight, with none of either, the shorter way
+	// round its loop, or always forwards round it
+	enum class EWay : uint8 { Straight, None, Nearest, Forwards };
 
 	struct FParameter
 	{
@@ -48,6 +52,7 @@ struct FPurrAnimGraph
 		ETakes Takes = ETakes::Part;
 		bool bEarly = false; // It's done when its first condition's time is, however late it was taken
 		bool bStops = false; // It stays as far as it was once it's interrupted
+		bool bAgain = false; // It's taken to the state it's from too
 	};
 	struct FState
 	{
@@ -65,6 +70,8 @@ struct FPurrAnimGraph
 		bool bJoinsLate = false; // ...once it's wholly blended in
 		bool bStartsOver = false; // Entered from its start even where it shows still
 		bool bWaits = false; // ...and one that was left is entered where it was
+		EWay Way = EWay::Straight;
+		double StartsFrom = -1; // Where that time goes from as it's entered: none is where it's put
 		TArray<FTransition> Out;
 	};
 	struct FMachine
@@ -110,6 +117,7 @@ struct FPurrAnimGraph
 		int32 Round = 0; // Which round they're matched by: sequences of two aren't in step by their markers
 		bool bLed = false; // A blend that goes at the pace of its sequence with markers it shows most
 		bool bPaces = false; // One whose length is what its sequences' paces blend to, and not their lengths
+		ETells Tells = ETells::Each;
 	};
 	struct FClip
 	{
@@ -128,6 +136,19 @@ struct FPurrAnimGraph
 		FName Name;
 		int32 Parent = INDEX_NONE;
 		FTransform Rest;
+	};
+	// How the curves of its poses go together, as its AnimGraph is drawn (Animator.Mixed, packages/animator/curves.purr)
+	enum class EMixed : uint8 { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base };
+	struct FMixed // The curves of one of its poses: of what's under it, of a layer, or the first of Of with each of the others over it
+	{
+		EMixed Kind = EMixed::Under;
+		int32 Layer = INDEX_NONE;
+		TArray<FMixed> Of;
+		int32 Only = 0;                             // The one of Of that has the curve's Linked Bones: none of the others' counts
+		double Weight = 1;                          // In the one it's Of
+		int32 Weighs = INDEX_NONE;                  // ...times that of this layer, which a parameter has
+		int32 Fades = INDEX_NONE, Off = INDEX_NONE; // ...or a bool fades its layers in, this one among them, whose state Off is out
+		TArray<int32> Takes;                        // Which of a Layered Blend's Of has each bone, none where that one never shows
 	};
 	struct FNotify // That a state sends as it's entered or left
 	{
@@ -149,12 +170,16 @@ struct FPurrAnimGraph
 	TArray<FMotion> Motions;
 	TArray<FClip> Clips;
 	TArray<TArray<float>> Eases;
+	FMixed Curves;
 	int32 Groups = 0;
 	TArray<FSlot> Slots;
 	TArray<FNotify> Notifies;
 	TArray<FUnsent> Unsent;
 	bool bExtractsRoot = false; // The poses have their root where it starts
 	bool bMovesActor = false;   // ...and the Actor goes where it went
+
+	/** Code asks for curves: a layer that another covers goes on then, as Unreal's does. To say before Read. */
+	bool bCurves = false;
 
 	/** Reads one for a mesh. False where a graph has what the match can't do, which was said of its node. */
 	bool Read(const UAnimBlueprint* Blueprint, const USkeletalMesh* Mesh, const FTransform& OnActor);

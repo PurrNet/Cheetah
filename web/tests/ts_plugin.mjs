@@ -161,4 +161,29 @@ let passed = 0;
     passed++;
 }
 
+// Test 6: The editor writes the type that an `any` is told to be, and brings i32 in where the file has none
+{
+    const dir = join(web, "tests", "lower", "any-refused");
+    const { service } = createPluginService(dir);
+    const fixed = (name, line) => {
+        const file = norm(join(dir, "src", name)), text = readFileSync(file, "utf8"), start = text.indexOf(line) + line.indexOf("any");
+        const said = service.getSemanticDiagnostics(file).filter((d) => d.source === "purr" && d.start === start);
+        assert.equal(said.length, 1, `${line} has one error`);
+        assert.ok(service.getSupportedCodeFixes(file).includes(String(said[0].code)), "the editor knows that its code has fixes");
+        const fixes = service.getCodeFixesAtPosition(file, start, start + said[0].length, [said[0].code], {}, {}).filter((f) => f.fixName === "purrType");
+        assert.ok(fixes.length < 2);
+        return fixes.map((f) => {
+            const changes = [...f.changes[0].textChanges].sort((a, b) => b.span.start - a.span.start);
+            const after = changes.reduce((t, c) => t.slice(0, c.span.start) + c.newText + t.slice(c.span.start + c.span.length), text);
+            return [f.description, after.split(/\r?\n/).filter((l, i) => l !== text.split(/\r?\n/)[i]).map((l) => l.replace(/ *\/\/.*/, "").trim())];
+        });
+    };
+    assert.deepEqual(fixed("game.ts", "length: any;"), [["Write i32", ["length: i32;"]]]);
+    assert.deepEqual(fixed("game.ts", "names: Array<any>"), [["Write string", ['names: Array<string> = ["a"];']]]);
+    assert.deepEqual(fixed("game.ts", "mixed: any"), [], "what gets values of several types has no fix");
+    assert.deepEqual(fixed("counter.ts", "n: any"), [["Write i32", ['import { Simulated, type i32 } from "@purrnet/cheetah";', "n: i32 = 0;"]]]);
+    console.log("ok: the editor writes the type that an any is told to be");
+    passed++;
+}
+
 console.log(`passed (${passed} tests)`);

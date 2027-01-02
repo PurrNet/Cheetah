@@ -70,13 +70,15 @@ namespace Game
             var plain = fighter.Held;
             fighter.Hurt += plain.Sword_Edge;
         }
-        mut int count = 0;
-        foreach (var item in fighter.Rack)
-        {
-            if (!(RowIs_Game_Sword(item))) continue;
-            count += 1;
-        }
-        fighter.Swords = count;
+        fighter.Swords = purr_value {
+            mut int count = 0;
+            foreach (var item in fighter.Rack)
+            {
+                if (!(RowIs_Game_Sword(item))) continue;
+                count += 1;
+            }
+            return count;
+        };
         fighter.Owned.Add(fighter.Spare);
         fighter.Held = Weapon.Row_weapons__sword;
         fighter.Spare = GodotResources.Game_Sword($"res://weapons/{fighter.Shown}.tres");

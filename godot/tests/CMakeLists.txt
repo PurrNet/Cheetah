@@ -3,7 +3,7 @@
 # console executable (on Windows the _console.exe beside the editor, whose output a test reads):
 #   cmake --preset release "-DPURR_GODOT=<Godot console executable>" [-DPURR_TEST_INSTALLATION=<folder>]
 #   purr_godot_lower: the lowering of GDScript to Purr against its fixtures (lower/), and Godot's 2D physics nodes and
-#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, tiles_cases.gd, navigation_cases.gd, plain_scripts_cases.gd, found_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
+#     cars made in scenes (physics2d_cases.gd, vehicles_cases.gd, spawner_cases.gd, mesh_cases.gd, shapes_cases.gd, carried_cases.gd, pointed_cases.gd, rays_cases.gd, paths_cases.gd, tiles_cases.gd, navigation_cases.gd, plain_scripts_cases.gd, found_cases.gd, settings_cases.gd), with Godot alone; Simulated.worker and Simulated.start_worker where no game
 #     runs (workers_plain.gd), what the packages say to a script outside simulated code (plain_calls.gd), and the packets of
 #     Session.send_packet as bytes and back (packets_cases.gd)
 #   purr_godot_first_open: a project opened in the editor for the first time with no purr on the machine: the addon
@@ -71,7 +71,8 @@
 #   purr_godot_physics: a rig of Godot's physics nodes (physics/) as the main scene: a scaled crate, a body of two
 #     spheres a ray finds, bobs on a PinJoint3D and a HingeJoint3D
 #   purr_godot_aim: simulated code's camera rays (aim/): two machines with no window, each pointing at a pixel of its
-#     own, each player's Aimer holding its owner's camera ray on both
+#     own, each player's Aimer holding its owner's camera ray on both. Then a player whose ticks take most of their time
+#     (slow/): its taps are at the host before the frame they're of is over, and in the match
 #   purr_godot_scenes: simulated code's scene changes (scenes/): two machines with no window, the level again and then
 #     the next level, each player's body made again in each fresh copy, the client's hashes the host's.
 #     Then one machine: a level's old nodes are gone before the next one's wake, and a saved match takes a menu's place
@@ -101,6 +102,7 @@
 #     by their angles (angles/) read what Godot's own nodes do that are turned the same way
 #   purr_godot_tiles2d, purr_godot_csharp_tiles2d: TileMapLayers simulated code changes (tiles/), of each shape of cell and on a
 #     body that moves, shown and solid where Godot's own are after each round, dug from under a crate and tunnelled through
+#   purr_godot_paths, purr_godot_csharp_paths: nodes that code finds by their paths, from its own and from the scene's root (paths/)
 #   purr_godot_navigation, purr_godot_csharp_navigation: paths, rays and nearest ground over a scene's NavigationRegion3Ds
 #     (navigation/), held to what Godot's own server says of them, on an island code makes and a ferry that moves too
 #   purr_godot_animator, purr_godot_csharp_animator: a PurrAnimator in the match (animator/): the pose it draws, each packet
@@ -108,6 +110,12 @@
 #     answered from what is shown, changes refused (ask.gd, ask_csharp.gd)
 #   purr_godot_animator2d, purr_godot_csharp_animator2d: a 2D rig of Bone2D and other Node2D nodes (animator2d/), with bodies
 #     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
+#   purr_godot_looks, purr_godot_csharp_looks: what a PurrAnimator's animations change that the match doesn't have (looks/:
+#     sprites, colours, lights, blend shapes, a script's own), beside twins that Godot's own AnimationTree plays
+#   purr_godot_strikes, purr_godot_strikes2d, purr_godot_csharp_strikes, purr_godot_csharp_strikes2d: what a PurrAnimator's
+#     animations set of the match (strikes/: a shape, an area, fields of a node, of its component and of a node under it), in the
+#     main scene and in one code makes, tick by tick as the animations have it
+#   purr_godot_spaces: blend spaces in each Sync Mode and Blend Mode (spaces/), beside such twins
 #   purr_godot_attributes: what each `#@...` above a function runs (attributes/), on two machines (attributes_host.gd)
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
@@ -219,6 +227,12 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/consensus_rooms")
         set_tests_properties(purr_godot_consensus_rooms PROPERTIES TIMEOUT 1800 LABELS godot)
+        # Play, Stop and Play again: a new test room, without the stopped Play's players
+        add_test(NAME purr_godot_play_again
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/play_again.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/play_again")
+        set_tests_properties(purr_godot_play_again PROPERTIES TIMEOUT 600 LABELS godot)
         add_test(NAME purr_godot_start_flags
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/start_flags.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
@@ -301,7 +315,7 @@ if(PURR_TEST_INSTALLATION)
     add_test(NAME purr_godot_aim
         COMMAND ${purr_godot_run} -DMODE=aim "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/aim" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-    set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 400 LABELS godot)
+    set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_attributes
         COMMAND ${purr_godot_run} -DMODE=attributes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/attributes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -318,11 +332,19 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=animator2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_animator2d PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_looks
+        COMMAND ${purr_godot_run} -DMODE=looks "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/looks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_looks PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_spaces
+        COMMAND ${purr_godot_run} -DMODE=spaces "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spaces" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_spaces PROPERTIES TIMEOUT 400 LABELS godot)
     add_test(NAME purr_godot_physics2d
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d found resources)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d found paths resources strikes strikes2d)
         add_test(NAME purr_godot_${rig}
             COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -427,6 +449,10 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=animator2d_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/animator2d_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_animator2d PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
+    add_test(NAME purr_godot_csharp_looks
+        COMMAND ${purr_godot_csharp_run} -DMODE=looks_csharp
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/looks_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_csharp_looks PROPERTIES TIMEOUT 450 LABELS "godot;godot-csharp")
     add_test(NAME purr_godot_csharp_linked
         COMMAND ${purr_godot_csharp_run} -DMODE=linked_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/linked_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -476,7 +502,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers objects tiles2d found resources)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers objects tiles2d found paths resources strikes strikes2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

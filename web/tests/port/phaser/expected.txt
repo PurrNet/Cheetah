@@ -1,0 +1,72 @@
+src/scene.ts: ported
+--- src/scene.ts
++++ src/scene.ts (ported)
+@@ -1,12 +1,28 @@
++import { Match, simulate, Simulated, Vec3 } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ import { Shop } from "./shop";
+ 
+-export class Coin extends Phaser.GameObjects.Image {
++export class Coin extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
+   worth = 1;
+ 
+-  preUpdate(time: number, delta: number): void {
+-    this.x += delta * 0.1;
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
++    this.position = this.position.add(new Vec3(delta * 0.1, 0, 0));
++  }
++}
++
++/** Makes what shows a Coin. */
++export function coinSprite(scene: Phaser.Scene, coin: Coin) {
++  coin.sprite = scene.add.image(0, 0, coin.texture);
++  return coin.sprite;
+ }
+ 
+ export class Street extends Phaser.Scene {
+src/shop.ts: ported
+--- src/shop.ts
++++ src/shop.ts (ported)
+@@ -1,8 +1,11 @@
+-export class Shop {
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
++export class Shop extends Simulated {
+   open = 0;
+   sold = 0;
+ 
+-  update(time: number, delta: number): void {
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
+     this.open += delta;
+     if (this.open > 5000) this.sold += 1;
+   }
+
+Done:
+  src/scene.ts:5: split: Coin: its picture is in sprite, which coinSprite makes
+  src/scene.ts:16: split: preUpdate to update: Phaser calls it each frame
+  src/scene.ts:16: tick: update
+  src/shop.ts:3: simulated: Shop
+  src/shop.ts:7: tick: update: delta was in milliseconds
+
+Stays as it is:
+  src/scene.ts:28: Street is a Phaser Scene, so it stays the page's.
+
+Left for you (5 things):
+  src/scene.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
+  src/scene.ts:5: The page shows no Coin yet. Add sim.models(Coin, coin => coinSprite(this, coin)) to its scene.
+  src/scene.ts:29: The page can't make a Shop. Make it in a @simulate, @on or @command method.
+  src/scene.ts:32: The page can't make a Coin. Make it in a @simulate, @on or @command method.
+  src/scene.ts:36: The match calls Shop.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

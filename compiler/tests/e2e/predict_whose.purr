@@ -1,0 +1,66 @@
+// Whose input a client's predicted ticks go by, where they leave something out
+// (predictionRange, Prediction.Owned): only a player's who has something in
+// them. What one far away presses, guessed wrong every tick, runs none of them
+// again (predict_whose_test.c).
+
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Body
+{
+    [Position] float2 position;
+    int ran; // The ticks a system ran for it
+}
+
+component Walker
+{
+    int id;
+}
+
+input Controls
+{
+    float2 move;
+}
+
+// Each player's body starts this much further along than the one before
+singleton Field
+{
+    float apart;
+    int joined;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { position = float2(4, 0) }, Walker { id = 1 }); // Near the first player
+}
+
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Body { position = float2(field.joined * field.apart, 0) }, Owner { player = joined.player });
+    field.joined += 1;
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+    body.ran += 1;
+}
+
+// Pulled by every player's body within reach: what is near can go by what another player presses, where they're near too
+system Pull(mut Body body, with Walker, query (Body at, with Owner) others)
+{
+    foreach (var other in others)
+    {
+        var way = other.at.position - body.position;
+        if (Math.LengthSq(way) < 400) body.position += way * 0.01;
+    }
+    body.ran += 1;
+}

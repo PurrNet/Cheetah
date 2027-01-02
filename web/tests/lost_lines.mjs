@@ -22,7 +22,7 @@ const breaks = {
     // A kind of statement that is given up on, with no error said: a line of its own, and with all that's in it
     early: [['if (ts.isWhileStatement(node)) {', 'if (ts.isWhileStatement(node)) { return;']],
     // A list of statements that isn't gone through whole
-    skips: [['for (const s of node.statements)', 'for (const s of node.statements.length > 1 ? node.statements.slice(1) : node.statements)']],
+    skips: [['for (const statement of statements)', 'for (const statement of statements.length > 1 ? statements.slice(1) : statements)']],
     // A part of a statement that is left out of it
     half: [['            if (node.elseStatement) {\n                this.out.line(indent, "else"', '            if (false) {\n                this.out.line(indent, "else"']],
     // A refusal whose error nobody said

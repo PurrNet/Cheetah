@@ -51,7 +51,7 @@ USkeletalMeshComponent* UPurrAnimatorComponent::FindMesh(FString* Why) const
 		return Known;
 	}
 	const AActor* Actor = GetOwner();
-	const auto Plays = [](const USkeletalMeshComponent* One) { return One->AnimClass && Cast<UAnimBlueprintGeneratedClass>(One->AnimClass); };
+	const auto Plays = [](const USkeletalMeshComponent* One) { return One->GetAnimationMode() == EAnimationMode::AnimationBlueprint && Cast<UAnimBlueprintGeneratedClass>(One->AnimClass); };
 	const auto Say = [Why](const FString& What) { if (Why) { *Why = What; } };
 	const auto Keep = [this](USkeletalMeshComponent* One) // While it plays: in the editor another may be picked
 	{
@@ -68,7 +68,7 @@ USkeletalMeshComponent* UPurrAnimatorComponent::FindMesh(FString* Why) const
 		if (!Is || !Plays(Is))
 		{
 			Say(FString::Printf(TEXT("%s's Purr Animator plays %s, which %s. Pick a Skeletal Mesh Component with one in the Purr Animator's Details, under Mesh."), *Actor->GetActorNameOrLabel(),
-				Is ? *Is->GetName() : *Mesh.ComponentProperty.ToString(), Is ? TEXT("has no Animation Blueprint as its Anim Class") : TEXT("isn't a Skeletal Mesh Component of the Actor's")));
+				Is ? *Is->GetName() : *Mesh.ComponentProperty.ToString(), Is ? TEXT("doesn't use an Animation Blueprint") : TEXT("isn't a Skeletal Mesh Component of the Actor's")));
 			return nullptr;
 		}
 		return Keep(Is);
@@ -95,6 +95,19 @@ void UPurrAnimatorComponent::BeginPlay()
 	}
 }
 
+// By what USkeletalMeshComponent::ShouldUpdateTransform asks once the mesh ticks, as that isn't known yet
+bool UPurrAnimatorComponent::IsDrawn() const
+{
+	const USkeletalMeshComponent* Its = Playing.Get();
+	if (!Its || Its->bRecentlyRendered || Its->GetLastRenderTime() > Its->GetWorld()->TimeSeconds - 1.0f)
+	{
+		return true;
+	}
+	const EVisibilityBasedAnimTickOption When = Its->VisibilityBasedAnimTickOption;
+	return When == EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones
+		|| (When == EVisibilityBasedAnimTickOption::OnlyTickMontagesAndRefreshBonesWhenPlayingMontages && Its->GetAnimInstance() && Its->GetAnimInstance()->IsAnyMontagePlaying());
+}
+
 void UPurrAnimatorComponent::Show(TSharedPtr<Purr::FAnimatorShown> Is)
 {
 	Shown = Is;
@@ -109,22 +122,17 @@ void UPurrAnimatorComponent::Show(TSharedPtr<Purr::FAnimatorShown> Is)
 		bSaid = true;
 		return;
 	}
-	UPurrAnimInstance* Runs = Cast<UPurrAnimInstance>(Plays->GetAnimInstance());
-	if (!Runs)
+	if (!Cast<UPurrAnimInstance>(Plays->GetAnimInstance()))
 	{
 		const TSubclassOf<UAnimInstance> Its = Plays->AnimClass;
-		const FString Blueprint = GetPathNameSafe(Its);
-		Plays->SetAnimInstanceClass(UPurrAnimInstance::StaticClass());
+		Blueprint = GetPathNameSafe(Its);
+		Plays->SetAnimInstanceClass(UPurrAnimInstance::StaticClass()); // (none is made with no Skeletal Mesh yet)
 		Plays->AnimClass = Its; // Still what it plays, to a build and to its Actor made again as its Blueprint is compiled
-		Runs = Cast<UPurrAnimInstance>(Plays->GetAnimInstance());
-		if (!Runs)
-		{
-			return; // With no Skeletal Mesh yet
-		}
-		Runs->Blueprint = Blueprint;
-		Runs->RootMotionMode = ERootMotionMode::IgnoreRootMotion; // The match moved the Actor
 	}
-	Runs->Animator = this;
+	if (UPurrAnimInstance* Runs = Cast<UPurrAnimInstance>(Plays->GetAnimInstance()))
+	{
+		Runs->Animator = this; // (also where the mesh is another Actor's)
+	}
 }
 
 // ...each once, also where the match took some ticks back and made them again: then what plays is a little before where
@@ -164,19 +172,18 @@ void UPurrAnimatorComponent::Hear(FAnimNotifyQueue& Queue)
 		FAnimNotifyContext Passed;
 		const float To = FMath::Max(From, Clip.Time);
 		From = FMath::Max(From, To - Length - 1); // A round at most
-		float Start = From;
-		do
+		// Its rounds are counted, as the time where one ends may be rounded to just under the next
+		int64 Round = bLoop ? FMath::Max<int64>(FMath::FloorToInt64(From / Length), 0) : 0;
+		float Start = float(From - Round * double(Length));
+		for (;; Round++, Start = 0)
 		{
-			const float Round = bLoop ? FMath::Max(FMath::FloorToFloat(Start / Length), 0.0f) * Length : 0;
-			const float End = bLoop ? FMath::Min(To, Round + Length) : To;
-			(*Its)->GetAnimNotifiesFromDeltaPositions(FMath::Min(Start - Round, Length), FMath::Min(End - Round, Length), Passed);
-			if (End >= To)
+			const double End = To - Round * double(Length);
+			(*Its)->GetAnimNotifiesFromDeltaPositions(FMath::Min(Start, Length), FMath::Min(float(End), Length), Passed);
+			if (!bLoop || End <= Length)
 			{
 				break;
 			}
-			Start = End;
 		}
-		while (true);
 		Queue.AddAnimNotifies(true, Passed.ActiveNotifies, Clip.Weight);
 	}
 	Heard = MoveTemp(Now);
@@ -187,6 +194,13 @@ float UPurrAnimatorComponent::GetFloat(FName Parameter) const
 	const int32 Index = Shown ? Shown->Parameters.IndexOfByKey(Purr::NameHash(Parameter)) : INDEX_NONE;
 	const float* Is = Index == INDEX_NONE ? nullptr : At(Shown->Values, Index);
 	return Is ? *Is : 0;
+}
+
+float UPurrAnimatorComponent::GetCurveValue(FName Curve) const
+{
+	const USkeletalMeshComponent* Plays = FindMesh();
+	const UAnimInstance* Is = Plays ? Plays->GetAnimInstance() : nullptr;
+	return Is ? Is->GetCurveValue(Curve) : 0;
 }
 
 FString UPurrAnimatorComponent::GetCurrentStateName(int32 Layer) const

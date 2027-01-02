@@ -259,10 +259,11 @@ namespace Identities.Tests
             var turn = Quaternion.Euler(20f, -130f, 45f);
             var at = new Vector3(0.123456f, 1.654321f, -0.333333f);
             Assert.IsTrue(runner.SetInput(new Pedals { hand = new TrackedTransform(at, turn), knee = new TrackedTransform(at, turn) }));
-            yield return Until(() => (aimer.handAt - at).magnitude < 0.0002f, 30, () => $"the hand to be at {at:F6}; it is at {aimer.handAt:F6}");
+            var knee = new Vector3(0.12f, 1.65f, -0.33f); // In whole steps of a centimetre
+            // (Both, as they go to the tick's values over its frames)
+            yield return Until(() => (aimer.handAt - at).magnitude < 0.0002f && (aimer.kneeAt - knee).magnitude < 1e-4f, 30,
+                () => $"the hand to be at {at:F6} and the knee at {knee:F6}; they are at {aimer.handAt:F6} and {aimer.kneeAt:F6}");
             Assert.That(Quaternion.Angle(aimer.handTurn, turn), Is.LessThan(0.05f), "turned as it was set");
-            Assert.That((aimer.kneeAt - at).magnitude, Is.LessThan(0.01f), "within its centimetre");
-            Assert.That((aimer.kneeAt - new Vector3(0.12f, 1.65f, -0.33f)).magnitude, Is.LessThan(1e-4f), "in whole steps of one");
         }
 
         // A finger on the screen: counted, Began once, and the ray through it the camera's, where it touched and where

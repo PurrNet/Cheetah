@@ -59,7 +59,7 @@
 
 static int client_deniable(const gen *g, int a, int *out); // client_state_codegen.inc
 static void gen_input_walk(gen *g, int a, const char *prefix, bool kept);
-static bool client_codec_heapy(const program *prog, type t, int depth);
+static bool client_codec_heapy(const program *prog, type t);
 static bool client_codec_raw_comp(const program *prog, const decl *d);
 static int client_part_of(const gen *g, int a, int component);
 
@@ -1037,7 +1037,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
                 sb_printf(o, "        const uint8_t *const pres_%d = purr_table_column(&w->%s, %s, chunk, %du);\n",
                           c, table, columns, (unsigned)arch_presence(g, a, c));
             }
-            if (!client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}, 0) && client_codec_raw_comp(prog, d)
+            if (!client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}) && client_codec_raw_comp(prog, d)
                 && comp_lanes(d) > 0 && comp_lanes(d) < LANES_LOOPED
                 && (comp_width(d) == 4 || comp_width(d) == 8) && comp_lanes(d) * comp_width(d) == decl_layout(d).size) {
                 const int col = arch_column(g, a, c), lanes = comp_lanes(d);
@@ -1084,22 +1084,25 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         }
         // What says which entity a row is is hashed again where its entity's or its scene's column changed in the row, or
         // a slot's page of the piece's changed and the row's slot says another entity, or other snaps
+        sb term = {0};
+        sb_put(&term, "");
+        if (m) sb_printf(&term, "                uint64_t *const term = &terms%d[(size_t)row * %du];\n", a, (unsigned)m);
         sb_printf(o, "                const bool all = again || !(kept%d->flags[row] & PURR_CLIENT_HASHED);\n"
-                     "                uint64_t *const term = &terms%d[(size_t)row * %du];\n"
+                     "%s"
                      "                bool fresh = all;\n"
                      "                uint64_t moved_by = 0; // What the terms worked out again add to its sum\n"
                      "                const bool ids_again = all || (ids_rows >> bit & 1u) || (slots_moved && !purr_client_row_slot_same(kept%d, w, row, e));\n"
                      "                // For the repairs: whether anything of it every recipient's part goes by came out another, and\n"
                      "                // which of the components that can be denied had their terms move\n"
                      "                bool whole_moved = ids_again;\n                uint64_t parts_moved = 0;\n",
-                  a, a, (unsigned)(m ? m : 1), a);
+                  a, term.data, a);
         if (root) sb_put(o, "                if (all) roots_fresh = true;\n");
         // Each component: whether a lane of it (or its presence byte, for a sparse one) changed in the row
         bool any_heapy = false;
         for (int t = 0; t < m; t++) {
             const int c = parts[t];
             const decl *d = prog->components.items[c];
-            const bool heapy = client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d}, 0);
+            const bool heapy = client_codec_heapy(prog, (type){TY_COMPONENT, (decl *)d});
             any_heapy |= heapy;
             sb_printf(o, "                const bool lanes%d = all || (changed[%d] >> bit & 1u);\n", t, t);
         }
@@ -1122,7 +1125,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
             // (A piece whose heap pages are as they were has every row's pages kept: purr_client_piece_keep)
             sb_printf(o, "                bool heap_again = all || kept%d->page_count[row] == UINT32_MAX", a);
             for (int t = 0; t < m; t++) {
-                if (t == visibility || client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[parts[t]]}, 0))
+                if (t == visibility || client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[parts[t]]}))
                     sb_printf(o, " || lanes%d", t);
             }
             sb_printf(o, ";\n                if (!heap_again && heap_moved && !purr_client_row_pages_same(piece, kept%d, row, hs->heaps)) {\n"
@@ -1134,7 +1137,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
                       "                    hs->reached = 0;\n                    hs->floor = 0;\n                    hs->poisoned = false;\n");
             for (int t = 0; t < m; t++) {
                 const int c = parts[t];
-                if (!client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]}, 0)) continue;
+                if (!client_codec_heapy(prog, (type){TY_COMPONENT, prog->components.items[c]})) continue;
                 char pres_expr[64];
                 if (comp_sparse(g, c)) snprintf(pres_expr, sizeof pres_expr, "pres_%d[r] != 0", c);
                 else snprintf(pres_expr, sizeof pres_expr, "true");
@@ -1177,7 +1180,7 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
             const int c = parts[t];
             const decl *d = prog->components.items[c];
             const type ct = (type){TY_COMPONENT, (decl *)d};
-            if (client_codec_heapy(prog, ct, 0)) continue;
+            if (client_codec_heapy(prog, ct)) continue;
             char pres_expr[64];
             if (comp_sparse(g, c)) snprintf(pres_expr, sizeof pres_expr, "pres_%d[r] != 0", c);
             else snprintf(pres_expr, sizeof pres_expr, "true");
@@ -1615,8 +1618,9 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
               "    const bool counting = purr_client_counting;\n    purr_client_counting = s->counting;\n    purr_client_mark_at = purr_client_now();\n"
               "#endif\n"
               "    purr_client_hasher hasher = {.out = {.grows = true}, .heaps = s->heaps, .stage = &part->stage};\n"
-              "    purr_client_gathered reached = {0}, slots = {0}, store = {0};\n"
-              "    part->noted.on = s->on;\n"
+              "    purr_client_gathered reached = {0}, slots = {0}, store = {0};\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_NONE", "    ");
+    sb_put(o, "    part->noted.on = s->on;\n"
               "    switch (part->archetype) {\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
@@ -1624,8 +1628,9 @@ static void gen_client_rows_parts(gen *g, int *deniable, int *parts)
                      "                               part->from, part->to, &reached, &slots, &store, &part->roots);\n        break;\n",
                   (unsigned)a, a);
     }
-    sb_put(o, "    default: break;\n    }\n"
-              "    free(reached.items);\n    free(slots.items);\n    free(store.items);\n    free(hasher.out.data);\n    free(hasher.reach);\n"
+    sb_put(o, "    default: break;\n    }\n");
+    if (objects_keyed(prog)) sb_put(o, "    purr_value_by = values_by;\n");
+    sb_put(o, "    free(reached.items);\n    free(slots.items);\n    free(store.items);\n    free(hasher.out.data);\n    free(hasher.reach);\n"
               "#ifdef PURR_CLIENT_COUNTS\n    purr_client_counting = counting;\n#endif\n}\n\n"
               "// Whether the check's rows go in parts on the pool: a frame's pool handed to this thread (asked of\n"
               "// purr_loops_enter, which gives the one there is, and put back), a check with the memo and the walk, and rows enough\n"

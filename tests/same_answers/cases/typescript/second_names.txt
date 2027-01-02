@@ -1,0 +1,610 @@
+A second name by one of TypeScript's small forms: taken out with { } or [ ], swapped, chosen with ||, && or ??, copied with a
+spread, set in a line, handed to forEach. Both names are one object, and only a spread copies, one level deep.
+
+### SecondTakenOut
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { items, gem } = this.bag; items.push(3); gem.v = 5; this.out.push(this.all()); this.bag.items.push(4); this.out.push(`${items.length}`); }
+}
+
+### SecondTakenOutRenamed
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { gems: g, n } = this.bag; g[0]!.v += n; g.push({ v: 7 }); this.bag.n = 5; this.out.push(`${n} ${this.all()}`); }
+}
+
+### SecondTakenOutLater
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { items } = this.bag; this.bag = this.other; items.push(3); this.out.push(`${this.ns(items)} ${this.all()}`); }
+}
+
+### SecondTakenFromList
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const [first, second] = this.list; first!.v = 10; if (second) second.v += 10; this.out.push(this.all()); }
+}
+
+### SecondTakenFromListMoved: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const [first] = this.list; this.list.shift(); first!.v = 10; this.more.push(first!); first!.v += 1; this.out.push(this.all()); }
+}
+
+### SecondTakenDeep
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { gem: { v }, gems: [one] } = this.bag; one!.v += v; this.out.push(this.all()); }
+}
+
+### SecondTakenInParameter: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.put(this.bag); this.out.push(this.all()); }
+    put({ items, gem }: ItBag) { items.push(6); gem.v = 6; }
+}
+
+### SecondForEachChanges: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.list.forEach(g => { g.v += 1; }); this.list.forEach((g, i) => { if (i > 0) this.more.push(g); }); this.more[0]!.v = 50; this.out.push(this.all()); }
+}
+
+### SecondForEachOwn: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.bag.gems.forEach(g => { this.a = g; g.v *= 2; }); this.a!.v += 1; this.out.push(this.all()); }
+}
+
+### SecondForEachGivesAnother: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.list.forEach(g => { g.v += 1; this.list = this.more; }); this.out.push(this.all()); }
+}
+
+### SecondForEachTakenOut
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.list.forEach(({ v }, i) => { this.list[i]!.v = v * 3; }); this.out.push(this.all()); }
+}
+
+### SecondSwappedElements
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { [this.list[0], this.list[2]] = [this.list[2]!, this.list[0]!]; this.list[0]!.v = 30; this.out.push(this.all()); }
+}
+
+### SecondSwappedFields: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const was = this.bag; [this.bag, this.other] = [this.other, this.bag]; was.n = 40; this.bag.items.push(1); this.out.push(this.all()); }
+}
+
+### SecondSwappedLocals: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { let a = this.list[0]!, b = this.list[1]!; [a, b] = [b, a]; a.v = 20; b.v = 10; this.out.push(this.all()); }
+}
+
+### SecondSwappedLists: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { [this.list, this.more] = [this.more, this.list]; this.more[0]!.v = 5; this.list.push(this.more[0]!); this.list[0]!.v += 1; this.out.push(this.all()); }
+}
+
+### SecondOneOrOther: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.a || this.list[1]!; g.v = 12; this.a = this.list[0]!; const h = this.a || this.list[1]!; h.v = 13; this.out.push(this.all()); }
+}
+
+### SecondOneOrOtherKept: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.a = this.b || this.list[2]!; this.a.v = 14; this.b = this.a; this.b.v += 1; this.out.push(this.all()); }
+}
+
+### SecondOneAndOther: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.a = this.list[0]!; const g = this.a && this.list[1]; if (g) g.v = 15; this.out.push(this.all()); }
+}
+
+### SecondNoneOrOther: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.a ?? this.list[1]!; g.v = 16; this.a ??= this.list[0]!; this.a.v = 17; this.a ??= this.list[2]!; this.a.v += 1; this.out.push(this.all()); }
+}
+
+### SecondEitherOne: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.turn() > 1 ? this.list[0]! : this.list[1]!; g.v = 18; this.out.push(this.all()); }
+}
+
+### SecondEitherList: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const l = this.k ? this.more : this.list; l.push({ v: 19 }); l[0]!.v = 20; this.out.push(this.all()); }
+}
+
+### SecondEitherAsLines: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.k ? this.list[0]!.v++ : this.list[1]!.v--; this.k || (this.a = this.list[2]!); this.a && this.a.v++; this.out.push(this.all()); }
+}
+
+### SecondCopiedShallow: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const c = { ...this.bag }; c.n = 5; c.items.push(3); c.gem.v = 7; c.gem = { v: 100 }; c.gem.v += 1; this.out.push(`${this.all()} ${c.n} ${c.gem.v}`); }
+}
+
+### SecondCopiedWithOther: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const c: ItBag = { ...this.bag, gem: this.other.gem, n: 3 }; c.gem.v = 11; c.items.push(3); c.gems[0]!.v = 12; this.out.push(this.all()); }
+}
+
+### SecondCopiedThenChanged: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const c: ItBag = { ...this.bag, n: this.grow() }; this.out.push(`${c.n} ${c.items.length} ${c.gem.v} ${this.all()}`); }
+    grow(): i32 { this.bag.items.push(5); this.bag.gem = { v: 66 }; this.bag.n = 6; return this.bag.n + 1; }
+}
+
+### SecondCopiedInPlace: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const was = this.bag; this.bag = { ...this.bag, n: 2 }; was.n = 30; was.items.push(8); this.out.push(this.all()); }
+}
+
+### SecondCopiedList: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const c = [...this.list]; c[0]!.v = 21; c.push({ v: 22 }); c.shift(); this.out.push(`${c.length} ${this.all()}`); }
+}
+
+### SecondCopiedListAndMore: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.more = [...this.list, this.other.gem, ...this.bag.gems]; this.more[0]!.v = 23; this.other.gem.v = 24; this.more[4]!.v = 25; this.out.push(this.all()); }
+}
+
+### SecondPushedSpread: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.more.push(...this.list); this.more[1]!.v = 26; this.list.push(...this.list); this.list[3]!.v = 27; this.out.push(this.all()); }
+}
+
+### SecondSetInLine: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = (this.a = this.list[0]!); g.v = 28; this.b = this.a = this.list[1]!; this.b.v += 5; this.out.push(this.all()); }
+}
+
+### SecondSetInLineLoop: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { let g: ItGem | undefined; let i = 0; while ((g = this.list[i++])) { g.v += 1; this.more.push(g); g.v += 1; } this.out.push(this.all()); }
+}
+
+### SecondSetInCondition: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { let g: ItGem | null; if ((g = this.a)) g.v = 1; else g = this.list[1]!; g.v += 30; this.out.push(this.all()); }
+}
+
+### SecondStepsInPlace
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.list[0]!; g.v++; ++this.list[0]!.v; const n = g.v++ + this.list[0]!.v; g.v += this.list[0]!.v; this.out.push(`${n} ${this.all()}`); }
+}
+
+### SecondParameterGivenOther: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.pick(this.list[0]!); this.pick(this.list[1]!); this.out.push(this.all()); }
+    pick(g: ItGem) { if (g.v > 1) g = this.other.gem; g.v += 31; }
+}
+
+### SecondParameterMaybe: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.hit(); this.hit(this.list[1]); this.hit(null); this.out.push(this.all()); }
+    hit(g?: ItGem | null) { g ??= this.list[0]!; g.v += 32; }
+}
+
+### SecondParameterList: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.add(this.list); this.add(this.bag.gems, this.list[0]!); this.out.push(this.all()); }
+    add(to: ItGem[], g: ItGem = { v: 33 }) { to.push(g); g.v += 1; }
+}
+
+### SecondMapEntries: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.by.set(1, this.list[0]!); this.by.set(2, { v: 5 }); for (const [k, g] of this.by) { g.v += k; } this.a = this.by.get(2)!; this.a.v += 1; this.out.push(`${this.by.get(2)!.v} ${this.all()}`); }
+}
+
+### SecondMapGotOrMade: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { for (const k of [1, 2, 1]) { let g = this.by.get(k); if (!g) { g = { v: 0 }; this.by.set(k, g); this.more.push(g); } g.v += k; } this.out.push(this.all()); }
+}
+
+### SecondMapForEach: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.by.set(3, this.list[2]!); this.by.forEach((g, k) => { g.v += k; this.more.push(g); }); this.more[0]!.v += 1; this.out.push(this.all()); }
+}
+
+### SecondFoundAsked: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.list.find(x => x.v === 2); if (g) { g.v = 34; this.more.push(g); } const none = this.list.find(x => x.v === 77); if (none) none.v = 1; this.more[0]!.v += 1; this.out.push(this.all()); }
+}
+
+### SecondFoundOr: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.list.find(x => x.v === 77) ?? this.list[0]!; g.v = 35; const h = this.list.find(x => x.v === 2) || { v: 1 }; h.v = 36; this.out.push(this.all()); }
+}
+
+### SecondSliced: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const two = this.list.filter(g => g.v > 1); two[0]!.v = 37; two.push({ v: 1 }); const three = [...this.list, ...this.bag.gems]; three[3]!.v = 38; const some = this.list.filter(g => g.v > 2); some[0]!.v += 1; this.out.push(`${two.length} ${three.length} ${some.length} ${this.all()}`); }
+}
+
+### SecondMapped: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.more = this.list.map(g => g); this.more[0]!.v = 39; const gems = [this.bag, this.other].map(b => b.gem); gems[1]!.v = 40; this.out.push(this.all()); }
+}
+
+### SecondSame: refused PTS0010
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { gem } = this.bag; const g = this.list[0]!; this.out.push(`${gem === this.bag.gem} ${g === this.list[0]} ${g === this.list[1]} ${{ ...gem } === gem}`); this.a = g; this.out.push(`${this.list.indexOf(this.a)} ${this.list.includes(gem)}`); }
+}
+
+### SecondSwitchedOn: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { this.a = this.list[1]!; switch (this.a) { case this.list[0]: this.out.push("0"); break; case this.list[1]: this.a.v = 41; this.out.push("1"); break; default: this.out.push("none"); } this.out.push(this.all()); }
+}
+
+### SecondNestedFunctions: refused PTS0001
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.list[0]!; const l = this.bag.items; this.each(3, n => { g.v += n; l.push(n); }); this.out.push(this.all()); }
+    each(n: i32, f: (n: i32) => void) { for (let i = 0; i < n; i++) f(i); }
+}
+
+### SecondReturnedSame: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g = this.best(); g.v = 42; this.kept().push({ v: 1 }); this.kept()[0]!.v = 9; this.out.push(this.all()); }
+    best(): ItGem { return this.a || this.list[1]!; }
+    kept(): ItGem[] { return this.k ? this.more : this.list; }
+}
+
+### SecondWrittenIn: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const { gem, items } = this.bag; const c: ItBag = { n: 0, gem, items, gems: this.list }; c.gem.v = 43; c.items.push(44); c.gems.pop(); this.out.push(this.all()); }
+}
+
+### SecondGivenTwice: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { const g: ItGem = { v: 1 }; this.more.push(g, g); this.a = g; this.b = g; this.more[0]!.v = 45; this.out.push(this.all()); }
+}
+
+### SecondLoopAssigns: refused PTS0002
+type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };
+    list: ItGem[] = [{ v: 1 }, { v: 2 }, { v: 3 }]; more: ItGem[] = []; by: Map<i32, ItGem> = new Map(); a: ItGem | null = null; b: ItGem | null = null; k: i32 = 0;
+    ns(l: i32[]): string { let s = ""; for (const n of l) s += `${n},`; return s; }
+    vs(l: ItGem[]): string { let s = ""; for (const g of l) s += `${g.v},`; return s; }
+    all(): string { return `${this.bag.n} ${this.bag.gem.v} ${this.ns(this.bag.items)} ${this.vs(this.bag.gems)} | ${this.other.n} ${this.other.gem.v} ${this.ns(this.other.items)} ${this.vs(this.other.gems)} | ${this.vs(this.list)} | ${this.vs(this.more)} | ${this.a?.v ?? -1} ${this.b?.v ?? -1} ${this.k}`; }
+    turn(): i32 { this.k += 1; return this.k; }
+    @on(Events.Spawned) run() { for (let g of this.list) { if (g.v === 2) g = this.other.gem; g.v += 46; } this.out.push(this.all()); }
+}

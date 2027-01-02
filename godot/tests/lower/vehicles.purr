@@ -66,10 +66,10 @@ event(PlayerLeft e) Car__let_go(Car car, mut Vehicles.Vehicle vehicle, mut World
 [Each]
 event(PlayerJoined e) Car__braced(Car car, Vehicles.Vehicle vehicle, mut World world)
 {
-    mut Entity node__64_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
-    { var given0 = Vehicles.CarOf(world, node__64_6, this, vehicle); world.Edit<Vehicles.VehicleWheel>(node__64_6, edited) { Vehicles.SetBrake(edited, given0, Car_harder()); } }
-    mut Entity node__65_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
-    { var given0 = Vehicles.CarOf(world, node__65_6, this, vehicle); var given1 = Vehicles.EngineForceOf(world, node__65_6, this, vehicle) + (Car_harder()); world.Edit<Vehicles.VehicleWheel>(node__65_6, edited) { Vehicles.SetEngineForce(edited, given0, given1); } }
+    mut Entity into__64_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
+    { var given0 = Vehicles.CarOf(world, into__64_6, this, vehicle); world.Edit<Vehicles.VehicleWheel>(into__64_6, edited) { Vehicles.SetBrake(edited, given0, Car_harder()); } }
+    mut Entity into__65_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
+    { var given0 = Vehicles.CarOf(world, into__65_6, this, vehicle); var given1 = Vehicles.EngineForceOf(world, into__65_6, this, vehicle) + (Car_harder()); world.Edit<Vehicles.VehicleWheel>(into__65_6, edited) { Vehicles.SetEngineForce(edited, given0, given1); } }
 }
 
 void Car_stop(Entity wheel) given (mut Vehicles.Vehicle vehicle, mut World world, Entity me)
@@ -143,6 +143,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -200,3 +202,5 @@ local singleton GodotActions
     // Input.get_axis("ui_right", "ui_left") (car.gd line 30)
     float action0;
 }
+
+// plain values: 

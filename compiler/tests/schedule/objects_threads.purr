@@ -1,0 +1,69 @@
+// Which systems that change objects have their entities on threads, and why the others don't (compiler/src/objects_alone.inc)
+struct Stats { int hp; }
+struct Kit { Stats stats; List<int> marks; }
+
+component Unit { Kit kit; Kit spare; Entity target; int id; List<int> marks; }
+
+singleton Match { Stats best; int most; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(mut Match match, with Main)
+{
+    mut Kit kit = Kit { };
+    for (int i = 0; i < 10; i++) Spawn(Unit { id = i, kit = kit });
+    match.best = kit.stats;
+}
+
+void Hurt(mut Stats stats, int by) { stats.hp -= by; }
+
+[Tick] system OwnOnly(Unit unit) { mut Kit kit = unit.kit; Hurt(kit.stats, 2); kit.marks.Add(unit.id); }
+
+[Tick] [After(OwnOnly)] system Makes(mut Unit unit) { unit.kit = Kit { }; }
+
+[Tick] [After(Makes)] system Swaps(mut Unit unit) { unit.spare = unit.kit; }
+
+[Tick] [After(Swaps)] system FromSingleton(Unit unit, mut Match match) { Hurt(match.best, unit.id); }
+
+[Tick] [After(FromSingleton)] system OfAnother(mut Unit unit, World world)
+{
+    if (world.TryGet<Unit>(unit.target, out var other)) unit.kit.stats.hp += other.kit.stats.hp;
+}
+
+[Tick] [After(OfAnother)] system NamedFromSingleton(Unit unit, Match match)
+{
+    mut Stats best = match.best;
+    if (best.hp > unit.id) best.hp -= 1;
+}
+
+[Tick] [After(NamedFromSingleton)] system Adds(Unit unit, Match match)
+{
+    mut Stats best = match.best;
+    best.hp += unit.id; // (Put off, and done in the entities' order)
+}
+
+[Tick] [After(Adds)] system NamedOfAnother(Unit unit, World world)
+{
+    if (!world.TryGet<Unit>(unit.target, out var other)) return;
+    mut Stats theirs = other.kit.stats;
+    theirs.hp += unit.id;
+}
+
+[Tick] [After(NamedOfAnother)] system OnlyReads(mut Unit unit) { unit.id = unit.kit.stats.hp; }
+
+// A function that's handed the component itself, as a method of a class is: what counts is what its code does
+void Wear(mut Unit unit, int by) { unit.kit.marks.Add(by); unit.kit.stats.hp -= by; unit.id += 1; }
+void Take(mut Unit unit) { unit.spare = unit.kit; }
+void TakeWorn(mut Unit unit) { Wear(unit, 1); Take(unit); }
+
+[Tick] [After(OnlyReads)] system ByFunction(mut Unit unit) { Wear(unit, 2); }
+
+[Tick] [After(ByFunction)] system SwapsByFunction(mut Unit unit) { TakeWorn(unit); }
+
+// A loop of its own on threads, whose steps may not make an object at the same time as another row does
+[Tick] [After(SwapsByFunction)] system MakesBesideLoop(mut Unit unit)
+{
+    parallel (var i in unit.marks) { unit.marks[i] += 1; }
+    unit.kit = Kit { stats = Stats { hp = unit.marks.count } };
+}
+// plain values:

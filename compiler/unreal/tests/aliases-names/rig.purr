@@ -1,0 +1,6 @@
+// What a level would: two, of which one knows the other
+event(EarlySpawned) Rig(with Main)
+{
+    var other = Spawn(ASimulatedActor, APair, ALoudPair, Transform { });
+    Spawn(ASimulatedActor, APair { Other = other }, Transform { });
+}

@@ -44,6 +44,7 @@ typedef struct ictx {
     VEC(const expr *) written_local; // ...and places of which it changes the local fields alone (changes_local_fields_alone)
     VEC(const decl *) world_sets; // Components the loop sets through a World
     bool world_sets_any;          // ...or a call that may set any
+    bool objects_change;          // It changes an object more than one place can have, or makes one
     VEC(const stmt *) inner;      // Locals the loop's body declares
     const void *env_from[MOST_ENV]; // A read-only local or a parameter of an inlined function...
     const expr *env_to[MOST_ENV];   // ...and what it stands for
@@ -391,8 +392,24 @@ static const expr *place_root(const expr *e)
     return e;
 }
 
+// Whether a place is in an object, which other names can be the same one's
+static bool in_object(const expr *e)
+{
+    for (; e; e = e->kind == E_MEMBER || e->kind == E_INDEX ? e->object : NULL) {
+        if (e->stored) return true;
+        if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) return true;
+    }
+    return false;
+}
+
+static void note_called(ictx *c, const decl *d)
+{
+    if (d && (mask_any(d->shared_writes) || mask_any(d->shared_allocs) || mask_any(d->shared_rcs))) c->objects_change = true;
+}
+
 static void note_written(ictx *c, const expr *target)
 {
+    if (in_object(target)) c->objects_change = true;
     const expr *root = place_root(target);
     if (root && name_target(root)) vec_push(c->written, target);
 }
@@ -485,6 +502,9 @@ static void walk_writes_expr(ictx *c, const expr *e)
 {
     if (!e) return;
     if (e->kind == E_STEP) note_written(c, e->lhs);
+    note_called(c, e->method);
+    if (e->property) note_called(c, e->property->get);
+    if (e->call == CALL_MAP && in_object(e->object)) c->objects_change = true;
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method) {
         const decl *d = e->method;
         for (int i = 0; i < d->params.count && i < e->args.count; i++) {
@@ -519,6 +539,8 @@ static void walk_writes_stmt(ictx *c, const stmt *s)
 {
     if (!s) return;
     if (s->kind == S_ASSIGN) note_written(c, s->target);
+    note_called(c, s->operator_decl);
+    walk_writes_expr(c, s->property_set);
     if (s->kind == S_VAR || s->kind == S_FOREACH || s->kind == S_PARALLEL) vec_push(c->inner, s);
     walk_writes_expr(c, s->cond);
     walk_writes_expr(c, s->value);
@@ -601,11 +623,19 @@ static bool invariant_read(ictx *c, const expr *e, const expr *read)
             }
             return true;
         }
+        if (e->stored && c->objects_change) {
+            because(c, e->at, "its bound reads '" STR_FMT "' of an object, and the loop changes objects", STR_ARG(e->name));
+            return false;
+        }
         return e->bind == BIND_CONST || e->bind == BIND_ASSET || e->bind == BIND_TYPE || e->bind == BIND_NAMESPACE
             || e->bind == BIND_DEVICES || e->bind == BIND_FIELD;
     case E_MEMBER:
         if (e->property || e->local_field) {
             because(c, e->at, "its bound reads '" STR_FMT "', which isn't known before the loop", STR_ARG(e->member));
+            return false;
+        }
+        if (c->objects_change && in_object(e)) {
+            because(c, e->at, "its bound reads '" STR_FMT "' of an object, and the loop changes objects", STR_ARG(e->member));
             return false;
         }
         return invariant_read(c, e->object, read ? read : e);
@@ -689,6 +719,10 @@ static const expr *row_path(ictx *c, const expr *e)
     if (e->kind == E_MEMBER && e->field && e->object && !e->property && !e->local_field && e->swizzle_len == 0) {
         const expr *object = row_path(c, e->object);
         if (!object) return NULL;
+        if (in_object(e)) { // Which other places can change
+            because(c, e->at, "'" STR_FMT "' is in an object more than one place can have", STR_ARG(e->member));
+            return NULL;
+        }
         if (object == e->object) return e;
         expr *out = copy_of(e);
         out->object = (expr *)object;
@@ -1492,7 +1526,7 @@ static bool key_still(ictx *c, const decl *component, const field *f)
     // A borrowed query: every system that can call this code
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *d = c->prog->decls.items[i];
-        if (d->kind != DECL_SYSTEM || !d->body) continue;
+        if (d->kind != DECL_SYSTEM || d->is_filter || !d->body) continue;
         // One whose queries take the component `previous` alone hands this code the tick's start, which its own
         // writes don't change
         bool before = false, now = false;
@@ -1528,6 +1562,10 @@ static void keep_alike(const ictx *c, loop_index *plan)
 // The loop's list must keep its elements while the loop runs.
 static bool list_source_still(ictx *c)
 {
+    if (in_object(c->loop->value)) {
+        because(c, c->loop->value->at, "its list is in an object more than one place can have");
+        return false;
+    }
     if (c->list_steps) return true; // A parallel loop's steps change their own elements, after their guards
     const expr *root = c->loop->value;
     while (root && (root->kind == E_MEMBER || root->kind == E_INDEX) && root->object) root = root->object;
@@ -1654,7 +1692,7 @@ static const stmt *unwritten_local(const decl *code, const expr *list)
 // while the code runs (index_codegen.inc, ix_list_world).
 static bool list_kept(const decl *code, const expr *list)
 {
-    if (!code || code->kind != DECL_SYSTEM || code->is_handler || code->is_local || code->extern_system) return false;
+    if (!code || code->kind != DECL_SYSTEM || code->is_handler || code->is_filter || code->is_local || code->extern_system) return false;
     const expr *root = list;
     while (root && root->kind == E_MEMBER && root->object && root->field && !root->property && !root->local_field) root = root->object;
     if (!root || root->kind != E_NAME || root->bind != BIND_PARAM) return false;
@@ -1841,7 +1879,8 @@ void plan_loop_indexes(program *prog)
     call_graph_reset(); // Another program's, or this one's before its code was checked
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        if ((d->kind == DECL_SYSTEM || d->kind == DECL_FUNCTION) && d->body) plan_stmt(prog, d, d->body);
+        // (A filter is asked of the confirmed world, whose rows no index is kept of)
+        if (((d->kind == DECL_SYSTEM && !d->is_filter) || d->kind == DECL_FUNCTION) && d->body) plan_stmt(prog, d, d->body);
         for (int k = 0; k < d->methods.count; k++) {
             const decl *m = d->methods.items[k];
             if (m->body) plan_stmt(prog, m, m->body);

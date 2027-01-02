@@ -1,0 +1,44 @@
+// What came out otherwise at the edge of the range, its outermost tenth, waits: the predicted ticks after it stand until
+// they run again for their age (predict_edge_test.c). The first player's range ends at 10, and its edge starts at 9. The
+// second player is far away, and what they press does something to one thing there, which no predicted tick of the first knew.
+// The other two own what the test gives them.
+
+settings { predictionRange = 10; maxPlayers = 4; }
+
+component Body { [Position] float2 position; }
+component Thing { int id; int pushes; List<int> pushed; }
+component Mark { int value; }
+
+enum Act { None, Push, List, Move, Mark, Kill, Own, Order, Lay }
+input Controls { Act act; int thing; float2 by; int to; }
+
+singleton Count { int orders; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 0, pushed = [0] });
+    Spawn(Body { position = float2(9.5, 0) }, Thing { id = 1, pushed = [0] });  // At the edge
+    Spawn(Body { position = float2(0, -9.04) }, Thing { id = 2, pushed = [0] }); // ...on another side
+    Spawn(Body { position = float2(8.96, 0) }, Thing { id = 3, pushed = [0] }); // Just inside it
+    Spawn(Body { position = float2(9.96, 0) }, Thing { id = 5, pushed = [0] }); // Just within the range
+    Spawn(Body { position = float2(40, 0) }, Thing { id = 4, pushed = [0] });   // Far
+    for (int i = 1; i < 4; i++) Spawn(Body { position = float2(40, 0) }, Owner { player = PlayerID(i) }); // The others
+}
+
+system Press(Controls controls, with Owner, mut Count count, query (Thing thing) things, mut World world)
+{
+    if (controls.act == Act.Order) count.orders++;
+    if (controls.act == Act.Lay) Spawn(Body { position = float2(9.5, 1) }, Thing { id = 9, pushed = [0] });
+    foreach (var it in things)
+    {
+        if (it.thing.id != controls.thing) continue;
+        if (controls.act == Act.Push) world.Edit<Thing>(it.entity, thing) { thing.pushes++; }
+        else if (controls.act == Act.List) world.Edit<Thing>(it.entity, thing) { thing.pushed.Add(1); }
+        else if (controls.act == Act.Move) world.Edit<Body>(it.entity, body) { body.position += controls.by; }
+        else if (controls.act == Act.Mark) it.entity.Add(Mark { value = 1 });
+        else if (controls.act == Act.Kill) it.entity.Destroy();
+        else if (controls.act == Act.Own) it.entity.Add(Owner { player = PlayerID(controls.to) });
+    }
+}

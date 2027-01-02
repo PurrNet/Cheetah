@@ -162,6 +162,7 @@ try {
         sim.frame(); // The page's ticker may still call it
         assert.throws(() => sim.entities(m.component('Crate')), /close/);
         assert.throws(() => Simulation.checkOwnOptions({}), error => error.code === 'PWB0011' && /needs a view/.test(error.message));
+        assert.throws(() => Simulation.checkOwnOptions({}, { pixels: 100 }), error => error.code === 'PWB0011' && /counts in pixels, which PixiJS 3D can't show\. Remove `pixels`/.test(error.message));
         assert.throws(() => Simulation.checkOwnOptions({ view: { root: 1, camera: 2 } }), error => /another copy of @pixi\/3d/.test(error.message));
     });
 } finally {

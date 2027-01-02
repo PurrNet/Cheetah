@@ -1,0 +1,131 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "everyday";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Stall
+{
+    List<int> items = [1, 2];
+    List<int> more = [3];
+    string word = "bow";
+    string said;
+    int n;
+    bool open = true;
+}
+
+event(EarlySpawned) Stall_start(with Main)
+{
+    Spawn(Stall, Transform);
+}
+
+event(Spawned) Stall_fill(mut Stall purrSelf)
+{
+    while (true)
+    {
+        purrSelf.n += 1;
+        if (!(purrSelf.n < 3))
+        {
+            break;
+        }
+    }
+    {
+        mut bool given1 = true;
+        while (given1 || (purrSelf.n < 12))
+        {
+            given1 = false;
+            {
+                purrSelf.n += 2;
+                if (purrSelf.n % 5 == 0)
+                {
+                    continue;
+                }
+                purrSelf.said += "a";
+            }
+        }
+    }
+    if ((!((purrSelf.n) == 0)) && (!((purrSelf.word) == "")))
+    {
+        purrSelf.n += ((purrSelf.open) ? 1 : 0);
+    }
+    purrSelf.items = purrJoined<int>(purrJoined<int>(purrSelf.items, purrSelf.more), [4]);
+    mut List<int> all = purrSelf.items;
+    all.Add(purrSelf.n);
+    purrSelf.n = all.count;
+    int i = purrSelf.n - 4;
+    purrSelf.n += purrSelf.items[purrSelf.items.count - 1] + ((((i < 0 ? purrSelf.items.count + i : i) >= 0 && (i < 0 ? purrSelf.items.count + i : i) < purrSelf.items.count) ? purrSelf.items[i < 0 ? purrSelf.items.count + i : i] : 0)) + ((purrAtOf<int>(purrSlice<int>(-1, 2147483647, purrSelf.more.Where(m) { return m > 9; }), 0) ?? 1));
+    if ((purrSelf.word.length - 1 >= 0 && purrSelf.word.length - 1 < purrSelf.word.length) && ("" + purrSelf.word[purrSelf.word.length - 1]) == "w")
+    {
+        purrSelf.n += int(Math.Floor(purrHypot3(purrSelf.n, 4.0, i)));
+    }
+    foreach (var item in ["sword", "bow"])
+    {
+        purrSelf.said += item;
+    }
+    if (["sword", "bow"].Contains(purrSelf.word))
+    {
+        purrSelf.said += purrJoinText(",", ["sword", "bow"]);
+    }
+    foreach (var kind in ["rat", "orc"])
+    {
+        Stat stat = purrConst_STATS_by(kind);
+        purrSelf.said += "" + (kind) + " " + (stat.name) + " " + (stat.hp);
+    }
+    foreach (var given2 in ["rat", "orc"].Select<Stat>(given3) { return purrConst_STATS_by(given3); })
+    {
+        int hp = given2.hp;
+        purrSelf.n += hp;
+    }
+    foreach (var kind in ["rat", "orc"])
+    {
+        purrSelf.said += kind;
+    }
+}
+
+T? purrAtOf<T>(List<T> list, int at) { return at >= 0 && at < list.count ? list[at] : null; }
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.
+List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)
+{
+    int count = all.count;
+    int from = start < 0 ? Math.Max(count + start, 0) : start;
+    int to = end < 0 ? count + end : Math.Min(end, count);
+    mut List<purrItem> some = [];
+    for (mut int i = from; i < to; i++) some.Add(all[i]);
+    return some;
+}
+
+Stat purrConst_STATS_by(string k0)
+{
+    if (k0 == "rat") return Stat { hp = 1, name = "Rat" };
+    if (k0 == "orc") return Stat { hp = 3, name = "Orc" };
+    return default;
+}
+
+float purrHypot3(float s0, float s1, float s2) { return Math.Sqrt(s0 * s0 + s1 * s1 + s2 * s2); }
+
+struct Stat
+{
+    int hp;
+    string name;
+}

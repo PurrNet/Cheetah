@@ -14,7 +14,7 @@ import { described, ModelSimulation, PurrError, type PurrPage, type Schema } fro
 export interface PixiLoadOptions extends LoadOptions {
     /** Where the game's models go. Move, turn and scale it (evenly) to look elsewhere: it's the game's camera. */
     readonly scene: Container;
-    /** How many of the scene's pixels one unit of the match is. Default: 100. */
+    /** How many of the scene's pixels one unit of the match is. Default: 100. Leave it out with `purr({ pixels: true })`, where the match counts in pixels itself. */
     readonly pixelsPerUnit?: number;
 }
 
@@ -23,20 +23,24 @@ export type ModelFactory = (entity: Entity) => Container;
 
 /**
  * Runs the game and shows its entities with PixiJS. The match has y up and counts in units, and PixiJS has y down and
- * counts in pixels: places are turned over and multiplied here, so a sprite stays upright and is drawn in pixels.
+ * counts in pixels: places are turned over and multiplied here, so a sprite stays upright and is drawn in pixels. With
+ * `purr({ pixels: true })` the match counts as PixiJS does, and they go as they are.
  */
 export class Simulation extends ModelSimulation<Container> {
     /** Where the game's models go. */
     readonly scene: Container;
     /** How many of the scene's pixels one unit of the match is. */
     readonly pixelsPerUnit: number;
+    /** Which way the match's y goes on the page: 1 is down, in one that counts in pixels (`purr({ pixels: true })`). */
+    private readonly down: number;
     private readonly element: HTMLElement | undefined;
 
     /** @internal Made by load(). */
     protected constructor(game: Game, page: PurrPage, schema: Schema, options: PixiLoadOptions) {
         super(game, page, schema, options);
         this.scene = options.scene;
-        this.pixelsPerUnit = options.pixelsPerUnit ?? 100;
+        this.pixelsPerUnit = game.pixels ? 1 : options.pixelsPerUnit ?? 100;
+        this.down = game.pixels ? 1 : -1;
         this.element = options.canvas;
     }
 
@@ -44,12 +48,15 @@ export class Simulation extends ModelSimulation<Container> {
     static override readonly optionNames: readonly string[] = [...Core.optionNames, "scene", "pixelsPerUnit"];
 
     /** @internal */
-    static override checkOwnOptions(options: PixiLoadOptions): void {
+    static override checkOwnOptions(options: PixiLoadOptions, game?: Game): void {
         const { scene, pixelsPerUnit = 100 } = options as Partial<PixiLoadOptions>;
         if (!(scene instanceof Container)) {
             throw new PurrError("PWB0011", "Simulation.load from @purrnet/pixi needs a scene, a PixiJS Container on app.stage, " +
                 `\`Simulation.load(game, { scene })\`, not ${described(scene)}` + (scene && typeof scene === "object" && "addChild" in scene
                     ? " from another copy of pixi.js. Make the page and @purrnet/pixi share one (your bundler's dedupe)." : ""));
+        }
+        if (game?.pixels && options.pixelsPerUnit !== undefined) {
+            throw new PurrError("PWB0010", "The match counts in pixels already. Remove pixelsPerUnit from Simulation.load.");
         }
         if (!(pixelsPerUnit > 0 && pixelsPerUnit < Infinity)) {
             throw new PurrError("PWB0010", `pixelsPerUnit is how many pixels one unit of the match is, a number over 0, not ${described(pixelsPerUnit)}`);
@@ -71,8 +78,8 @@ export class Simulation extends ModelSimulation<Container> {
     protected override destroyed(model: Container): boolean { return model.destroyed; }
 
     protected move(model: Container, x: number, y: number, _z: number, qx: number, qy: number, qz: number, qw: number): void {
-        model.position.set(x * this.pixelsPerUnit, -y * this.pixelsPerUnit);
-        model.rotation = -Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz)); // Its turn about z
+        model.position.set(x * this.pixelsPerUnit, y * this.pixelsPerUnit * this.down);
+        model.rotation = this.down * Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz)); // Its turn about z
     }
 
     protected resize(model: Container, x: number, y: number): void {
@@ -111,8 +118,8 @@ export class Simulation extends ModelSimulation<Container> {
         const area = (a * d - b * c) * this.pixelsPerUnit;
         if (!width || !height || !area) return;
         const x = width / 2 - tx, y = height / 2 - ty; // The canvas's middle from the scene's (0, 0), in the canvas's pixels
-        const atX = (d * x - c * y) / area, atY = -(a * y - b * x) / area;
-        this.flatCamera(atX, atY, atX + d * width / 2 / area, atY + b * width / 2 / area, atX + c * height / 2 / area, atY + a * height / 2 / area);
+        const atX = (d * x - c * y) / area, down = this.down * area, atY = (a * y - b * x) / down;
+        this.flatCamera(atX, atY, atX + d * width / 2 / area, atY - b * width / 2 / down, atX + c * height / 2 / area, atY - a * height / 2 / down);
     }
 }
 

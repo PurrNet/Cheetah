@@ -23,8 +23,11 @@
 // and a purr that has those presets' parts. On a device (an emulator's is emulator-5554) the player plays the match, its
 // ticks are held to the others', and it opens a room at a relay of the test's, which has to hear TLS begin: Android's is
 // Java's, which the game has only when Java loaded it.
+//
+// Then what a game has for Godot's own multiplayer (CheetahMultiplayerPeer), in exports of its own: peer_cases.gd, and two
+// players in one match, whose guest is the device's too, where there is one (exported_rpc.gd).
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -50,7 +53,7 @@ const macProgram = (at) => {
     const programs = join(at, app, "Contents", "MacOS");
     return { app: join(at, app), starts: join(programs, readdirSync(programs)[0]) };
 };
-const play = (starts) => spawnSync(starts, ["--headless"], { encoding: "utf8", windowsHide: true, timeout: 90000, env: { ...process.env, PURR_HIDDEN: "1" } });
+const play = (starts, seconds = 90) => spawnSync(starts, ["--headless"], { encoding: "utf8", windowsHide: true, timeout: seconds * 1000, env: { ...process.env, PURR_HIDDEN: "1" } });
 if (options.played) {
     const run = play(macProgram(join(resolve(options.played), "out", "macos", "app")).starts);
     if (run.status !== 0 || !/#played on/.test(run.stdout)) fail(`the player didn't play on ${process.arch} (${run.status}):\n${run.stdout}${run.stderr}${run.error ?? ""}`);
@@ -87,15 +90,16 @@ if (android) for (const cpu of Object.values(ANDROID_CPUS)) {
     if (!existsSync(join(libraries, name))) fail(`the addon has no ${name}: build it (cmake --preset android-package-${cpu}, cmake --build --preset android-package-${cpu} --target purr_platform purr_godot)`);
 }
 if (wanted.includes("linux") && !existsSync(library)) fail("the addon has no Linux library: build it (cmake --preset linux-release, cmake --build --preset linux-release --target purr_godot) and give it with --linux-library");
-copyFileSync(join(tests, "exported_match.gd"), join(project, "exported_match.gd"));
+mkdirSync(join(project, "tests"));
+for (const [from, to] of [["exported_match.gd", "exported_match.gd"], ["exported_rpc.gd", "exported_rpc.gd"], ["peer_game.gd", "tests/peer_game.gd"]]) copyFileSync(join(tests, from), join(project, to));
 const settings = join(project, "project.godot");
-writeFileSync(settings, readFileSync(settings, "utf8").replace(/\[autoload\]\r?\n/, '$&\nExportedMatch="*res://exported_match.gd"\n'));
+writeFileSync(settings, readFileSync(settings, "utf8").replace(/\[autoload\]\r?\n/, '$&\nExportedMatch="*res://exported_match.gd"\nExportedRpc="*res://exported_rpc.gd"\n'));
 // No Consensus rooms, or the export asks for a PurrNet project to be linked
 writeFileSync(settings, readFileSync(settings, "utf8").replace(/\[cheetah\]\r?\n/, "$&\nhosting_mode=0\n"));
 // What Godot asks of a project before an Android export or a universal Mac one. An emulator has no GPU of its own, and
 // Vulkan without one leaves the match no time (exported_match.gd has nothing drawn either)
-if (process.platform === "darwin" || android) writeFileSync(settings, readFileSync(settings, "utf8")
-    + "\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\nrenderer/rendering_method.mobile=\"gl_compatibility\"\n");
+const rendering = "\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\nrenderer/rendering_method.mobile=\"gl_compatibility\"\n";
+if (process.platform === "darwin" || android) writeFileSync(settings, readFileSync(settings, "utf8") + rendering);
 // Godot faults on an extension it finds in the middle of its first import
 mkdirSync(join(project, ".godot"));
 writeFileSync(join(project, ".godot", "extension_list.cfg"), "res://addons/purr/purr.gdextension\n");
@@ -107,6 +111,7 @@ const systems = {
     android: { platform: "Android", template: "android_release.apk", program: "game.apk" },
 };
 const presets = wanted.map((system) => ({ name: system, system, cpu: system === "macos" ? "universal" : "x86_64" }));
+const rpc = presets.map((p) => ({ ...p, name: `${p.name}-rpc`, feature: "rpc" }));
 const APP = "dev.purrnet.exports";
 const refused = [
     { name: "other-cpu", system: here === "macos" ? "linux" : here, cpu: "arm64", says: /Architecture to x86_64/ },
@@ -122,10 +127,11 @@ if (refused[0].system === "windows") header.writeUInt16LE(0xaa64, header.readUIn
 else header.writeUInt16LE(183, 18);
 writeFileSync(otherCpu, header);
 refused[0].template = otherCpu;
-writeFileSync(join(project, "export_presets.cfg"), [...presets, ...refused].map((p, i) => `[preset.${i}]
+const presetsOf = (all) => all.map((p, i) => `[preset.${i}]
 name="${p.name}"
 platform="${systems[p.system].platform}"
 runnable=false
+custom_features="${p.feature ?? ""}"
 export_filter="all_resources"
 include_filter=""
 exclude_filter=""
@@ -145,7 +151,8 @@ architectures/armeabi-v7a=${!!p.old}
 architectures/arm64-v8a=${!p.old}
 architectures/x86=false
 architectures/x86_64=${!p.old}
-`).join("\n"));
+`).join("\n");
+writeFileSync(join(project, "export_presets.cfg"), presetsOf([...presets, ...rpc, ...refused]));
 
 // What an Android export signs with, and the SDK and the JDK, which Godot takes from the environment where its editor
 // settings are new: this test's are, so the ones of whoever runs it stay as they are
@@ -160,8 +167,8 @@ if (android) {
         GODOT_ANDROID_KEYSTORE_RELEASE_PATH: key, GODOT_ANDROID_KEYSTORE_RELEASE_USER: "exports", GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: "exports" });
 }
 
-function godot(args, seconds) {
-    const run = spawnSync(options.godot, ["--headless", "--path", project, ...args], { encoding: "utf8", windowsHide: true,
+function godot(args, seconds, at = project) {
+    const run = spawnSync(options.godot, ["--headless", "--path", at, ...args], { encoding: "utf8", windowsHide: true,
         timeout: seconds * 1000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...androids, PURR: options.purr, PURR_HIDDEN: "1", PURR_EXTERNAL_DIRS: "" } });
     return { code: run.status, said: `${run.stdout}${run.stderr}${run.error ?? ""}` };
 }
@@ -181,7 +188,7 @@ if (android) {
 const program = (p) => join(out, p.name, systems[p.system].program);
 
 // A Mac's export is a zip with its app: unpacked, its signature read as macOS does, and every library in it for both CPUs
-function unpackedMac(p) {
+function unpackedMac(p, match = true) {
     const at = join(out, p.name, "app");
     const run = (command, args) => {
         const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8" });
@@ -190,8 +197,10 @@ function unpackedMac(p) {
     run("ditto", ["-x", "-k", program(p), at]);
     const { app, starts } = macProgram(at);
     const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+    const plain = files.filter((file) => file.endsWith(".json"));
+    if (plain.length) fail(`the ${p.name} export has a file anyone can read the game's names in: ${plain.join(", ")}`);
     const libraries = files.filter((file) => file.endsWith(".dylib"));
-    for (const name of ["game.dylib", "libpurr_embed.dylib", "purr_godot.macos.dylib"]) {
+    for (const name of [...(match ? ["game.dylib", "libpurr_embed.dylib"] : []), "purr_godot.macos.dylib"]) {
         if (!libraries.some((file) => basename(file) === name)) fail(`the ${p.name} export has no ${name}:\n${files.join("\n")}`);
     }
     for (const file of libraries) {
@@ -220,39 +229,46 @@ function checkAndroid(apk) {
     if (!permissions.includes("android.permission.INTERNET")) fail(`the Android export may not use the network, so its game can open and join no match:\n${permissions}`);
 }
 
-// Plays the APK on the device, to the end of what exported_match.gd says there and the room it opens: its relay is this
-// machine's, by adb, and hears the first bytes of TLS (a handshake's record, 22, of version 3)
-async function playAndroid(apk) {
-    const RELAY = 47801;   // exported_match.gd's
-    const adb = (...args) => {
-        const { status, stdout, stderr, error } = spawnSync(join(options["android-sdk"], "platform-tools", "adb"), ["-s", options.device, ...args],
-            { encoding: "utf8", windowsHide: true, timeout: 180000, maxBuffer: 64 * 1024 * 1024 });
-        if (status !== 0) fail(`adb ${args.join(" ")} said (${status}):\n${stdout}${stderr}${error ?? ""}`);
-        return stdout;
-    };
-    let heard;
-    const relay = createServer((socket) => socket.on("error", () => {}).once("data", (bytes) => { heard ??= bytes; socket.destroy(); }));
-    await new Promise((ready) => relay.listen(0, "127.0.0.1", ready));
-    adb("reverse", `tcp:${RELAY}`, `tcp:${relay.address().port}`);
+const adb = (...args) => {
+    const { status, stdout, stderr, error } = spawnSync(join(options["android-sdk"], "platform-tools", "adb"), ["-s", options.device, ...args],
+        { encoding: "utf8", windowsHide: true, timeout: 180000, maxBuffer: 64 * 1024 * 1024 });
+    if (status !== 0) fail(`adb ${args.join(" ")} said (${status}):\n${stdout}${stderr}${error ?? ""}`);
+    return stdout;
+};
+// Starts the APK on the device, and is what its log said once `over` holds of it, or the time is up
+async function saidByAndroid(apk, seconds, over) {
     adb("shell", `pm uninstall ${APP} || true`);   // One of a run cut short, signed with that run's key
     adb("install", apk);
     adb("logcat", "-c");
     adb("shell", "am", "start", "-W", "-n", adb("shell", "cmd", "package", "resolve-activity", "--brief", APP).trim().split(/\r?\n/).at(-1));
     let said = "";
-    for (const end = Date.now() + 120000; Date.now() < end && !/FAIL: /.test(said) && !(heard && /#played on Android/.test(said));) {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end && !over(said);) {
         await sleep(500);
         said = adb("logcat", "-d", "-v", "raw", "-s", "godot:*", "AndroidRuntime:E", "DEBUG:F");
     }
     adb("uninstall", APP);
+    return said;
+}
+
+// Plays the APK on the device, to the end of what exported_match.gd says there and the room it opens: its relay is this
+// machine's, by adb, and hears the first bytes of TLS (a handshake's record, 22, of version 3)
+async function playAndroid(apk) {
+    const RELAY = 47801;   // exported_match.gd's
+    let heard;
+    const relay = createServer((socket) => socket.on("error", () => {}).once("data", (bytes) => { heard ??= bytes; socket.destroy(); }));
+    await new Promise((ready) => relay.listen(0, "127.0.0.1", ready));
+    adb("reverse", `tcp:${RELAY}`, `tcp:${relay.address().port}`);
+    const said = await saidByAndroid(apk, 120, (said) => /FAIL: /.test(said) || (heard && /#played on Android/.test(said)));
     adb("reverse", "--remove", `tcp:${RELAY}`);
     relay.close();
     if (!/#played on Android/.test(said)) fail(`the android player didn't play:\n${said}`);
     if (heard?.[0] !== 22 || heard[1] !== 3) fail(`the android player's room began no TLS with its relay, which heard ${heard ? heard.subarray(0, 16).toString("hex") : "nothing"}:\n${said}`);
     return ticksOf(said);
 }
-const exported = (p) => {
-    mkdirSync(join(out, p.name), { recursive: true });
-    return godot(["--export-release", p.name, program(p)], 600);
+const exported = (p, at = project) => {
+    mkdirSync(join(out, p.name, "purr"), { recursive: true });
+    writeFileSync(join(out, p.name, "purr", "godot.json"), "{}"); // As an export by an older addon left it: gone after this one
+    return godot(["--export-release", p.name, program(p)], 600, at);
 };
 
 const played = {};
@@ -269,6 +285,9 @@ for (const p of presets) {
     const starts = p.system === "macos" ? unpackedMac(p) : program(p);
     const game = join(out, p.name, "purr", p.system === "windows" ? "game.dll" : "game.so");
     if (p.system !== "macos" && !existsSync(game)) fail(`the ${p.name} export has no match: ${game} isn't there`);
+    // The game's names and code are in its pack, and not in a file anyone can open. `exported` put an old one there
+    const plain = p.system === "macos" ? [] : readdirSync(dirname(game)).filter((name) => name.endsWith(".json"));
+    if (plain.length) fail(`the ${p.name} export has ${plain.join(", ")} beside its game`);
     const tooNew = p.system !== "linux" ? [] : [game, join(dirname(game), "libpurr_embed.so"), library]
         .flatMap((file) => askedTooMuch(readFileSync(file)).map((asks) => `${file} ${asks}`));
     if (tooNew.length) fail(`the ${p.name} export needs a newer system than a game does:\n${tooNew.join("\n")}`);
@@ -297,4 +316,58 @@ for (const p of refused) {
     if (p.system === "android" && existsSync(program(p))) fail(`the ${p.name} export was refused, and left an app with no match: ${program(p)}`);
     if (/no match/.test(readFileSync(join(project, "export_presets.cfg"), "utf8"))) fail(`the refused ${p.name} export stayed in the project's export_presets.cfg`);
     console.log(`godot exports: the ${p.name} export is refused, with exit code ${code}`);
+}
+
+// The players of `all`, exported from the project at `at`: how each starts here, or its APK
+function playersOf(all, at) {
+    writeFileSync(join(at, "export_presets.cfg"), presetsOf(all));
+    return all.filter((p) => p.system === here || (p.system === "android" && options.device)).map((p) => {
+        const { code, said } = exported(p, at);
+        if (code !== 0 || !existsSync(program(p))) fail(`the ${p.name} export failed (${code}):\n${said}`);
+        return { ...p, starts: p.system === "macos" ? unpackedMac(p, false) : program(p) };
+    });
+}
+
+// Godot's own multiplayer, all of peer_cases.gd, in a game with nothing else in it
+const peers = join(options.work, "peers");
+for (const folder of ["addons", "tests", ".godot"]) mkdirSync(join(peers, folder), { recursive: true });
+cpSync(join(project, "addons", "purr"), join(peers, "addons", "purr"), { recursive: true });
+copyFileSync(join(tests, "peer_game.gd"), join(peers, "tests", "peer_game.gd"));
+// An exported game takes no --script: the cases are its main loop, by a name, and say how they went as they end
+writeFileSync(join(peers, "tests", "peer_cases.gd"), readFileSync(join(tests, "peer_cases.gd"), "utf8").replace("extends SceneTree", "class_name PeerCases\nextends SceneTree").trimEnd()
+    + "\n\n\nfunc _finalize() -> void:\n\tprint(\"#peer cases: %d failed\" % failures)\n");
+writeFileSync(join(peers, ".godot", "extension_list.cfg"), "res://addons/purr/purr.gdextension\n");
+writeFileSync(join(peers, "none.tscn"), '[gd_scene format=3]\n\n[node name="None" type="Node"]\n');
+writeFileSync(join(peers, "project.godot"), `config_version=5\n\n[application]\n\nconfig/name="Peers"\nrun/main_scene="res://none.tscn"\nrun/main_loop_type="PeerCases"\nrun/max_fps=60\n${rendering}`);
+const again = godot(["--import"], 240, peers);
+if (again.code !== 0) fail(`the import of the peers' project failed (${again.code}):\n${again.said}`);
+for (const p of playersOf(presets.map((p) => ({ ...p, name: `${p.name}-peers` })), peers)) {
+    const over = /#peer cases: (\d+) failed/;
+    const run = p.system === "android" ? { stdout: await saidByAndroid(p.starts, 180, (said) => over.test(said)), stderr: "" } : play(p.starts, 180);
+    const said = `${run.stdout}${run.stderr}${run.error ?? ""}`, held = said.match(/^ok: /gm)?.length ?? 0;
+    if (over.exec(said)?.[1] !== "0" || held < 40 || /SCRIPT ERROR/.test(said)) fail(`Godot's own multiplayer on ${p.system} (${held} cases held):\n${said}`);
+    console.log(`godot exports: ${held} cases of Godot's own multiplayer hold in the ${p.system} player`);
+}
+
+// And two players in one match, a host here and a guest of each system's
+const rpcs = playersOf(rpc, project), hosts = rpcs.find((p) => p.system === here);
+for (const guest of hosts ? rpcs : []) {
+    let said = "";
+    const env = { ...process.env, PURR_HIDDEN: "1" };
+    const host = spawn(hosts.starts, ["--headless"], { windowsHide: true, env: { ...env, RPC_ROLE: "host" } });
+    const left = new Promise((over) => host.on("close", over));
+    for (const from of [host.stdout, host.stderr]) from.setEncoding("utf8").on("data", (text) => said += text);
+    for (const end = Date.now() + 60000; Date.now() < end && !/#rpc /.test(said);) await sleep(200);
+    let heard = "";
+    if (guest.system === "android") heard = await saidByAndroid(guest.starts, 120, (said) => /#rpc (ok|FAIL)/.test(said));
+    else {
+        const child = spawn(guest.starts, ["--headless"], { windowsHide: true, env });
+        for (const from of [child.stdout, child.stderr]) from.setEncoding("utf8").on("data", (text) => heard += text);
+        await new Promise((over) => child.on("close", over));
+    }
+    const late = setTimeout(() => host.kill(), 60000);
+    await left;
+    clearTimeout(late);
+    if (!/#rpc ok/.test(heard) || !/#rpc ok/.test(said) || /SCRIPT ERROR/.test(heard + said)) fail(`Godot's own multiplayer between two players, the guest on ${guest.system}:\n${heard}\n--- the host:\n${said}`);
+    console.log(`godot exports: ${/#rpc ok: (.*)/.exec(heard)[1]}`);
 }

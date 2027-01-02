@@ -521,10 +521,11 @@ FString FPurrGraphWriter::Variable(const UEdGraphNode* Node)
 	}
 	const UEdGraphPin* Whose = Past(Node->FindPin(S::PN_Self, EGPD_Input));
 	const UClass* Aims = Whose ? Cast<UClass>(Whose->PinType.PinSubCategoryObject.Get()) : nullptr;
-	if (Cast<UK2Node_VariableGet>(Node) && Aims && Aims->IsChildOf(USceneComponent::StaticClass())) // Get Relative Location and the like
+	const bool bHears = Is->GetVarName() == TEXT("bGenerateOverlapEvents"); // Which a Set node sets too, and gives (PurrGraphWriter.cpp)
+	if ((Cast<UK2Node_VariableGet>(Node) || bHears) && Aims && Aims->IsChildOf(USceneComponent::StaticClass())) // Get Relative Location and the like
 	{
 		static const TMap<FName, const TCHAR*> Asks = { { "RelativeLocation", TEXT("GetRelativeLocation()") }, { "RelativeRotation", TEXT("GetRelativeRotation()") }, { "RelativeScale3D", TEXT("GetRelativeScale3D()") }, { "BoxExtent", TEXT("GetUnscaledBoxExtent()") }, { "SphereRadius", TEXT("GetUnscaledSphereRadius()") },
-			{ "CapsuleRadius", TEXT("GetUnscaledCapsuleRadius()") }, { "CapsuleHalfHeight", TEXT("GetUnscaledCapsuleHalfHeight()") } };
+			{ "CapsuleRadius", TEXT("GetUnscaledCapsuleRadius()") }, { "CapsuleHalfHeight", TEXT("GetUnscaledCapsuleHalfHeight()") }, { "bGenerateOverlapEvents", TEXT("GetGenerateOverlapEvents()") } };
 		if (const TCHAR* const* Ask = Asks.Find(Is->GetVarName())) return On(Node) + *Ask;
 	}
 	if (Of && Of->IsChildOf(UNavModifierComponent::StaticClass())) // Get Area Class, or Get Area Class to Replace
@@ -913,6 +914,10 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	{
 		const UClass* Base = Function->GetOwnerClass()->GetAuthoritativeClass();
 		const FName Name = Function->GetFName();
+		if (FPurrBlueprints::IsFilter(Base, Name) && Base->HasAnyClassFlags(CLASS_Native))
+		{
+			return TEXT("false"); // The plugin's own class has none to ask
+		}
 		if (!FPurrBlueprints::MayCallParent(Base, Name))
 		{
 			return Fail(Node, TEXT("In the match, what the parent does runs by itself, just before this. Delete this node."));
@@ -1099,7 +1104,7 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 			{ "K2_IsQueryCollisionEnabled", TEXT("IsQueryCollisionEnabled()") }, { "K2_IsPhysicsCollisionEnabled", TEXT("IsPhysicsCollisionEnabled()") } };
 		if (Name == TEXT("SetCollisionEnabled")) return On(Node) + TEXT("SetCollisionEnabled(") + In(Node, TEXT("NewType")) + TEXT(")");
 		if (const TCHAR* const* Ask = Asks.Find(Name)) return On(Node) + *Ask;
-		return Fail(Node, FString::Printf(TEXT("The match has a component's Set Collision Enabled and Get Collision Enabled, where it is, like Get World Location and Set Relative Location, and the size of a Box, a Sphere and a Capsule Collision, like Set Box Extent, and no %s. What the Actor meets and how it moves is its Purr Body's: use that node of the Body's. What a component shows is this machine's: change it in Event Tick or a Local event."),
+		return Fail(Node, FString::Printf(TEXT("The match has a component's Set Collision Enabled, Get Collision Enabled and Set Generate Overlap Events, where it is, like Get World Location and Set Relative Location, and the size of a Box, a Sphere and a Capsule Collision, like Set Box Extent, and no %s. What the Actor meets and how it moves is its Purr Body's: use that node of the Body's. What a component shows is this machine's: change it in Event Tick or a Local event."),
 			*Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
 	}
 	const TCHAR* Sign = bLibrary ? Purr::OperatorOf(Name.ToString()) : nullptr;

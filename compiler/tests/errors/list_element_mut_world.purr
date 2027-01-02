@@ -1,5 +1,0 @@
-// expect: an indexed element can't be a 'mut' argument to 'Fill'
-scene Main { }
-component Table { List<List<int>> rows; }
-void Fill(mut World world, mut List<int> row) { row.Add(1); }
-system Order(mut World world, mut Table table) { Fill(world, table.rows[0]); }

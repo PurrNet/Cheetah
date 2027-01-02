@@ -218,8 +218,9 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
 
 :::web
 Extend `Simulated`. Each class is an entity of the match, and the match's code makes one: `new Enemy(3)`, or
-`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. A body or a
-collider is a part you give it (see [Physics](physics.md)).
+`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. To give it a body
+or a collider, name the class in a `defineEntity`, and both make it with them
+([A class with a body](spawning.md#a-class-with-a-body)).
 
 ### Constructors
 
@@ -409,7 +410,8 @@ sim.models(Ship, ship => {                               // once for each ship, 
   match's too. The node needs no script: a `Marker3D`, a `Node3D` or an `Area3D` comes into the match because the field is
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
   or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
-  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074). A node can be
+  named by its path too, `@onready var door: Door = $"../Door"` ([A node by its path](spawning.md#a-node-by-its-path)).
 - **One on a bone goes with the animation** where the match plays it, by a {{purr-animator}}
   ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
   build says so (PGD0106).
@@ -1090,6 +1092,7 @@ An `int` and a `float` of the match have 32 bits, where Godot's have 64:
 | `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
 | `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
 | `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `INF` | past every number, and prints as `inf` | the largest `float`, `3.4028235e38`: `var far := INF`, `far == INF` |
 | `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
 
 A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
@@ -1124,8 +1127,17 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
-through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. `%` works on both, with JavaScript's sign: `-5 % 3` is
-`-2`, and `5.5 % 2` is `1.5`.
+through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`, or `x | 0` and `~~x`. A constant whose numbers are all whole goes into one as it
+is: `this.gold -= PRICES[this.item]`. `%` works on both, with JavaScript's sign: `-5 % 3` is `-2`, and `5.5 % 2` is `1.5`.
+
+`Math` works, and so do Three.js's `THREE.MathUtils.clamp`, `lerp`, `damp`, `smoothstep`, `smootherstep`, `mapLinear`, `inverseLerp`,
+`pingpong`, `euclideanModulo`, `degToRad` and `radToDeg`.
+
+A function that only reads what an interface asks for takes any object that has it: with `interface Spot { x: number; y: number }`,
+`distance(a: Spot, b: Spot)` takes `this`, another ship or `{ x: 0, y: 0 }`. One that changes `a` takes the class: `push(a: Ship)`.
+
+A method or a getter needs no return type: `isDead() { return this.hp <= 0; }` has the one TypeScript works out. A number that
+is whole each time goes into an `i32`.
 
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 
@@ -1135,6 +1147,7 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 | `a % b` and `Math.trunc(a / b)` of `i32`s where `b` is 0 | `NaN`, `Infinity` | `0` |
 | `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
 | `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
+| `Infinity` | past every number, and shows as `Infinity` | the largest 32-bit float, `3.4028235e38`: `let far = Infinity`, `far === Infinity` |
 
 A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
 `hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:

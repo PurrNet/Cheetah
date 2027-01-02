@@ -6,8 +6,8 @@
 // meshes' wanted list (`<controller guid> <fileID> animator <avatar guid> <fileID>`), the editor exports what's missing
 // or stale into ANIMATOR_EXPORTS and builds again, and the bake puts each export a build needs, once, into a source of
 // the game's (UNITY_ANIMATORS_PATH). An export is what purr's baker reads of every engine (bake_animators.h):
-// `<pair>.json` the controller, `<pair>.txt` what it was exported from, `<clip>.json` each clip and `<clip>.clip` its
-// samples. The rows, the names held to them and the events' system are the baker's.
+// `<pair>.json` the controller, `<pair>.txt` what it was exported from and what of it does nothing here, `<clip>.json` each
+// clip and `<clip>.clip` its samples. The rows, the names held to them and the events' system are the baker's.
 //
 // The game's C#, as its lowering says (the identities' facts): the names its code uses ("animator": a parameter, a
 // state, a layer of a class's PurrAnimator), checked against the controller of every PurrAnimator on an object where
@@ -33,6 +33,8 @@ typedef struct anim_clip {
     bake_clip *is;
 } anim_clip;
 
+typedef struct anim_curve anim_curve; // unity_clip_sets.inc
+
 // A controller on an avatar as the editor exported it
 typedef struct anim_pair {
     char controller[33], avatar[33];
@@ -42,6 +44,10 @@ typedef struct anim_pair {
     bool stale;
     bool written;
     char *text; // Its .json, which `is` is read from
+    char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored), and its clips' curves...
+    anim_curve *curves; // ...once clip_curves_read has read them
+    int curve_count;
+    int played_count; // ...of which the match plays this many things (unity_clip_match.inc)
     bake_controller *is; // Its bones by their paths from the avatar's root (Armature/Hips/Spine), parents first
     int *clips; // In animators.clips
     int clip_count;
@@ -76,6 +82,10 @@ static const map_component animator_component = {.name = (char *)"PurrAnimator"}
 // ---------------------------------------------------------------------------
 // The facts
 
+static void clip_things_reset(void); // unity_clip_match.inc
+static void clip_things_text(text *t);
+static void clip_sizes_text(const project *p, text *t);
+
 static void animators_reset(void)
 {
     for (int i = 0; i < animators.name_count; i++) {
@@ -83,6 +93,7 @@ static void animators_reset(void)
         free(n->class_name), free(n->kind), free(n->name), free(n->type), free(n->at), free(n->on), free(n->said);
     }
     animators.name_count = 0;
+    clip_things_reset();
     animators.events = (bake_events){0};
 }
 
@@ -159,12 +170,16 @@ static const graph_json *anim_json(const char *path, const char *body)
 // ---------------------------------------------------------------------------
 // The exports
 
+static void clip_curves_free(anim_pair *x);                          // unity_clip_sets.inc
+static void clip_looks_take(anim_pair *x, text *map, int *listed);
+
 static void animators_begin(project *p)
 {
     animators.p = p;
     for (int i = 0; i < animators.pair_count; i++) {
         anim_pair *x = &animators.pairs[i];
-        free(x->name), free(x->text), free(x->clips);
+        clip_curves_free(x);
+        free(x->name), free(x->text), free(x->ignored), free(x->clips);
     }
     animators.pair_count = 0;
     for (int i = 0; i < animators.clip_count; i++) {
@@ -270,8 +285,10 @@ static anim_pair *anim_pair_of(const char *controller, const int64_t controller_
     x->text = disk_read(row, NULL);
     char *said = disk_read(head, NULL);
     if (x->text || said) {
-        // Of the version this reads (`PURRANIM 2 <dependency hash>`)
-        if (x->text && said && strncmp(said, "PURRANIM 2 ", 11) == 0) {
+        // Of the version this reads (`PURRANIM 7 <dependency hash>`)
+        if (x->text && said && strncmp(said, "PURRANIM 7 ", 11) == 0) {
+            const char *in = strstr(said, "\nin ");
+            x->ignored = in ? dup(in + 1) : NULL;
             anim_listen();
             const graph_json *is = anim_json(row, x->text);
             x->is = is ? bake_controller_read(&animators.baker, is, false) : NULL;
@@ -929,16 +946,60 @@ static void animators_say_event(void *user, const bake_clip *clip, const char *p
     animators.p->failed = true;
 }
 
+// What a controller has that the match makes nothing of, each kind in one warning at its file, and once for each avatar
+// it's played on
+static void animator_ignored_said(const anim_pair *x)
+{
+    static const struct {
+        const char *key, *what, *one, *more;
+    } kinds[] = {
+        {"writeDefaults ", "Write Defaults off in the state ", "does nothing in the match. Turn it on", "does nothing in the match. Turn it on"},
+        {"ikPass ", "IK Pass on in the layer ", "does nothing in the match. Turn it off, and set IK goals in a [Simulate] method",
+         "does nothing in the match. Turn it off, and set IK goals in a [Simulate] method"},
+        {"additiveReference ", "an Additive Reference Pose on the clip ", "does nothing in the match. Make that pose the clip's first frame",
+         "does nothing in the match. Make that pose each clip's first frame"},
+        {"behaviour ", "the behaviour ", "never runs. Check the state in a [Simulate] method instead", "never run. Check the state in a [Simulate] method instead"},
+    };
+    if (!x->ignored || animators.p->quiet) return;
+    for (const anim_pair *other = animators.pairs; other < x; other++) {
+        if (other->written && other->ignored && strcmp(other->ignored, x->ignored) == 0) return;
+    }
+    const size_t file = strcspn(x->ignored, "\n"); // "in Assets/Fighter.controller"
+    text at = {0};
+    put(&at, x->ignored + 3, file - 3);
+    const char *slash = strrchr(at.s, '/'), *name = slash ? slash + 1 : at.s;
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        const char *first = NULL;
+        int count = 0;
+        for (const char *line = x->ignored + file; *line; line += strcspn(line, "\n")) {
+            line++; // (each ends with one)
+            if (strncmp(line, kinds[i].key, strlen(kinds[i].key)) != 0) continue;
+            if (!count++) first = line + strlen(kinds[i].key);
+        }
+        if (!count) continue;
+        text more = {0};
+        puts_(&more, "");
+        if (count > 1) putf(&more, " and %d more", count - 1);
+        say_warning_at(at.s, 0, 0, "%.*s has %s%.*s%s, which %s", (int)strcspn(name, "."), name, kinds[i].what, (int)strcspn(first, "\n"), first, more.s,
+                       count > 1 ? kinds[i].more : kinds[i].one);
+        free(more.s);
+    }
+    free(at.s);
+}
+
 // The exports the written animators play, each once, under UnityEngine.Animators, with the system that sends their
-// clips' events: NULL for none. And each pair the bake met, for the editor to export (`wanted`, the meshes' list).
-static char *animators_take(char **wanted)
+// clips' events: NULL for none. And each pair the bake met, for the editor to export (`wanted`, the meshes' list), and
+// what each machine plays of them itself (`map`).
+static char *animators_take(char **wanted, text *map)
 {
     if (!meshes.p || !animators.p) return NULL;
     animators_wanted(wanted);
     baker *b = &animators.baker;
+    int looks = 0;
     for (int i = 0; i < animators.pair_count; i++) {
-        const anim_pair *x = &animators.pairs[i];
+        anim_pair *x = &animators.pairs[i];
         if (!x->written) continue;
+        clip_looks_take(x, map, &looks);
         anim_listen();
         bake_controller_write(b, x->is);
         diag_set_sink(NULL, NULL);
@@ -950,7 +1011,9 @@ static char *animators_take(char **wanted)
             animators.p->failed = true;
         }
         for (int k = 0; k < x->clip_count; k++) animators.clips[x->clips[k]].written = true;
+        animator_ignored_said(x);
     }
+    if (looks) puts_(map, "\n]");
     if (!b->out.len) return NULL;
     bake_clips clips = {0};
     const bake_controllers none = {0}; // (whose states send events)
@@ -969,6 +1032,8 @@ static char *animators_take(char **wanted)
     puts_(&t, "// The controllers and clips the project's PurrAnimators play, as the editor exported them\n"
               "namespace UnityEngine.Animators\n{\n");
     puts_(&t, b->out.data);
+    clip_things_text(&t);
     puts_(&t, "}\n");
+    clip_sizes_text(animators.p, &t);
     return t.s;
 }

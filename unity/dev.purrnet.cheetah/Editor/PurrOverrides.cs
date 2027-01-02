@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -231,12 +232,15 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // ...but not one destroyed in the prefab's asset itself, which isn't in its file since
-        static bool Is(SerializedProperty target, Component gone) =>
+        static bool Is(SerializedProperty target, Component gone) => !(gone is null) && Id(target) == Id(gone);
+
 #if UNITY_6000_5_OR_NEWER
-            !(gone is null) && target.objectReferenceEntityIdValue == gone.GetEntityId();
+        static EntityId Id(SerializedProperty target) => target.objectReferenceEntityIdValue;
+        static EntityId Id(Object gone) => gone.GetEntityId();
 #else
 #pragma warning disable CS0618
-            !(gone is null) && target.objectReferenceInstanceIDValue == gone.GetInstanceID();
+        static int Id(SerializedProperty target) => target.objectReferenceInstanceIDValue;
+        static int Id(Object gone) => gone.GetInstanceID();
 #pragma warning restore CS0618
 #endif
 
@@ -636,7 +640,18 @@ namespace PurrNet.Cheetah.Editor
                         stream.Write(bytes, 0, bytes.Length);
                         stream.Flush(true);
                     }
-                    File.Replace(beside, path, null);
+                    for (var tried = 0; ; tried++)
+                    {
+                        try
+                        {
+                            File.Replace(beside, path, null);
+                            break;
+                        }
+                        catch (IOException) when (tried < 50 && File.Exists(path)) // Windows Search or a virus scanner has it open for a moment
+                        {
+                            Thread.Sleep(20);
+                        }
+                    }
                 }
                 catch (IOException) when (!File.Exists(path) && File.Exists(beside))
                 {
@@ -909,6 +924,7 @@ namespace PurrNet.Cheetah.Editor
             bool InInstance(GameObject root, string source, List<Number> its, string where)
             {
                 var guid = AssetDatabase.AssetPathToGUID(source);
+                InOrder(root);
                 var found = new List<(Number one, bool now, string path, string value, Object other)>();
                 using (var instance = new SerializedObject(PrefabUtility.GetPrefabInstanceHandle(root)))
                 {
@@ -972,6 +988,32 @@ namespace PurrNet.Cheetah.Editor
                     changed = true;
                 }
                 return changed;
+            }
+
+            // Unity has an instance's changes in the order of their objects' numbers, and looks by halves for the place of a
+            // new one. An object destroyed in the prefab's asset has no number any more: with its changes among the others,
+            // those of a new component can come to be in two places, and as the prefab is saved again Unity keeps one part
+            // and gives the rest the prefab's values. So those of the ones that went are put last, before any is written
+            static void InOrder(GameObject root)
+            {
+                var changes = PrefabUtility.GetPropertyModifications(root);
+                if (changes == null || changes.All(change => change.target != null)) return;
+                var gone = PurrReplaced.instance.swaps.SelectMany(swap => new[] { swap.unitys, swap.Made }).Where(c => !(c is null)).ToLookup(c => Id(c));
+                using (var instance = new SerializedObject(PrefabUtility.GetPrefabInstanceHandle(root)))
+                {
+                    var list = instance.FindProperty("m_Modification.m_Modifications");
+                    if (list == null || list.arraySize != changes.Length) return;
+                    for (var i = 0; i < changes.Length; i++)
+                    {
+                        if (changes[i].target != null) continue;
+                        // (Unity says none for one that went, and forgets which it was if it's given that: an Undo needs it, and
+                        // another's may come back too, as a script that's missing)
+                        var id = Id(list.GetArrayElementAtIndex(i).FindPropertyRelative("target"));
+                        changes[i].target = gone[id].FirstOrDefault();
+                        if (changes[i].target is null && id != default) return;
+                    }
+                }
+                PrefabUtility.SetPropertyModifications(root, changes.OrderBy(change => change.target == null).ToArray());
             }
 
             // ("inf", or "Infinity")

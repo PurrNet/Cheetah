@@ -374,9 +374,10 @@ PURR_TEST(unity_code_adds_no_struct_beside_a_kept_component)
     sys_remove_tree(dir);
 }
 
-// A package's unity.json (tests/unity_rules) in the C# of its components: a field of its own hidden, a component of its
-// own kept from Add Component, a shape for the Scene view, and a field by the scale shown in Play divided by it. A
-// unity.json with rules purr doesn't read is an error.
+// A package's unity.json (tests/unity_rules) in the C# of its components: a field of its own hidden, one that this game
+// doesn't have passed over (wound?), a component of its own kept from Add Component, a shape for the Scene view, and a
+// field by the scale shown in Play divided by it. A unity.json with rules purr doesn't read, or that hides a field the
+// component doesn't have without that ?, is an error.
 PURR_TEST(unity_code_writes_a_packages_rules)
 {
     char dir[1024], path[1024];
@@ -413,6 +414,8 @@ PURR_TEST(unity_code_writes_a_packages_rules)
     snprintf(path, sizeof path, "%s/unity.json", bad);
     PURR_REQUIRE(sys_write_text(path, "{\"components\": {\"Spinner\": {\"shape\": {\"capsule\": \"speed\"}}}}\n"));
     const unity_package wrong[] = {{bad, "Bad"}};
+    PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1));
+    PURR_REQUIRE(sys_write_text(path, "{\"components\": {\"Spinner\": {\"hidden\": [\"wound\"]}}}\n"));
     PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1));
     free(schema);
     sys_remove_tree(dir);
@@ -1079,6 +1082,31 @@ PURR_TEST(unity_code_writes_a_local_singletons_component)
     PURR_CHECK(map && !strstr(map, "\"Tuning\""));
     free(map);
     free(outline);
+    free(schema);
+    sys_remove_tree(dir);
+}
+
+// Two components whose names differ only in case: one script for both where the system's files have no case, so that
+// the C# would name a class no file has. There it's an error that names them, before a file is written. Elsewhere each
+// has its own.
+PURR_TEST(unity_code_keeps_components_apart_that_differ_in_case)
+{
+    char dir[1024], path[1024];
+    temp_folder(dir, sizeof dir, "purr_unity_case_test");
+    sys_remove_tree(dir);
+    PURR_REQUIRE(sys_mkdirs(dir));
+    snprintf(path, sizeof path, "%s/schema.json", PURR_UNITY_SAMPLE_RECORDS);
+    char *sample = sys_read_file(path, NULL);
+    PURR_REQUIRE(sample != NULL);
+    char *schema = replaced(sample, "\"name\":\"Spinner\"", "\"name\":\"BALL\"");
+    PURR_REQUIRE(strcmp(schema, sample) != 0);
+    free(sample);
+    PURR_REQUIRE(sys_write_text(strcat(strcpy(path, dir), "/case"), "") && sys_remove_tree(strcat(strcpy(path, dir), "/Components")));
+    const bool one_file = exists_written(dir, "CASE");
+    const bool written = unity_code_write(dir, schema, NULL, NULL, 0);
+    PURR_CHECK(written == !one_file);
+    PURR_CHECK(exists_written(dir, "PurrGame.cs") == !one_file);
+    PURR_CHECK(exists_written(dir, "Components/Ball.cs") == !one_file && exists_written(dir, "Components/BALL.cs") == !one_file);
     free(schema);
     sys_remove_tree(dir);
 }

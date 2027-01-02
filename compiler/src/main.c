@@ -11,6 +11,8 @@
 #include "lexer.h"
 #include "graph.h"
 #include "packages.h"
+#include "objects.h"
+#include "mentions.h"
 
 static void usage(void)
 {
@@ -273,6 +275,7 @@ static int compile_main(const int argc, char **argv)
     input_list inputs = {0};
     codegen_options opts = {0};
     asset_sizes sizes = {0};
+    sharing_options sharing = {0};
     const char **build_cc = calloc(2, sizeof *build_cc);
     const char **build_flags = calloc((size_t)argc + 1u, sizeof *build_flags);
     const char **build_libs = calloc((size_t)argc + 1u, sizeof *build_libs);
@@ -363,7 +366,7 @@ static int compile_main(const int argc, char **argv)
             }
             fclose(list);
         }
-        say_error("%d of %d files are the same as graphs (%d skipped because they don't parse)", files -
+        say_error("%d of %d files are the same as graphs (%d skipped: they don't parse, or are a front end's)", files -
                 failed - skipped, files - skipped, skipped);
         return failed ? 1 : 0;
     }
@@ -414,8 +417,21 @@ static int compile_main(const int argc, char **argv)
             opts.no_loop_indexes = true;
         } else if (strcmp(argv[i], "--no-call-merging") == 0) { // Hidden: for differential tests and benchmarks
             opts.no_call_merging = true;
+        } else if (strcmp(argv[i], "--objects-stored") == 0) { // Hidden, the same: every object of the game's language in a store
+            opts.objects = OBJECTS_STORED;
+        } else if (strcmp(argv[i], "--objects") == 0) { // ...or those of the types that have to be (mentions.h)
+            opts.objects = OBJECTS_PROVED;
+        } else if (strcmp(argv[i], "--no-objects") == 0) { // ...or none
+            opts.no_objects = true;
+        } else if (strcmp(argv[i], "--sharing") == 0 && i + 1 < argc) { // Hidden: which types' objects are in the store, and why
+            sharing.out = argv[++i];
+            opts.sharing = &sharing;
+        } else if (strcmp(argv[i], "--sharing-values") == 0 && i + 1 < argc) { // ...and the structs that are plain values, `Row,Cell`
+            sharing.values = argv[++i];
         } else if (strcmp(argv[i], "--no-cached") == 0) { // Hidden, the same
             opts.no_cached = true;
+        } else if (strcmp(argv[i], "--rows-apart") == 0) { // Hidden, the same: the C is the same with it, and takes longer
+            opts.rows_apart = true;
         } else if (strcmp(argv[i], "--keep-transforms") == 0) { // Hidden, the same: another layout, which plays with no other build
             opts.keep_transforms = true;
         } else if (strcmp(argv[i], "--no-line") == 0) {

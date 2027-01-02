@@ -47,8 +47,8 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRigidbodyType2D(type))
                 return RigidbodyType2DName(type, at);
             // A Rigidbody2D's constraints are Unity's number for them (Lowerer.Unity.Physics2D.cs), and a Rigidbody's
-            // (Lowerer.Unity.Physics.Constraints.cs)
-            if (IsRigidbodyConstraints2D(type) || IsRigidbodyConstraints(type))
+            // (Lowerer.Unity.Physics.Constraints.cs); so is how a PhysicsMaterial2D combines (Unity.Physics2D.Materials)
+            if (IsRigidbodyConstraints2D(type) || IsRigidbodyConstraints(type) || IsMaterialCombine2D(type))
                 return "int";
             // A started coroutine, as `StartCoroutine` returned it: the task's handle
             if (IsCoroutineHandle(type))
@@ -97,7 +97,7 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IFieldSymbol bodyType && IsRigidbodyType2D(bodyType.ContainingType))
                 return "Box2D.BodyType." + bodyType.Name;
             // ...and its RigidbodyConstraints2D is Unity's number for each, and a Rigidbody's RigidbodyConstraints
-            if (symbol is IFieldSymbol frozen && frozen.HasConstantValue && (IsRigidbodyConstraints2D(frozen.ContainingType) || IsRigidbodyConstraints(frozen.ContainingType)))
+            if (symbol is IFieldSymbol frozen && frozen.HasConstantValue && (IsRigidbodyConstraints2D(frozen.ContainingType) || IsRigidbodyConstraints(frozen.ContainingType) || IsMaterialCombine2D(frozen.ContainingType)))
                 return Convert.ToInt32(frozen.ConstantValue).ToString(System.Globalization.CultureInfo.InvariantCulture);
             // ...and so are a CharacterController's CollisionFlags
             if (CollisionFlagsMember(symbol) is string flag)

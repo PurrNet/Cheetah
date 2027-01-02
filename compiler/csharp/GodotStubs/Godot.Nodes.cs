@@ -794,7 +794,12 @@ namespace Godot
         public bool AxisLockAngularY { get; set; }
         public bool AxisLockAngularZ { get; set; }
     }
-    public class StaticBody3D : PhysicsBody3D { }
+    public class StaticBody3D : PhysicsBody3D
+    {
+        public new class PropertyName : PhysicsBody3D.PropertyName { public static readonly StringName ConstantLinearVelocity = "constant_linear_velocity", ConstantAngularVelocity = "constant_angular_velocity"; }
+        public Vector3 ConstantLinearVelocity { get; set; }
+        public Vector3 ConstantAngularVelocity { get; set; }
+    }
 
     public class RigidBody3D : PhysicsBody3D
     {
@@ -813,6 +818,12 @@ namespace Godot
         public void ApplyForce(Vector3 force, Vector3? position = null) { }
         public void ApplyTorque(Vector3 torque) { }
         public void ApplyTorqueImpulse(Vector3 impulse) { }
+        public virtual void _IntegrateForces(PhysicsDirectBodyState3D state) { }
+    }
+
+    public class PhysicsDirectBodyState3D : GodotObject
+    {
+        public void ApplyCentralForce(Vector3? force = null) { }
     }
 
     public class VehicleBody3D : RigidBody3D
@@ -1022,7 +1033,12 @@ namespace Godot
         public KinematicCollision2D MoveAndCollide(Vector2 motion, bool testOnly = false, float safeMargin = 0.08f, bool recoveryAsCollision = false) => null;
         public bool TestMove(Transform2D from, Vector2 motion, KinematicCollision2D collision = null, float safeMargin = 0.08f, bool recoveryAsCollision = false) => false;
     }
-    public class StaticBody2D : PhysicsBody2D { }
+    public class StaticBody2D : PhysicsBody2D
+    {
+        public new class PropertyName : PhysicsBody2D.PropertyName { public static readonly StringName ConstantLinearVelocity = "constant_linear_velocity", ConstantAngularVelocity = "constant_angular_velocity"; }
+        public Vector2 ConstantLinearVelocity { get; set; }
+        public float ConstantAngularVelocity { get; set; }
+    }
 
     public class RigidBody2D : PhysicsBody2D
     {
@@ -1041,6 +1057,12 @@ namespace Godot
         public void ApplyForce(Vector2 force, Vector2? position = null) { }
         public void ApplyTorque(float torque) { }
         public void ApplyTorqueImpulse(float impulse) { }
+        public virtual void _IntegrateForces(PhysicsDirectBodyState2D state) { }
+    }
+
+    public class PhysicsDirectBodyState2D : GodotObject
+    {
+        public void ApplyCentralForce(Vector2? force = null) { }
     }
 
     public class AnimatableBody2D : StaticBody2D { }

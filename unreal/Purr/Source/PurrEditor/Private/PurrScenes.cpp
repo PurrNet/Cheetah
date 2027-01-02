@@ -276,8 +276,8 @@ void FPurrBodies::Placed(const AActor* Actor, bool bPhysics, TArray<FChild>& Out
 			const ECollisionEnabled::Type How = Shape->GetCollisionEnabled();
 			FString Size;
 			const FString Sized = bSizes ? SizedBy(Shape, Size) : FString();
-			Child.Text += FString::Printf(TEXT("%sUPrimitiveComponent { Which = %llu, Enabled = %d%s };%s"), Child.Text.IsEmpty() ? TEXT("") : TEXT(" "), Purr::ComponentKey(*Shape), int32(CollisionEnabledHasQuery(How)) + int32(CollisionEnabledHasPhysics(How)) * 2,
-				*Size, *Sized);
+			Child.Text += FString::Printf(TEXT("%sUPrimitiveComponent { Which = %llu, Enabled = %d%s%s };%s"), Child.Text.IsEmpty() ? TEXT("") : TEXT(" "), Purr::ComponentKey(*Shape), int32(CollisionEnabledHasQuery(How)) + int32(CollisionEnabledHasPhysics(How)) * 2,
+				*Size, bOverlaps && !Shape->GetGenerateOverlapEvents() ? TEXT(", Overlaps = false") : TEXT(""), *Sized);
 		}
 		Child.Text = FString::Printf(TEXT("entity %s { %s }"), *Child.Name, *Child.Text);
 		Out.Add(Child);

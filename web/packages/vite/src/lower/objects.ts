@@ -581,7 +581,8 @@ export class Objects {
         const asked = this.checker.getContextualType(node);
         let up: ts.Node = node.parent;
         while (ts.isParenthesizedExpression(up) || ts.isArrayLiteralExpression(up) || ts.isConditionalExpression(up)) up = up.parent;
-        const isApart = ts.isVariableDeclaration(up) && !ts.isIdentifier(up.name) && !up.type; // const { x, y } = { ... }
+        const isApart = ts.isVariableDeclaration(up) && !ts.isIdentifier(up.name) && !up.type // const { x, y } = { ... }, and ({ x: this.x } = { ... })
+            || ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(up.left);
         if (asked && !isApart && !asksNone(asked, node)) return null;
         if ((ts.isVariableDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isParameter(up)) && this.declared(up) || ts.isAsExpression(up) || ts.isExpressionStatement(up)) return null;
         return this.nameAt(node, node);
@@ -616,9 +617,9 @@ export function whyNameless(checker: ts.TypeChecker, node: ts.Node): string {
             return `The match can't keep the function ${called} in an object. Call a method instead.`;
         }
         if (ts.isAccessor(p)) return `An object can't have ${ts.isGetAccessor(p) ? "get" : "set"} ${called} here. Write ${called}: value.`;
-        if (ts.isSpreadAssignment(p)) return `Can't spread ${p.expression.getText()} here. Write each field as field: value.`;
+        if (ts.isSpreadAssignment(p)) return `The match can't spread ${p.expression.getText()} here. Write each field as field: value.`;
         if (name && !ts.isIdentifier(name) && !ts.isComputedPropertyName(name) && !/^["']?[A-Za-z_]\w*["']?$/.test(called)) return `The match can't have ${called} as a field. Write the object outside the class, as a const.`;
-        if (name && ts.isComputedPropertyName(name)) return `The match can't tell the name ${called}. Use a Map.`;
+        if (name && ts.isComputedPropertyName(name)) return `The match can't tell which field ${called} is. Use a Map.`;
         const type = value && checker.getTypeAtLocation(value), none = type && (type.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Any) || value && ts.isArrayLiteralExpression(value) && !value.elements.length);
         if (none) return `The match can't tell the type of ${called}. Give the object one: const spot: Spot = { ... }.`;
     }

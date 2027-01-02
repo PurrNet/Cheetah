@@ -1,0 +1,208 @@
+diff --git a/src/crab.ts b/src/crab.ts
+index 97b20ec..aa738c5 100644
+--- a/src/crab.ts
++++ b/src/crab.ts
+@@ -1,4 +1,4 @@
+-import { defineEntity, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
++import { defineEntity, on, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Walks to and fro between two rocks. */
+@@ -17,7 +17,7 @@ export class Crab extends Simulated {
+         View(() => this.sprite?.setFlipX(this.speed < 0));
+     }
+ 
+-    turn(): void {
++    @on(Physics2D.Touched) turn(): void {
+         this.speed = -this.speed;
+     }
+ }
+diff --git a/src/fish.ts b/src/fish.ts
+index e179d1f..3c2c80c 100644
+--- a/src/fish.ts
++++ b/src/fish.ts
+@@ -8,21 +8,21 @@ export class Fish extends Simulated {
+     score = 0;
+     private stunned = 0;
+ 
+-    constructor(x: number, y: number, private keys: Keys) {
++    constructor(x: number, y: number) {
+         super();
+         this.position = new Vec3(x, y, 0);
+     }
+ 
+-    @simulate update(): void {
++    @simulate update(keys: Keys): void {
+         const delta = Match.deltaTime * 1000;
+         if (this.stunned > 0) {
+             this.stunned -= delta;
+             if (this.stunned <= 0) View(() => this.sprite?.setAlpha(1));
+             return;
+         }
+-        if (this.keys.left) this.turnTo(this.turn - 4 * Math.PI / 180);
+-        if (this.keys.right) this.turnTo(this.turn + 4 * Math.PI / 180);
+-        if (this.keys.forward) {
++        if (keys.left) this.turnTo(this.turn - 4 * Math.PI / 180);
++        if (keys.right) this.turnTo(this.turn + 4 * Math.PI / 180);
++        if (keys.forward) {
+             this.position = this.position.add(new Vec3(Math.cos(this.turn) * 6, Math.sin(this.turn) * 6, 0));
+         }
+         View(() => this.sprite?.setFlipY(Math.abs(this.turn * 180 / Math.PI) > 90));
+diff --git a/src/keys.ts b/src/keys.ts
+index ede6fde..2a8a826 100644
+--- a/src/keys.ts
++++ b/src/keys.ts
+@@ -1,24 +1,13 @@
+-export class Keys {
+-    private held = new Set<string>();
++import { Input, type Devices } from "@purrnet/cheetah";
+ 
+-    constructor() {
+-        addEventListener("keydown", (e) => this.held.add(e.code));
+-        addEventListener("keyup", (e) => this.held.delete(e.code));
+-    }
+-
+-    get forward() {
+-        return this.held.has("KeyW") || this.held.has("ArrowUp");
+-    }
+-
+-    get back() {
+-        return this.held.has("KeyS") || this.held.has("ArrowDown");
+-    }
+-
+-    get left() {
+-        return this.held.has("KeyA") || this.held.has("ArrowLeft");
+-    }
++export class Keys extends Input {
++    forward = false;
++    left = false;
++    right = false;
+ 
+-    get right() {
+-        return this.held.has("KeyD") || this.held.has("ArrowRight");
++    sample({ keyboard }: Devices) {
++        this.forward = keyboard.w.pressed || keyboard.upArrow.pressed;
++        this.left = keyboard.a.pressed || keyboard.leftArrow.pressed;
++        this.right = keyboard.d.pressed || keyboard.rightArrow.pressed;
+     }
+ }
+diff --git a/src/reef.ts b/src/reef.ts
+index de64b53..fca8c2a 100644
+--- a/src/reef.ts
++++ b/src/reef.ts
+@@ -1,51 +1,46 @@
++import { Simulation } from "@purrnet/phaser";
+ import Phaser from "phaser";
+-import { Crab, Rock } from "./crab";
+-import { Eel } from "./eel";
+-import { Fish } from "./fish";
+-import { Keys } from "./keys";
+-import { Pearl } from "./pearl";
++import { Crab, crabSprite, Rock, rockSprite } from "./crab";
++import { Eel, eelSprite } from "./eel";
++import { Fish, fishSprite } from "./fish";
++import { game } from "./game/game.js";
++import { Pearl, pearlSprite } from "./pearl";
+ 
+ export class Reef extends Phaser.Scene {
+-    fish!: Fish;
+-    pearls: Pearl[] = [];
+-    eels: Eel[] = [];
+-    crab!: Crab;
++    sim: Simulation | null = null;
+     private score!: Phaser.GameObjects.Text;
+ 
+     constructor() {
+         super("reef");
+     }
+ 
+-    create(): void {
++    async create(): Promise<void> {
+         this.draw("fish", 32, 16);
+         this.draw("pearl", 12, 12);
+         this.draw("eel", 36, 10);
+         this.draw("tail", 20, 6);
+         this.draw("crab", 24, 14);
+         this.draw("rock", 20, 40);
+-        this.fish = new Fish(this, 100, 300, new Keys());
+-        for (const x of [400, 700, 1000]) this.pearls.push(new Pearl(this, x, 300));
+-        this.eels.push(new Eel(this, 600, 300, 100), new Eel(this, 2000, 300, 100));
+-        this.crab = new Crab(this, 1200, 60);
+-        this.physics.add.collider(this.crab, [new Rock(this, 1100, 60), new Rock(this, 1300, 60)], () => this.crab.turn());
+         this.score = this.add.text(10, 10, "0").setScrollFactor(0);
+-        this.cameras.main.startFollow(this.fish);
++        // ?relay=ws://... meets on that relay
++        const relay = new URLSearchParams(location.search).get("relay");
++        const sim = await Simulation.load(game, { scene: this, start: true, ...(relay ? { relay, hosting: "player-hosted" } : {}) });
++        sim.models(Fish, (fish) => {
++            const sprite = fishSprite(this, fish);
++            if (fish.isOwner) this.cameras.main.startFollow(sprite);
++            return sprite;
++        });
++        sim.models(Pearl, (pearl) => pearlSprite(this, pearl));
++        sim.models(Eel, (eel) => eelSprite(this, eel));
++        sim.models(Crab, (crab) => crabSprite(this, crab));
++        sim.models(Rock, (rock) => rockSprite(this, rock));
++        this.sim = sim;
+     }
+ 
+-    update(time: number, delta: number): void {
+-        this.fish.update(time, delta);
+-        for (const pearl of this.pearls) {
+-            pearl.update(time, delta);
+-            if (pearl.taken || Phaser.Math.Distance.BetweenPoints(this.fish, pearl) > 30) continue;
+-            pearl.take();
+-            this.fish.eat();
+-        }
+-        for (const eel of this.eels) {
+-            eel.update();
+-            if (Phaser.Math.Distance.BetweenPoints(this.fish, eel) < 30) this.fish.bitten();
+-        }
+-        this.crab.update();
+-        this.score.setText(`${this.fish.score}`);
++    update(): void {
++        this.sim?.frame();
++        const mine = this.sim?.entities(Fish).find((fish) => fish.isOwner);
++        if (mine) this.score.setText(`${mine.score}`);
+     }
+ 
+     /** A texture with no file: a light ellipse. */
+diff --git b/src/rules.ts b/src/rules.ts
+new file mode 100644
+index 0000000..c2cb56f
+--- /dev/null
++++ b/src/rules.ts
+@@ -0,0 +1,33 @@
++import { Events, on, simulate, Simulated, type i32 } from "@purrnet/cheetah";
++import { Crab, Rock } from "./crab";
++import { Eel } from "./eel";
++import { Fish } from "./fish";
++import { Pearl } from "./pearl";
++
++/** Who swims in the reef, and what touches what. */
++export class Rules extends Simulated {
++    static players: i32 = 0;
++
++    @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
++        new Fish(100, 300 + 400 * Rules.players).giveOwnership(e.player);
++        if (Rules.players === 0) {
++            for (const x of [400, 700, 1000]) new Pearl(x, 300);
++            new Eel(600, 300, 100);
++            new Eel(2000, 300, 100);
++            new Crab(1200, 60);
++            for (const x of [1100, 1300]) new Rock(x, 60);
++        }
++        Rules.players++;
++    }
++
++    @simulate static touch() {
++        for (const fish of Fish.findAll()) {
++            for (const pearl of Pearl.findAll()) {
++                if (pearl.taken || fish.position.distance(pearl.position) > 30) continue;
++                pearl.take();
++                fish.eat();
++            }
++            for (const eel of Eel.findAll()) if (fish.position.distance(eel.position) < 30) fish.bitten();
++        }
++    }
++}

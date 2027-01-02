@@ -32,7 +32,7 @@ struct FS_Pack_2a3b4c5d
     List<int> Slots = [1, 2];
 }
 
-bool FLinearColor_Op_eqeq(Color self, Color Other)
+bool FLinearColor_Op_eqeq(purr_ref Color self, purr_ref Color Other)
 {
     return (self.r == Other.r) && (self.g == Other.g) && (self.b == Other.b) && (self.a == Other.a);
 }
@@ -65,7 +65,7 @@ string purrFn_EE_Element_0a1b2c3d_Text(EE_Element_0a1b2c3d Is)
     return "";
 }
 
-bool FS_Item_1a2b3c4d_Op_eqeq(FS_Item_1a2b3c4d self, FS_Item_1a2b3c4d Other)
+bool FS_Item_1a2b3c4d_Op_eqeq(purr_ref FS_Item_1a2b3c4d self, purr_ref FS_Item_1a2b3c4d Other)
 {
     return (self.Label.ToLower() == Other.Label.ToLower()) && (self.Damage == Other.Damage) && (self.Element == Other.Element) && (FLinearColor_Op_eqeq(self.Tint, Other.Tint)) && (self.Offset == Other.Offset);
 }
@@ -77,7 +77,7 @@ int FS_Item_1a2b3c4d_FindIn(List<FS_Item_1a2b3c4d> all, FS_Item_1a2b3c4d one)
     return -1;
 }
 
-bool FS_Pack_2a3b4c5d_Op_eqeq(FS_Pack_2a3b4c5d self, FS_Pack_2a3b4c5d Other)
+bool FS_Pack_2a3b4c5d_Op_eqeq(purr_ref FS_Pack_2a3b4c5d self, purr_ref FS_Pack_2a3b4c5d Other)
 {
     List<FS_Item_1a2b3c4d> purrA1 = self.Items;
     List<FS_Item_1a2b3c4d> purrB1 = Other.Items;

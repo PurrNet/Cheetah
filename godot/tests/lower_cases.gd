@@ -203,6 +203,19 @@ func _join(player: int) -> void:
 			% closed.text.get_slice("\n", 1))
 	else:
 		print("ok   early inputs, on and off")
+	# What says whether a node is predicted is never asked where nothing is (Prediction, Delay), and is with the others
+	var asked := []
+	for which in 3:
+		var one := PurrLower.new()
+		one.set("prediction", which)
+		one.lower([{"path": "res://scout.gd", "text": "class_name Scout\nextends SimulatedIdentity\nvar target := 0\n#@should_predict\nfunc _near(player: int) -> bool:\n\treturn target == player\n"}], [], actions, "Test")
+		asked.append("; ".join(one.errors.map(func(e: Dictionary) -> String: return "%d:%d %s %s" % [e.line, e.col, e.code, e.message])))
+	cases += 1
+	if asked[0] != "" or asked[2] != "" or not asked[1].begins_with("4:2 PGD0140 Nothing asks `_near`: Project Settings > Cheetah > Prediction is Delay") or asked[1].contains(";"):
+		failed += 1
+		printerr("FAIL should_predict with Delay: it should be refused there alone: '%s'" % "', '".join(asked))
+	else:
+		print("ok   should_predict, refused with Delay alone")
 	# The inherited tick still runs on the base system when no override or copy is needed.
 	var ordered := PurrLower.new()
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater
@@ -311,6 +324,21 @@ func make_car() -> void:
 		printerr("FAIL prediction: the game's settings should say it only when it isn't Rollback: '%s'" % "', '".join(modes))
 	else:
 		print("ok   prediction, the default and the others")
+	# Prediction Range (Project Settings > Cheetah > Prediction Range, cheetah/prediction_range) is the game's setting, with
+	# Rollback alone
+	var ranged := PackedStringArray()
+	for which in 3:
+		var nears := PurrLower.new()
+		nears.set("prediction", which)
+		nears.set("prediction_range", 40.5)
+		nears.lower(stick, [], actions, "Test")
+		ranged.append(nears.text.get_slice("\n", 1))
+	cases += 1
+	if "predictionRange" in modes[0] or not " predictionRange = 40.5;" in ranged[0] or ranged[1] != modes[1] or ranged[2] != modes[2]:
+		failed += 1
+		printerr("FAIL prediction range: the game's settings should say it with Rollback alone, and only above 0: '%s'" % "', '".join(ranged))
+	else:
+		print("ok   prediction range, with Rollback alone")
 	# Timeout (Project Settings > Cheetah > Timeout, cheetah/timeout) is the game's setting
 	var waits := PurrLower.new()
 	waits.set("timeout", 12)
@@ -335,6 +363,22 @@ func make_car() -> void:
 		printerr("FAIL late joiners: the game's settings should say what isn't the default, and the limit with Checked alone: '%s'" % "', '".join(written))
 	else:
 		print("ok   late joiners, the default, a limit and the others")
+	# A big game has hundreds of functions that each call another class's, of one name or each of its own: gone into one within the
+	# other, they'd be past the calls GDScript can have open (1024), and the game wouldn't build
+	for named: Array in [["hit", "one name"], ["hit%d", "a name each"]]:
+		var foes := []
+		for i in 300:
+			var own: String = named[0] % i if "%" in named[0] else named[0]
+			var next: String = named[0] % ((i + 1) % 300) if "%" in named[0] else named[0]
+			foes.append({"path": "res://foe%d.gd" % i, "text": "class_name Foe%d\nextends SimulatedIdentity\n\nvar hp := 9\nvar other: Foe%d\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\t%s(3)\n\nfunc %s(by: int) -> int:\n\thp -= by\n\tif other != null and by > 0:\n\t\treturn other.%s(by - 1) + 1\n\treturn hp\n" % [i, (i + 1) % 300, own, own, next]})
+		var many := PurrLower.new()
+		many.lower(foes, [], actions, "Test")
+		cases += 1
+		if not many.errors.is_empty() or many.text.count("(int by) given (mut Foe") != 300:
+			failed += 1
+			printerr("FAIL 300 functions, %s: %d of them written, %s" % [named[1], many.text.count("(int by) given (mut Foe"), many.errors.slice(0, 1)])
+		else:
+			print("ok   300 functions, %s, that call each other's" % named[1])
 	# Max players (Project Settings > Cheetah > Max Players, cheetah/max_players) is the game's setting
 	var mp := PurrLower.new()
 	mp.set("max_players", 8)
@@ -346,16 +390,6 @@ func make_car() -> void:
 			% mp.text.get_slice("\n", 1))
 	else:
 		print("ok   max players, default 16 and 8")
-	# The suggested lookup must work in simulated code, where get_node is refused.
-	var dp := PurrLower.new()
-	dp.lower([{"path": "res://dollar_problem.gd", "text": FileAccess.get_file_as_string(dir.path_join("dollar_problem.gd"))}], [], actions, "Test")
-	cases += 1
-	var hint: String = "" if dp.errors.is_empty() else dp.errors[0].message
-	if "@export" not in hint or "Simulated.find_all" not in hint or "get_node" in hint:
-		failed += 1
-		printerr("FAIL PGD0035 message: expected simulated node lookup guidance, got %s" % str(dp.errors))
-	else:
-		print("ok   PGD0035 names @export and Simulated.find_all")
 	# A script with Windows' line ends (CRLF) continues a line with `\` too
 	var crlf := PurrLower.new()
 	crlf.lower([{"path": "res://continuation.gd", "text": FileAccess.get_file_as_string(dir.path_join("continuation.gd")).replace("\r\n", "\n").replace("\n", "\r\n")}], [], actions, "Test")

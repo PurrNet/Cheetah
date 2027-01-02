@@ -191,6 +191,36 @@ purr_add_game(purr_animator_posed SOURCES animator/animator_bridge.c animator/te
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/posed_test.c)
 target_include_directories(purr_animator_posed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_posed COMMAND purr_animator_posed)
+# ...and what a frame between two ticks shows
+purr_add_game(purr_animator_between SOURCES animator/animator_bridge.c animator/test/between.purr NAME between
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/between_test.c)
+target_include_directories(purr_animator_between PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_between COMMAND purr_animator_between)
+# ...and what stays of the looks a state changed, where a controller has one that leaves them be
+purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/test/looks.purr NAME looks
+    PACKAGES Animator animator/animator.purr animator/looks.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/looks_test.c)
+target_include_directories(purr_animator_looks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_looks COMMAND purr_animator_looks)
+# ...and blends whose animations go on each by itself, as Godot's do
+purr_add_game(purr_animator_blend_times SOURCES animator/animator_bridge.c animator/test/blend_times.purr NAME blend_times
+    PACKAGES Animator animator/animator.purr animator/blend_times.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/blend_times_test.c)
+target_include_directories(purr_animator_blend_times PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_blend_times COMMAND purr_animator_blend_times)
+# ...and what clips set of the match beside bones
+purr_add_game(purr_animator_curves SOURCES animator/animator_bridge.c animator/test/curves.purr NAME curves
+    PACKAGES Animator animator/animator.purr animator/looks.purr animator/curves.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/curves_test.c)
+target_include_directories(purr_animator_curves PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_curves COMMAND purr_animator_curves)
+# ...and those code asks for by name, with the events of a clip that go on, as Unreal's do
+purr_add_game(purr_animator_curve_values SOURCES animator/animator_bridge.c animator/test/curve_values.purr NAME curve_values
+    PACKAGES Animator animator/animator.purr animator/curves.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/curve_values_test.c)
+target_include_directories(purr_animator_curve_values PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_curve_values COMMAND purr_animator_curve_values)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(
@@ -511,6 +541,16 @@ purr_add_game(purr_box2d_one_way_grouped SOURCES box2d/bridge.c box2d/test/one_w
 target_include_directories(purr_box2d_one_way_grouped PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_one_way_grouped PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_grouped COMMAND purr_box2d_one_way_grouped)
+# ...with a shape made again of other fields while it's let through, or while it stands there (box2d/test/one_way_resized.purr)
+purr_add_game(purr_box2d_one_way_resized SOURCES box2d/bridge.c box2d/test/one_way_resized.purr NAME one_way_resized
+    PACKAGES Box2D box2d/box2d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_resized_test.c)
+target_include_directories(purr_box2d_one_way_resized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box2d_one_way_resized PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box2d_one_way_resized COMMAND purr_box2d_one_way_resized)
 # ...passed by rays and casts that ask to, as the bodies are let through (QueryFilter.oneWay; box2d/test/one_way_casts.purr)
 purr_add_game(purr_box2d_one_way_casts SOURCES box2d/bridge.c box2d/test/one_way_casts.purr NAME oneway_casts PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_casts_test.c)
@@ -654,6 +694,20 @@ target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}
 target_link_libraries(purr_box2d_spin_limits PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin_limits COMMAND purr_box2d_spin_limits)
 
+# Bodies whose surface goes while they stay where they are (box2d/test/belts_test.c)
+purr_add_game(purr_box2d_belts SOURCES box2d/bridge.c box2d/test/belts.purr NAME belts PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/belts_test.c)
+target_include_directories(purr_box2d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_belts PRIVATE purr_box2d)
+add_test(NAME purr_box2d_belts COMMAND purr_box2d_belts)
+
+# How the friction and the bounce of two shapes become one, where they say how (box2d/test/mixing_test.c)
+purr_add_game(purr_box2d_mixing SOURCES box2d/bridge.c box2d/test/mixing.purr NAME mixing PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/mixing_test.c)
+target_include_directories(purr_box2d_mixing PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_mixing PRIVATE purr_box2d)
+add_test(NAME purr_box2d_mixing COMMAND purr_box2d_mixing)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -700,6 +754,15 @@ purr_add_game(purr_box2d_weight_speeds SOURCES box2d/bridge.c box2d/test/weight_
 target_include_directories(purr_box2d_weight_speeds PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_weight_speeds PRIVATE purr_box2d)
 add_test(NAME purr_box2d_weight_speeds COMMAND purr_box2d_weight_speeds)
+
+# A spinning body whose weight is off its place goes as fast as code said from the tick it's made in, and its center is
+# known in that tick; what changes its shapes, or has it off, changes its speed as in Unity, or never, as in Godot
+# (box2d/test/lopsided_test.c)
+purr_add_game(purr_box2d_lopsided SOURCES box2d/bridge.c box2d/test/lopsided.purr NAME lopsided PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/lopsided_test.c)
+target_include_directories(purr_box2d_lopsided PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_lopsided PRIVATE purr_box2d)
+add_test(NAME purr_box2d_lopsided COMMAND purr_box2d_lopsided)
 
 # What the package's Weigh costs a tick where no body has a Weight, built with the package as it is and with Weigh taken
 # out of it, each with and without a weighed body's archetype (WEIGHABLE): `node packages/box2d/test/weigh_cost.mjs`
@@ -818,6 +881,12 @@ target_include_directories(purr_box3d_allocators PRIVATE "${PROJECT_SOURCE_DIR}/
 target_include_directories(purr_box3d_allocators SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_box3d_allocators PRIVATE purr purr_box3d)
 add_test(NAME purr_box3d_allocators COMMAND purr_box3d_allocators)
+# A world taken to another address, on Box3D alone (box3d/test/rebase_test.c)
+add_executable(purr_box3d_rebase "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rebase_test.c)
+target_include_directories(purr_box3d_rebase PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_include_directories(purr_box3d_rebase SYSTEM PRIVATE box3d/box3d/src)
+target_link_libraries(purr_box3d_rebase PRIVATE purr purr_box3d)
+add_test(NAME purr_box3d_rebase COMMAND purr_box3d_rebase)
 add_executable(purr_perf_box3d_bullets EXCLUDE_FROM_ALL box3d/test/bullets_perf.c)
 target_include_directories(purr_perf_box3d_bullets SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_perf_box3d_bullets PRIVATE purr purr_box3d)
@@ -935,6 +1004,17 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_parts COMMAND purr_box3d_parts)
 set_tests_properties(purr_box3d_parts PROPERTIES TIMEOUT 300)
+# Its state taken from one arena to another
+purr_add_game(purr_box3d_arenas SOURCES box3d/bridge.c box3d/test/arenas.purr NAME arenas PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/arenas_test.c)
+target_include_directories(purr_box3d_arenas PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_arenas PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_arenas PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_arenas PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_arenas COMMAND purr_box3d_arenas)
+set_tests_properties(purr_box3d_arenas PROPERTIES TIMEOUT 300)
 # What OverlapParts gives: the entity of each shape met, a part's for a part's shape, as Unity's Physics overlaps give
 # the child collider (the C# front end's Overlap helpers ask it)
 purr_add_game(purr_box3d_overlap_parts SOURCES box3d/bridge.c box3d/test/overlap_parts.purr NAME overlapping_parts3d PACKAGES Box3D box3d/box3d.purr
@@ -1149,6 +1229,15 @@ target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
 
+# A spinning body whose weight is off its place goes as fast as code said from the tick it's made in, whatever becomes of its
+# shapes, and its center is known in that tick (box3d/test/lopsided_test.c)
+purr_add_game(purr_box3d_lopsided SOURCES box3d/bridge.c box3d/test/lopsided.purr NAME lopsided PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/lopsided_test.c)
+target_include_directories(purr_box3d_lopsided PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_lopsided PRIVATE purr_box3d)
+add_test(NAME purr_box3d_lopsided COMMAND purr_box3d_lopsided)
+set_tests_properties(purr_box3d_lopsided PROPERTIES TIMEOUT 120)
+
 # A push given in the tick that changes what a body is, or puts it back in the world (box3d/test/pushes_test.c)
 purr_add_game(purr_box3d_pushes SOURCES box3d/bridge.c box3d/test/pushes.purr NAME pushes PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/pushes_test.c)
@@ -1183,6 +1272,20 @@ purr_add_game(purr_box3d_spin_limits SOURCES box3d/bridge.c box3d/test/spin_limi
 target_include_directories(purr_box3d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_spin_limits PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin_limits COMMAND purr_box3d_spin_limits)
+
+# Bodies whose surface goes while they stay where they are (box3d/test/belts_test.c)
+purr_add_game(purr_box3d_belts SOURCES box3d/bridge.c box3d/test/belts.purr NAME belts PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/belts_test.c)
+target_include_directories(purr_box3d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_belts PRIVATE purr_box3d)
+add_test(NAME purr_box3d_belts COMMAND purr_box3d_belts)
+
+# How the friction and the bounce of two shapes become one, where they say how (box3d/test/mixing_test.c)
+purr_add_game(purr_box3d_mixing SOURCES box3d/bridge.c box3d/test/mixing.purr NAME mixing PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/mixing_test.c)
+target_include_directories(purr_box3d_mixing PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_mixing PRIVATE purr_box3d)
+add_test(NAME purr_box3d_mixing COMMAND purr_box3d_mixing)
 
 # How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
 purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr
@@ -1673,6 +1776,79 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
+# A game's filter asks the physics whom a thing sees, of the confirmed world a client predicts from.
+foreach(dimension 2 3)
+    foreach(near IN ITEMS PLAIN RANGE)
+        string(TOLOWER "purr_box${dimension}d_predict_seen_${near}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/predict_seen.purr
+            NAME predict_seen DEFINES IN_${dimension}D ${near} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_seen_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE PREDICT_SEEN_${dimension}D=1)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
+
+# ...and go as the match does on belts and among shapes that say how they mix, near ones and far.
+foreach(dimension 2 3)
+    foreach(near IN ITEMS RANGE OWNED)
+        string(TOLOWER "purr_box${dimension}d_near_surfaces_${near}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/near_surfaces.purr
+            NAME near_surfaces DEFINES IN_${dimension}D ${near} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/near_surfaces_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE NEAR_SURFACES_${dimension}D=1 OWNED=$<STREQUAL:${near},OWNED>)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
+
+# ...and a predicted body keeps what it's made of that is another entity's: a shape, or a car's wheels.
+foreach(dimension 2 3)
+    set(test purr_box${dimension}d_near_parts)
+    purr_add_game(${test}
+        SOURCES box${dimension}d/bridge.c test/near_parts.purr
+        NAME near_parts DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/near_parts_test.c)
+    target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${test} PRIVATE NEAR_PARTS_${dimension}D=1)
+    target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+    add_test(NAME ${test} COMMAND ${test})
+    set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+endforeach()
+
+# ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
+foreach(dimension 2 3)
+    foreach(lists "" _LISTS)
+        string(TOLOWER "purr_box${dimension}d_predict_kept${lists}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/predict_kept.purr
+            NAME predict_kept DEFINES IN_${dimension}D WITH${lists} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE PREDICT_KEPT_${dimension}D=1 $<$<BOOL:${lists}>:PREDICT_KEPT_LISTS=1>)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
+
+# Which bodies a hold holds, on Box2D and Box3D alone.
+foreach(dimension 2 3)
+    add_executable(purr_box${dimension}d_hold "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/hold_test.c)
+    target_include_directories(purr_box${dimension}d_hold PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_include_directories(purr_box${dimension}d_hold SYSTEM PRIVATE box${dimension}d/box${dimension}d/src)
+    target_compile_definitions(purr_box${dimension}d_hold PRIVATE HOLD_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_hold PRIVATE purr purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_hold COMMAND purr_box${dimension}d_hold)
+    set_tests_properties(purr_box${dimension}d_hold PROPERTIES TIMEOUT 120)
+endforeach()
+
 # In a Unity project: each package's Purr for one (its unity.json's "source", which purr compiles there as a source of
 # the package's own: compiler/cli/unity_mapping.c), taken from the file as it is and built into a game with bodies on
 # entities that have a Transform, as a GameObject's has. A Transform is where its body is in the tick that moved it
@@ -1810,6 +1986,18 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_nested PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_nested COMMAND purr_box${dimension}d_unity_nested)
 endforeach()
+# ...and in one that asks where a body's weight is in the tick it's made in (box3d/test/unity_weighs.purr and box2d's)
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_unity_weighs
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_weighs.purr
+        NAME unity_weighs PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_weighs_test.c)
+    target_include_directories(purr_box${dimension}d_unity_weighs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_weighs PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_weighs PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_weighs COMMAND purr_box${dimension}d_unity_weighs)
+endforeach()
 
 # What a game whose code sets its colliders' own sizes has of unity.json, for the suites that run one
 # (compiler/tests, identity_sizes_run): "partsMovedSource" and "partsSizedSource", and in 2D its "partsOffsetSource"
@@ -1844,6 +2032,7 @@ foreach(dimension 2 3)
     set(moved_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.moved.purr")
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/box${dimension}d/unity.json" moved_rules)
     set(moved_text "// From packages/box${dimension}d/unity.json: what a game whose code moves Transforms has besides\n")
+    string(APPEND moved_text "#if PACKAGE_NAMED_AtBone // (the bake says it where it has one: unity_physics.inc, parts_glue)\n#define BODIES_ON_BONES\n#endif\n")
     foreach(moved_key movedSource partsMovedSource boneSource)
         string(JSON moved_lines LENGTH "${moved_rules}" ${moved_key})
         math(EXPR moved_last "${moved_lines} - 1")

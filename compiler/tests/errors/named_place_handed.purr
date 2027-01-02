@@ -1,0 +1,14 @@
+// expect: 'Use' changes this while 'it' is another name of it
+// expect: take 'it' by value
+scene Main { }
+struct Item { int id; int count; }
+component Hero { int slot; List<Item> items; Item left; }
+Item Best(Hero self) purr_ref { return self.items[self.slot]; }
+void Use(purr_ref Item it) given (mut Hero self) { self.items[0].count = 5; self.left.count = it.count; }
+void Fine(purr_ref Item it) given (mut Hero self) { self.left.count = it.count; self.items[0].count = 5; }
+system Go(mut Hero self)
+{
+    Fine(Best(self)); // Read before it changes
+    Use(self.items[0]);
+    Use(Best(self));
+}

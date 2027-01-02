@@ -75,7 +75,8 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
   match's too. The node needs no script: a `Marker3D`, a `Node3D` or an `Area3D` comes into the match because the field is
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
   or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
-  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074). A node can be
+  named by its path too, `@onready var door: Door = $"../Door"` ([A node by its path](spawning.md#a-node-by-its-path)).
 - **One on a bone goes with the animation** where the match plays it, by a `PurrAnimator`
   ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
   build says so (PGD0106).
@@ -320,6 +321,7 @@ An `int` and a `float` of the match have 32 bits, where Godot's have 64:
 | `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
 | `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
 | `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `INF` | past every number, and prints as `inf` | the largest `float`, `3.4028235e38`: `var far := INF`, `far == INF` |
 | `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
 
 A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.

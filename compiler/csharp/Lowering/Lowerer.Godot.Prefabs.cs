@@ -1055,7 +1055,7 @@ namespace PurrNet.Cheetah.CSharp
                         given.AddRange(Returned(of).Select(value => (value, m)));
                         return given;
                     case ParameterSyntax _ when name.ContainingSymbol is IMethodSymbol of:
-                        if (Entries.Any(k => Has(of, k)) || Has(of, "Command") || !(of.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction))
+                        if (MethodMarks.Any(k => Has(of, k)) || !(of.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction))
                             given.Add((null, m));
                         foreach (var (call, its) in GodotCallsOf(of))
                             given.Add((call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, (IMethodSymbol)its.GetSymbolInfo(call).Symbol)?.Name == name.Name)?.Expression, its));
@@ -1365,6 +1365,7 @@ namespace PurrNet.Cheetah.CSharp
             // The classes that a scene found by its path may have at its root: each that code instantiates one as, "" for any
             if (godotLists.Count > 0)
                 json.Append("  \"lists\": [").Append(string.Join(", ", godotLists.Select(Json))).Append("],\n");
+            json.Append(ReachedKeyed(path)); // (Godot.Found)
             if (godotFinds)
                 json.Append("  \"finds\": [").Append(string.Join(", ", new SortedSet<string>(godotInstantiations.Select(made => made.Asked == null ? "" : Qualified(made.Asked)), StringComparer.Ordinal).Select(Json))).Append("],\n");
             json.Append("  \"loadedAs\": [");

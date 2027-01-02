@@ -134,10 +134,13 @@ namespace PurrNet.Cheetah.CSharp
         // is sent to its entity
         static bool OnPurrComponent(IMethodSymbol method) => method.ReducedFrom != null || method.IsExtensionMethod;
 
+        // Where Unity's plain C# has the types of the .purr files that are classes to it: components, singletons, events, commands
+        const string AuthoringSpace = "PurrNet.Cheetah.Authoring";
+
         // The component of a .purr file that a class of Unity's Add Component menu is, `Duel.Player`; null for every other class
         static string PurrComponentName(ITypeSymbol type)
         {
-            const string space = "PurrNet.Cheetah.Authoring";
+            const string space = AuthoringSpace;
             string within = type is INamedTypeSymbol && type.TypeKind == TypeKind.Class ? type.ContainingNamespace?.ToDisplayString() : null;
             return within == null || !NamespaceUnder(type.ContainingNamespace, space) || type.BaseType?.Name != "PurrComponent" ? null
                 : within.Length == space.Length ? type.Name : within.Substring(space.Length + 1) + "." + type.Name;
@@ -464,7 +467,8 @@ namespace PurrNet.Cheetah.CSharp
                     ? !(member.Name.Identifier.Text is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyTorqueImpulse"
                         or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "MoveAndSlide" or "SetCollisionLayerValue" or "SetCollisionMaskValue")
                     : !(member.Name.Identifier.Text is "LinearVelocity" or "AngularVelocity" or "Velocity" or "Position"
-                        or "GlobalPosition" or "Rotation" or "RotationDegrees" or "GlobalRotation" or "GlobalRotationDegrees" or "Quaternion" or "CollisionLayer" or "CollisionMask" or "Monitoring")))
+                        or "GlobalPosition" or "Rotation" or "RotationDegrees" or "GlobalRotation" or "GlobalRotationDegrees" or "Quaternion" or "CollisionLayer" or "CollisionMask" or "Monitoring"
+                        or "ConstantLinearVelocity" or "ConstantAngularVelocity")))
                     continue;
                 Report(node, "PCS0553", $"`{Brief(node)}` changes the match's {KeptNoun(p.Type)}, which a view can't do. Move it to a [Simulate] method (`[Simulate] void Tick({p.Type.Name} {p.Name})`), or send a [Command].");
                 return false;
@@ -747,10 +751,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...and that such C# hears an event of the game's own wherever in the match it's sent, which purrc --embed taps
-        // already: in a split world the other regions tell this machine of the ones said here (check_embed_attribute)
+        // already: in a split world the other regions tell this machine of the ones said here (check_embed_attribute). They
+        // tell it of each event of a .purr file's with nothing said (shard_event_of_csharp), whose type is the struct
+        // simulated code sends (PurrNet.Cheetah.Game) or in Unity the class plain C# hears it as (PurrNet.Cheetah.Authoring)
         void EmbedNote(INamedTypeSymbol type)
         {
-            if (IsPurrApi(type) || IsGenerated(type) || Has(type, "Local") || TouchHeard(type) != null || type.IsGenericType || !IsEvent(type))
+            if (IsPurrApi(type) || IsGenerated(type) || NamespaceUnder(type.ContainingNamespace, AuthoringSpace) || Has(type, "Local") || TouchHeard(type) != null || type.IsGenericType || !IsEvent(type))
                 return;
             string name = Qualified(type), tapName = "PurrEmbed_" + (inProject ? ShownAssembly() + "_" : "") + name.Replace("_", "__").Replace('.', '_');
             helpers["event " + tapName] =

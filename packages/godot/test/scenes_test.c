@@ -36,6 +36,8 @@ PURR_TEST(godot_scenes_bodies_are_where_the_root_is)
     PURR_CHECK(is_at("a tank put under a node", s->pushed, 105, 0, 0));
     PURR_CHECK(is_at("the turret of that one", s->pushedTurret, 105, 2, 0));
     PURR_CHECK(is_at("the camp's turret", s->campTurret, 0, 0, 46));
+    const purr_entity turret = purr_get_Unit(&w, s->camp).turret;
+    PURR_CHECK(is_at("the weight of that, from it", purr_get_Lopsided(&w, turret).center, 1, 0, 0));
     PURR_CHECK(is_at("the turret of a camp under a node", s->underTurret, 110, 0, -4));
     PURR_CHECK(is_at_2d("the flat turret", s->flatTurret, 0, 10));
     PURR_CHECK(is_at_2d("the light under it", s->flatLight, 0, 11));

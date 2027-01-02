@@ -1,2 +1,3 @@
 13:7 The query's `exclude` may change before `intersect_ray(ray)`. Make a query for each.
-23:9 The query's `collision_mask` may change before `intersect_shape(query)`. Make a query for each.
+14:27 Set `hit_back_faces` to `true` or `false` directly.
+24:9 The query's `collision_mask` may change before `intersect_shape(query)`. Make a query for each.

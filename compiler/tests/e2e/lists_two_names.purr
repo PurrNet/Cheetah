@@ -1,15 +1,36 @@
 // A function handed one thing by two `mut` names passes a list of it on, to be read by the one and changed by the other: what's
-// only read is what it was
+// only read is what it was. It's a copy only where the two are one, which the match tells by where they are
 
-struct Bag { int n; List<int> mods; }
+struct Bag
+{
+    int n;
+    List<int> mods;
 
-singleton Saw { Bag bag; List<int> mods; int whole; int inside; int back; int apart; }
+    int Before(mut List<int> other) { other.Add(1); return mods.count; }
+}
+
+struct Pack { Bag front; Bag back; List<Bag> bags; }
+
+singleton Saw
+{
+    Bag bag; List<int> mods; Pack pack;
+    int whole; int inside; int back; int apart;
+    int part; int beside; int element; int held; int own; int alone;
+}
 
 int Read(List<int> mods, mut Bag bag) { bag.mods.Add(1); return mods.count; }
 int First(List<int> mods, mut List<int> other) { other[0] = 9; return mods[0]; }
 int Whole(mut Bag a, mut Bag b) { return Read(a.mods, b); }
 int Inside(mut List<int> a, mut Bag b) { return Read(a, b); }
 int Back(mut Bag a, mut List<int> b) { return First(a.mods, b); }
+
+int Adds(Bag bag, mut Pack pack) { pack.front.mods.Add(1); return bag.mods.count; }
+int Part(mut Bag a, mut Pack b) { return Adds(a, b); }
+int AddsAll(Bag bag, mut List<Bag> all) { for (mut int i = 0; i < all.count; i++) all[i].mods.Add(1); return bag.mods.count; }
+int Element(mut Pack a, mut List<Bag> b) { return AddsAll(a.bags[1], b); }
+int AddsIn(List<int> mods, mut Pack pack) { pack.bags[0].mods.Add(1); return mods.count; }
+int Held(mut Pack a, mut Pack b) { return AddsIn(a.bags[0].mods, b); }
+int Own(mut Bag a, mut List<int> b) { return a.Before(b); }
 
 [Tick]
 system Handed(mut Saw saw, Time time)
@@ -21,6 +42,16 @@ system Handed(mut Saw saw, Time time)
     saw.back = Back(saw.bag, saw.bag.mods) * 10 + saw.bag.mods[0];
     saw.mods = [4, 5];
     saw.apart = Inside(saw.mods, saw.bag) * 10 + saw.bag.mods.count;
+
+    saw.pack.front.mods = [1, 2];
+    saw.pack.back.mods = [1];
+    saw.part = Part(saw.pack.front, saw.pack) * 10 + saw.pack.front.mods.count;   // 2, and 3
+    saw.beside = Part(saw.pack.back, saw.pack) * 10 + saw.pack.front.mods.count;  // 1, and 4
+    saw.pack.bags = [Bag { mods = [1] }, Bag { mods = [1, 2] }];
+    saw.element = Element(saw.pack, saw.pack.bags) * 10 + saw.pack.bags[1].mods.count; // 2, and 3
+    saw.held = Held(saw.pack, saw.pack) * 10 + saw.pack.bags[0].mods.count;            // 2, and 3
+    saw.own = Own(saw.bag, saw.bag.mods) * 10 + saw.bag.mods.count;
+    saw.alone = Own(saw.bag, saw.mods) * 10 + saw.mods.count;
 }
 
 scene Main { }

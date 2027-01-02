@@ -13,8 +13,8 @@
 // Each of purr/embed.h's functions, purr_embed_<name>, in its order
 // <embed_api list>
 #define PURR_EMBED_API(X) \
-    X(abi) X(create) X(destroy) X(frame) X(frame_begin) X(frame_ready) X(player_camera) X(status_of) X(view) \
-    X(view_want) X(view_again) X(hear_again) X(view_more) X(inspect) X(late_views) X(view_pass) X(view_passes) \
+    X(abi) X(create) X(destroy) X(frame) X(frame_first) X(frame_begin) X(frame_ready) X(player_camera) X(status_of) \
+    X(view) X(view_want) X(view_again) X(hear_again) X(view_more) X(inspect) X(late_views) X(view_pass) X(view_passes) \
     X(view_verified) X(schema) X(log_next) X(problems) X(built_by) X(reload_check) X(edits_next) X(edits_take) \
     X(carry) X(carried) X(input_kept) X(input_again) X(command) X(host_command) X(refused) X(opening) X(opening_take) \
     X(local_object) X(local_value) X(local_field) X(read_local_field) X(workers_create) X(workers_frame) X(work) \

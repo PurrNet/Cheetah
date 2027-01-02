@@ -19,6 +19,7 @@ PURR_TEST(an_inner_list_is_changed_where_it_is)
         PURR_CHECK(world.Said.past == tick); // -1, -1 and three hands
         PURR_CHECK(world.Said.nested == tick);
         PURR_CHECK(world.Said.own == 50 * 1000 + 50);
+        PURR_CHECK(world.Said.sorted == 451541); // By how many they have, then by the first and that, the most first
         if (tick == 30) purr_world_copy(&copy, &world);
     }
     const uint64_t hash = purr_world_hash(&world);

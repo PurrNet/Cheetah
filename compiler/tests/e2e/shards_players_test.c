@@ -127,25 +127,55 @@ PURR_TEST(shards_send_what_changed_of_a_ghost_against_what_it_was)
     purr_writer tree = {.grows = true};
     purr_game_api.shards->border(right, &(purr_shard_box){{-1e9, -1e9, -1e9}, {1e9, 1e9, 1e9}}, each_tree, &tree);
     PURR_REQUIRE(tree.size > 0);
-    const uint32_t asked = stale_asks(left);
-    for (int wrong = 0; wrong < 2; wrong++) {
-        uint8_t bytes[96];
-        purr_writer m = {bytes, sizeof bytes, 0, false, false};
+    // Where it is, in those bytes
+    uint32_t at = 0;
+    const Marker marker = purr_get_Marker(left, near);
+    while (at + sizeof marker.position <= tree.size && memcmp(tree.data + at, &marker.position, sizeof marker.position) != 0) at++;
+    PURR_REQUIRE(at + sizeof marker.position <= tree.size);
+    // From (3, 0) to (3.5, 1): runs of 8 bytes the same and bytes that changed, 7 or more of them with the rest after
+    const uint8_t moved[] = {0, 0, 0x20, 0, 0, 0, 0x80, 0x3F};
+    enum { NOTHING, MOVED, WRONG_BASE, SAME_PAST_END, CHANGED_PAST_END, MORE_PAST_END, CUT_SHORT, STILL, CASES };
+    uint32_t asked = stale_asks(left);
+    for (int which = 0; which < CASES; which++) {
+        uint8_t runs_bytes[32], bytes[96];
+        purr_writer runs = {runs_bytes, sizeof runs_bytes, 0, false, false}, m = {bytes, sizeof bytes, 0, false, false};
+        if (which == MOVED || which == WRONG_BASE) {
+            purr_write_varint(&runs, at << 3u | 7u);
+            purr_write_varint(&runs, 1u);
+            purr_write_bytes(&runs, moved, sizeof moved);
+        } else if (which == SAME_PAST_END) {
+            purr_write_varint(&runs, (tree.size + 1u) << 3u);
+        } else if (which == CHANGED_PAST_END) {
+            purr_write_varint(&runs, (tree.size - 1u) << 3u | 2u);
+            purr_write_bytes(&runs, moved, 2u);
+        } else if (which == MORE_PAST_END) {
+            purr_write_varint(&runs, 7u);
+            purr_write_varint(&runs, UINT32_MAX);
+        } else if (which == CUT_SHORT) {
+            purr_write_varint(&runs, at << 3u | 4u);
+            purr_write_bytes(&runs, moved, 3u);
+        }
         purr_shard_header(&m, PURR_SHARD_GHOSTS, 2u, 0u);
         purr_write_u32(&m, 1u);
-        purr_write_u8(&m, 1u); // What changed of it: nothing
-        purr_write_u64(&m, near.birth);
+        purr_write_varint(&m, runs.size + 1u); // What changed of it
+        purr_write_varint64(&m, near.birth);
         purr_write_u64(&m, near.lineage);
-        purr_write_u64(&m, purr_hash(tree.data, tree.size) + (uint64_t)wrong);
-        purr_write_u32(&m, 2u + (tree.size >= 128u) + (tree.size >= 16384u));
-        purr_write_varint(&m, tree.size); // Bytes the same
-        purr_write_varint(&m, 0u);        // ...and none changed
-        purr_write_u32(&m, 0u);           // No drops
-        purr_write_u8(&m, 0u);            // No singletons
-        PURR_REQUIRE(!m.overflow);
+        purr_write_u64(&m, purr_hash(tree.data, tree.size) + (uint64_t)(which == WRONG_BASE));
+        purr_write_bytes(&m, runs.data, runs.size);
+        purr_write_u32(&m, 0u); // No drops
+        purr_write_u8(&m, 0u);  // No singletons
+        PURR_REQUIRE(!runs.overflow && !m.overflow);
         PURR_CHECK(purr_game_api.shards->receive(left, bytes, m.size));
         PURR_CHECK(purr_has_purr_ghost(left, near));
-        PURR_CHECK(stale_asks(left) == asked + (uint32_t)wrong); // Asked whole only for the wrong base
+        // Asked whole for a base it doesn't hold and for runs that don't fit it, and then nothing of them is taken
+        const uint32_t asks = stale_asks(left);
+        PURR_CHECK(asks == asked + (uint32_t)(which > MOVED && which < STILL)); // The last: every byte of it is as it was after MOVED
+        asked = asks;
+        const Marker now_marker = purr_get_Marker(left, near);
+        PURR_CHECK(now_marker.position.x == (which == NOTHING ? 3.0f : 3.5f) && now_marker.position.y == (which == NOTHING ? 0.0f : 1.0f));
+        if (which == MOVED) { // What it holds from now on
+            for (uint32_t k = 0; k < sizeof moved; k++) tree.data[at + k] ^= moved[k];
+        }
     }
     free(tree.data);
     purr_shards_destroy(shards);
@@ -824,6 +854,94 @@ PURR_TEST(shards_a_player_joins_a_dedicated_sharded_world)
     PURR_CHECK(purr_session_views(s, views, ids, 4) == 1);
     PURR_CHECK(ids[0] == 1 && views[0].current != NULL);
     PURR_CHECK(home_avatar(s, &a) != NULL); // Still at home where its avatar is
+    purr_session_destroy(s);
+    purr_hosting_client_destroy(admission);
+    purr_shards_destroy(shards);
+    purr_hosting_destroy(host);
+    purr_loopback_destroy(net);
+}
+
+// The loopback as a network whose bytes count, in and out
+static purr_transport wired;
+static uint64_t wired_out, wired_in, wired_sends, wired_receives;
+
+static void wired_send(void *self, purr_address to, const void *data, const uint32_t size)
+{
+    (void)self;
+    to.kind = PURR_ADDRESS_LOOPBACK;
+    wired_out += size;
+    wired_sends++;
+    wired.send(wired.self, to, data, size);
+}
+
+static uint32_t wired_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
+{
+    (void)self;
+    const uint32_t size = wired.receive(wired.self, from, data, capacity);
+    from->kind = PURR_ADDRESS_IPV4;
+    wired_in += size;
+    wired_receives += size > 0;
+    return size;
+}
+
+static void wired_close(void *self)
+{
+    (void)self;
+    wired.close(wired.self);
+}
+
+// What a session says it sent and received is of every shard it follows, and of those it followed before
+PURR_TEST(shards_a_players_traffic_counts_every_shard)
+{
+    now = 0;
+    walk_until = 0;
+    net = purr_loopback_create(5);
+    wired = purr_loopback_endpoint(net, 2u);
+    wired_out = wired_in = wired_sends = wired_receives = 0;
+    purr_hosting *host = purr_hosting_create(&(purr_hosting_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 1u),
+                                                                  .entropy = entropy, .allow_anonymous_join = true}, now);
+    PURR_REQUIRE(host != NULL);
+    shards = purr_shards_create(&(purr_shards_desc){.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
+                                                    .split = {2, 1, 1}, .host_start = purr_shards_hosting_start,
+                                                    .host_stop = purr_shards_hosting_stop, .user = host}, now);
+    PURR_REQUIRE(shards != NULL);
+    purr_address server = purr_loopback_address(1u);
+    server.kind = PURR_ADDRESS_IPV4;
+    purr_hosting_client_desc front = {.transport = {.send = wired_send, .receive = wired_receive, .close = wired_close}, .server = server, .nonce = 77};
+    memcpy(front.simulation, purr_game_api.simulation, 32);
+    purr_hosting_client *admission = purr_hosting_client_create(&front, now);
+    purr_session *s = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = sample});
+    PURR_REQUIRE(admission != NULL && s != NULL);
+    bool joined = false;
+    uint64_t sent = 0, received = 0;
+    for (int step = 0; step < 2400; step++) {
+        now += 1.0 / 120.0;
+        if (step == 480) walk_until = now + 4.0; // To the right, where it's at home from then on
+        // Watching the left from there, and then no longer
+        if (step == 1200) purr_session_watch(s, &(purr_shard_box){{-35, -5, 0}, {-25, 5, 0}});
+        if (step == 1800) purr_session_watch(s, NULL);
+        purr_loopback_set_time(net, now);
+        purr_hosting_update(host, now);
+        purr_shards_update(shards, now);
+        purr_hosting_client_update(admission, now);
+        if (!joined && purr_hosting_client_result(admission) == PURR_HOSTING_ACCEPTED) {
+            purr_session_join(s, purr_hosting_client_transport(admission), purr_hosting_client_address(admission), now);
+            joined = true;
+        }
+        purr_session_update(s, now);
+        const purr_session_status status = purr_session_status_of(s);
+        PURR_CHECK(status.sent_bytes >= sent && status.received_bytes >= received); // It only ever grows
+        sent = status.sent_bytes;
+        received = status.received_bytes;
+        if (step == 1700) PURR_CHECK(purr_server_player_count(purr_shards_server(shards, 1)) == 1);
+    }
+    PURR_CHECK(joined);
+    // Every byte but hosting's: 24 in front of each datagram, and the few datagrams that let it in
+    const uint64_t out = wired_out - 24u * wired_sends, in = wired_in - 24u * wired_receives;
+    PURR_CHECK(sent <= out && out - sent < 1000u);
+    PURR_CHECK(received <= in && in - received < 1000u);
+    purr_session_leave(s);
+    PURR_CHECK(purr_session_status_of(s).received_bytes >= received); // ...and is kept after it
     purr_session_destroy(s);
     purr_hosting_client_destroy(admission);
     purr_shards_destroy(shards);

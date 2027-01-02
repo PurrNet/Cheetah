@@ -34,10 +34,11 @@
 // are as a search needs them since: by that compiler again, nothing but what
 // its turns fold and send moved. A tag that a function gives has no place in the
 // rows of what it can't reach since, and the hash is over the rows: what every
-// entity has after each tick is the same as by that compiler.)
+// entity has after each tick is the same as by that compiler. Nor has what a loop
+// over a query's rows gives in those of what the query doesn't ask for, since 2027-01-01.)
 static const uint64_t pinned[TICKS] = {
-    UINT64_C(0x73a3b5bcbc34587b), UINT64_C(0xae01fcaa5a2f6507), UINT64_C(0xef6f13f29d6848fb), UINT64_C(0x5661362f68a91cb7),
-    UINT64_C(0x244db17bf7450ed3), UINT64_C(0x3b9b4e0a69dbb1e5), UINT64_C(0xd232094e491e7ee0), UINT64_C(0x49098c12079b682e),
+    UINT64_C(0xd1d97d86c62d0f5c), UINT64_C(0x58aebcfa5466ded2), UINT64_C(0x39e5f957647cdbac), UINT64_C(0x71f0df14ab3522af),
+    UINT64_C(0x04e36ba8a5e3d170), UINT64_C(0xd4a5e501473cb2a8), UINT64_C(0xd2e3716cd84c5d10), UINT64_C(0x423757cee4b54d23),
 };
 
 // A pool that's one thread saying it has more: a round runs its work as

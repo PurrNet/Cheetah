@@ -119,7 +119,7 @@ typedef struct param {
     loc at;
 } param;
 
-typedef enum mark { M_NONE, M_SIMULATE, M_ON, M_COMMAND, M_VIEW_CALL } mark;
+typedef enum mark { M_NONE, M_SIMULATE, M_ON, M_COMMAND, M_VIEW_CALL, M_PREDICT } mark;
 
 typedef struct order_name {
     bool after;
@@ -134,6 +134,7 @@ enum {
     N_ANIMATOR = 1 << 15, N_ANIMATOR_SET = 1 << 16,
     N_SCENES = 1 << 17, N_RESULT = 1 << 18, N_RESULT_SET = 1 << 19, N_INPUT = 1 << 20,
     N_JUMP = 1 << 21, // It moves its Actor's body through the World, where a later line or call of it hasn't the body itself (put_jump)
+    N_BOUNDS = 1 << 22,
 };
 
 // What a FindAll loop reads at its own row: a component of the entity it's at
@@ -155,6 +156,7 @@ typedef struct needs {
 typedef struct call_made {
     struct method *to;
     bool here, by_class;
+    loc at; // The first of them
 } call_made;
 
 // ...and one with no mark, whether or not it's the match's in the end
@@ -206,6 +208,9 @@ typedef struct method {
     const tok *from; // Its body's '{', NULL for none found
     stmt *body;
     bool reached, parsed;
+    const char *acts;  // What its own lines do first that one marked SHOULD_PREDICT can't, NULL for nothing (predicts.inc)
+    loc acts_at;
+    bool reads_player; // ...and that's to read a player's input
     bool shown;       // Its writes were looked for (mark_shown)
     // Of one with no mark (find_helpers)
     bool helper;               // Simulated code calls it
@@ -226,7 +231,7 @@ typedef struct method {
     struct any_method *any;     // The functions that call it as an Actor's own class has it (versions.inc)
     const behavior_tree *tree; // A behavior tree's Run or Reset, which has no body of its own, NULL for any other
     int times; // The system that calls its class's timers (timers.inc): which class's, from 1. 0 for any other
-    bool ends; // The system that calls its class's LifeSpanExpired (lifespans.inc)
+    enum { ENDS_NOT, ENDS_LIFE, ENDS_FALL } ends; // The system that calls its class's LifeSpanExpired (lifespans.inc) or FellOutOfWorld (killz.inc)
     VEC(bool) changed; // Each of its parameters, then its locals in order: whether something writes it
     VEC(bool) any_timer; // ...and whether an FTimerHandle may name a timer that isn't its own entity's (timers.inc)
 } method;
@@ -261,6 +266,7 @@ typedef struct head {
 typedef enum decl_kind { D_ENUM, D_STRUCT, D_CLASS, D_CONST } decl_kind;
 
 typedef struct decl {
+    int nth; // Which of program.decls it is, from 1. 0 for none
     decl_kind kind;
     str name, base;
     str within; // The namespace a D_CONST, or what is `free`, is in, "Combat" or "Combat::Swords", and none
@@ -320,6 +326,8 @@ typedef struct decl {
     VEC(struct decl *) faces; // ...and those of them that are interfaces (interfaces.inc)
     bool is_face, face;      // IDamageable, of a UINTERFACE; ...that a simulated class implements, so the match reaches Actors by it
     unsigned asked;          // ...the functions that say what does
+    bool firsts_known;       // ...and which classes do, not those they derive from
+    VEC(struct decl *) firsts;
     VEC(field) fields; // An enum's values too, and a constant's one
     VEC(field) plain;  // Members with no UPROPERTY: this machine's
     VEC(field) left;   // ...and of a `loose` one, those of a type only Unreal has
@@ -329,6 +337,7 @@ typedef struct decl {
     VEC(method *) timed; // Those a timer calls (timers.inc)
     bool lives;   // Simulated code sets or asks how long one of it lasts (lifespans.inc)
     bool expires; // It has a LifeSpanExpired of its own, and none it derives from does
+    bool falls;   // ...and a FellOutOfWorld
     int times;           // The first class of an Actor's, whose component has its timers: which, from 1. 0 for none
 } decl;
 
@@ -338,8 +347,30 @@ typedef struct outside {
     const tok *type;
 } outside;
 
+// A method, and where it is: which of program.decls has it, and which of that one's methods it is
+typedef struct placed_method {
+    int d, k;
+    method *m;
+} placed_method;
+
+// All the project has by one name. A game has thousands of classes, and each line names some
+typedef struct namesakes {
+    str name;
+    VEC(decl *) decls;           // In the order of program.decls
+    VEC(placed_method) methods;  // ...then of decl.methods
+    bool refers;                 // One of them gives a T&
+    bool changes;                // ...or changes something, which it does from then on (changes_by_name)
+    int looked;                  // How much was `gained` when none was found to
+    VEC(const method *) bodies;  // Those of program.bodies whose class has this name
+    VEC(int) values;             // ...and of program.values
+} namesakes;
+
 typedef struct program {
-    VEC(decl *) decls;
+    VEC(decl *) decls; // cpp_add puts one there, and cpp_add_method a method in it, for `names` to have both
+    namesakes **names; // By a hash of the name, with room for twice as many
+    int names_count, names_room;
+    VEC(decl *) free;  // Those of decls that are
+    int gained;        // How often a method was found to do one more thing, or was added. Nothing it does is ever taken back
     VEC(method *) bodies; // Every X::Y(...) { ... }
     VEC(str) templates;   // The names of its function templates
     VEC(outside) values;    // ...and const T X::Y = ...;
@@ -360,9 +391,14 @@ void cpp_parse_decl(program *prog, decl *d);      // Its members, once
 void cpp_parse_body(program *prog, method *m);    // Its statements, once
 expr *cpp_parse_value(program *prog, const tok *at); // A default
 expr *cpp_parse_default(program *prog, const field *f); // ...of a field or a constant
+void cpp_add(program *prog, decl *d);
+void cpp_add_method(program *prog, decl *d, method *m);
+const namesakes *cpp_named(const program *prog, str name);
+method *cpp_next(const program *prog, str name, int *d, int *k); // The next method of that name from the `*k`th of the `*d`th class on, which they are past then. NULL after the last
 decl *cpp_find(const program *prog, str name);
 bool cpp_names_area(const program *prog, str name); // Whether it's a class of a NavMesh's areas: UNavArea_Null, or one of the project's
 bool cpp_names_proxy(const program *prog, str name); // ...or of its Nav Link Proxies
 method *cpp_method(const decl *d, str name);      // The class's own
 const tok *cpp_past(const tok *t);                // Past the ')', ']' or '}' that closes the one at `t`
+bool cpp_is_mark(const tok *t); // SIMULATE(, and the rest that say what runs a method
 bool tok_is(const tok *t, const char *text);

@@ -1,0 +1,34 @@
+// expect: 'Rider' has its own Interpolate, which can't blend the object in 'part'
+// Its objects are as they are now in both of what it's given, so it can't say what one was: `Walker`'s only hands its own on
+struct Part { float x; }
+component Rider
+{
+    Part part;
+    float mid;
+
+    Rider Interpolate(Rider from, Rider to, float t)
+    {
+        return Rider { part = to.part, mid = from.part.x + (to.part.x - from.part.x) * t };
+    }
+}
+component Walker
+{
+    Part part;
+    float mid;
+
+    Walker Interpolate(Walker from, Walker to, float t)
+    {
+        return Walker { part = to.part, mid = from.mid + (to.mid - from.mid) * t };
+    }
+}
+singleton Bag { List<Part> parts; }
+scene Main;
+event(EarlySpawned) Setup(with Main, mut Bag bag)
+{
+    Part first = Part { };
+    bag.parts.Add(first);
+    Spawn(Rider { part = first }, Walker { part = first });
+}
+[Tick]
+system Move(Bag bag) { foreach (var part in bag.parts) part.x += 4; }
+// plain values:

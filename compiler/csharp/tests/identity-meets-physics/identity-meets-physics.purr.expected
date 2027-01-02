@@ -34,12 +34,14 @@ system Meeter_Look(Transform transform, mut Meeter meeter, Box3D.Physics physics
     meeter.age++;
     if (Meeter_Grounded()) meeter.grounded++;
     meeter.near = UnityOverlapSphere(physics, transform.position, 4.0, -1, true).count;
-    mut int count = 0;
-    foreach (var c in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
-    {
-        if (world.Has<Crate>(c)) count += 1;
-    }
-    meeter.crates = count;
+    meeter.crates = purr_value {
+        mut int count = 0;
+        foreach (var c in UnityOverlapSphere(physics, transform.position, 4.0, -1, true))
+        {
+            if (world.Has<Crate>(c)) count += 1;
+        }
+        return count;
+    };
 }
 
 [Tick]

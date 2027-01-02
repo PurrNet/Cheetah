@@ -113,6 +113,10 @@ bool type_holds_long_array(type t);
 // Whether views see values of type `t` blended between the last two ticks:
 // floats, doubles and what's made of them. A struct blends if any of its fields do.
 bool type_blends(type t);
+// ...or what an object that a value of it holds has (decl.leads_to_gliding)
+bool type_leads_to_gliding(type t);
+// Whether `f` is [Snap]: views see it as it is at the latest tick
+bool field_snaps(const field *f);
 
 // The int/float scalar or vector with `dim` components.
 type vector_type(bool is_float, int dim);
@@ -135,6 +139,32 @@ type type_inside(type outer, type inner);
 // Whether `t` is an Entity or a LocalEntity, plain or of a component
 bool type_is_entity(type t);
 
+// The types a walk through what a value holds has been in: one that holds others of itself in a list, as a tree's nodes do, is
+// gone through once
+typedef struct type_walk {
+    const decl *first[24];
+    VEC(const decl *) more;
+    int count;
+} type_walk;
+
+// Whether the walk comes to `d` for the first time
+static inline bool type_walk_new(type_walk *w, const decl *d)
+{
+    for (int i = 0; i < w->count && i < 24; i++) if (w->first[i] == d) return false;
+    for (int i = 0; i < w->more.count; i++) if (w->more.items[i] == d) return false;
+    if (w->count < 24) w->first[w->count] = d;
+    else vec_push(w->more, d);
+    w->count++;
+    return true;
+}
+
+// Whether a value of type `t` made with nothing said of it makes objects: a class's own, or those its fields start with
+bool default_makes(type t);
+// ...and one that is all zeros but for the objects that its places always have, as the elements that Resize adds are
+bool filled_makes(type t);
+// ...and what a constant or a field's default says, `Item { hp = 7 }`, each time it's worked out
+bool value_makes(const struct expr *e);
+
 // Suffix of the purr/math.h functions for a type: f3, i2, q, f4x4, ...
 const char *type_suffix(type t);
 
@@ -146,3 +176,6 @@ int array_length_at(type element, const char *name);
 
 // C type for generated code.
 const char *type_c_name(type t);
+
+// The stores of the objects that `d`'s fields can have, in lists and plain values too
+comp_mask shared_decl_fields_mask(const decl *d);

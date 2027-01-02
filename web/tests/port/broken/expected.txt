@@ -1,0 +1,28 @@
+src/good.ts: ported
+--- src/good.ts
++++ src/good.ts (ported)
+@@ -1,7 +1,9 @@
+-export class Good {
++import { simulate, Simulated } from "@purrnet/cheetah";
++
++export class Good extends Simulated {
+   n = 0;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.n += 1;
+   }
+ }
+
+Done:
+  src/good.ts:3: simulated: Good
+  src/good.ts:6: tick: update
+
+Check these:
+  src/good.ts:7: These lines run once a tick now. Check their speed.
+
+Left for you (1 thing):
+  src/bad.ts:5: TypeScript can't read this file: Expression expected. Fix it, then port again.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

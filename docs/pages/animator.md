@@ -63,8 +63,20 @@ the others. It goes with the animation. It can be a part of the character's `Pur
 have one of its own that is kinematic (**Is Kinematic**, or **Body Type: Kinematic** in 2D). A dynamic one is moved by
 physics and not by the bone, and the build says so.
 
-A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
-curves that swap sprites.
+**To turn a hitbox on for part of a swing**, record it in the clip, as you would without Cheetah: turn its object on and off,
+or its collider's **Enabled**. A clip can change the collider's size, center or offset and **Is Trigger** too. It has to be on for
+at least one tick to hit anything, and the build tells you where it isn't.
+
+**A clip can set fields of your simulated class**: numbers, bools, enums, vectors and colors. Read them in a
+`[Simulate, After(Stages.Animation)]` method to get this tick's value.
+
+**What else a clip changes** shows on every machine as Unity's Animator shows it: sprites, colours, materials, lights, blend
+shapes, a renderer that goes off. Simulated code can't read it.
+
+A 2D character works the same way, with a Generic avatar.
+
+The match ignores **Write Defaults** turned off for what moves bones, **IK Pass**, a state's behaviours and a clip's
+**Additive Reference Pose**. The build warns you where a controller has one.
 :::
 
 :::godot godot-csharp
@@ -85,7 +97,13 @@ curves that swap sprites.
    **Triggers** lists the parameters that reset once a transition uses them (those your code sets with a trigger call
    are added for you).
 
-Godot's own playback is turned off for these nodes, and the bones follow the match.
+Godot's own playback is turned off for these nodes, and the bones follow the match. A blend space's animations go on as its
+**Sync Mode** and **Blend Mode** say. For a walk and a run of different lengths, set Sync Mode to **Cyclic Mutable** (Godot 4.7
+and later), which keeps their steps together.
+
+**What else an animation changes** shows on every machine as Godot's `AnimationTree` shows it: a sprite's frame, a colour, a
+light, a blend shape. Simulated code can't read it. Sounds don't play this way: start them on a
+[Call Method key](#clip-events).
 
 **To move the node by its animation**, choose the root bone's track in the `AnimationTree`'s **Root Motion > Track**, and
 turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move as the bone does, and a
@@ -94,10 +112,19 @@ turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move
 **To put a hitbox on a bone**, add a `BoneAttachment3D` to the `Skeleton3D`, choose its bone, and put an
 `AnimatableBody3D` with its shape under it. A ray in simulated code meets it where the match has the bone.
 
+**To turn a hitbox on for part of a swing**, animate its `CollisionShape3D`'s **Disabled**, as you would without Cheetah, or its
+`Area3D`'s **Monitoring**. An animation can move the shape and change its size too. It has to be on for at least one tick to hit
+anything, and the build tells you where it isn't.
+
+**Give your `RESET` animation the same track**, with **Disabled** on. An `AnimationTree` is **Deterministic** unless you turn that
+off: what an animation doesn't set goes back to `RESET`'s value, or to 0 without one, and the hitbox is on.
+
+**An animation can set fields of your simulated node**: numbers, bools, enums, vectors and colors. Read them in a function that
+runs [after the animation](#move-a-bone) to get this tick's value.
+
 **In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
-plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. Tracks of `position`,
-`rotation` and `scale` play. Others, such as a sprite's frame, don't. A hitbox is an `AnimatableBody2D` with its shape,
-put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
+plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. A hitbox is an
+`AnimatableBody2D` with its shape, put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
 :::
 
 :::web
@@ -121,6 +148,9 @@ drawn. Its **Event Graph** doesn't run. Set the variables your graph reads from 
 
 A transition's rule compares the Animation Blueprint's own variables, or how far its state has played. A node or a rule the match
 can't play is an error on that node, which says what to draw in its place.
+
+**To turn a hitbox on for part of a swing**, put a Notify State over that part, and set the hitbox's collision as it
+[begins and ends](#clip-events).
 :::
 
 ## Driving it from simulated code
@@ -386,7 +416,8 @@ weights.
 Its functions are `SetFloat`, `SetBool`, `SetInteger` (an enum too), `SetTrigger`, `ResetTrigger`,
 `GetCurrentAnimatorStateInfo`, `GetNextAnimatorStateInfo`, `GetAnimatorTransitionInfo`, `IsInTransition`, `Play`, `CrossFade` and layer
 weights. `GetSocketLocation(TEXT("hand_r"))` is where the match has a bone or a socket this tick, for a hit or for what a hand
-throws. In a simulated graph they are the nodes under **Cheetah > Animator**.
+throws. `GetCurveValue(TEXT("Reach"))` is what an animation's curve has this tick, blended as your AnimGraph blends it, and 0
+while nothing that plays has one. In a simulated graph they are the nodes under **Cheetah > Animator**.
 
 A name the Animation Blueprint doesn't have is an error at your line, with the names it has (`PUE0018`).
 
@@ -509,7 +540,43 @@ entity run when the match crosses that time. An event can also carry a `float`, 
 :::unreal
 Add a **New Notify** to an animation and name it as one of your events, without the `F`: `SwingHit` for `FSwingHit`. The `ON(SwingHit)`
 methods on that Actor run when the match crosses it. A notify of a class with fields hands them to the event's fields of the same
-names, and a notify state sends the event as it starts.
+names.
+
+A **Notify State** is two events: one named `Slash` sends `FSlashBegin` as it starts and `FSlashEnd` as it ends, or as its
+animation is left. Both take its fields.
+
+```cpp unreal file=Blademaster.h
+#pragma once
+
+#include "Components/BoxComponent.h"
+#include "CoreMinimal.h"
+#include "PurrAnimator.h"
+#include "Simulated.h"
+#include "Blademaster.generated.h"
+
+USTRUCT() struct FSlashBegin : public FMatchEvent { GENERATED_BODY() };
+USTRUCT() struct FSlashEnd : public FMatchEvent { GENERATED_BODY() };
+
+UCLASS()
+class ABlademaster : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrAnimatorComponent> Animator;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Blade;
+
+	ABlademaster()
+	{
+		Animator = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Animator"));
+		Blade = CreateDefaultSubobject<UBoxComponent>(TEXT("Blade"));
+		SetRootComponent(Blade);
+		Blade->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	ON(SlashBegin) void Slashes() { Blade->SetCollisionEnabled(ECollisionEnabled::QueryOnly); }
+	ON(SlashEnd) void Slashed() { Blade->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+};
+```
 
 A class of notify with nothing to say to the match, such as **Play Sound**, runs on this machine, as Unreal has it.
 :::
@@ -806,8 +873,8 @@ public partial class Climber : SimulatedIdentity
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the {{purr-animator}} advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
@@ -817,4 +884,6 @@ public partial class Climber : SimulatedIdentity
   `Hit.BoneName` says which bone it met.
 - **Montages** played on the mesh from this machine's code show over the match's pose, in their **Slot**, and change nothing in
   the match.
+- **The first update**: a state machine picks its state by what your code has set in that tick, where Unreal's goes by your
+  variables' defaults.
 :::

@@ -155,8 +155,9 @@ public partial class Waves : SimulatedIdentity
 }
 ```
 
-Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()`. The scene's children
-as this machine holds them, and its other members, are an error in simulated code that says what to write.
+Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()` or
+`GetTree().CurrentScene.GetNode<Door>("Door")`, which is null in a scene that has none there. The scene's
+children as this machine holds them, and its other members, are an error in simulated code that says what to write.
 
 In a view or test, Godot can give the new root a generated name such as `@Node2D@2` during a reload.
 To check a reload of the same file, save the old root's instance ID first. Wait with a timeout for a

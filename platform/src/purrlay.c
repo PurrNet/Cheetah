@@ -1035,6 +1035,11 @@ void purrlay_send(const uint32_t number, const uint32_t to, const void *data, co
     r->sent = rtc_now();
 }
 
+void purrlay_flush(const uint32_t number)
+{
+    if (room && room->number == number && room->stage == LIVE) link_update(room, rtc_now());
+}
+
 uint32_t purrlay_receive(const uint32_t number, uint32_t *from, void *data, const uint32_t capacity)
 {
     if (!room || room->number != number) return 0;

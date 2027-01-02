@@ -1,0 +1,565 @@
+// Which types of objects are in the store (compiler/src/mentions.h). The last comment of a line says which it puts there, and
+// how; nothing else is. Each class is mentioned in the way its name says, and the classes named On stay plain values.
+using Pocket;
+using Second;
+
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    Send(Said { });
+    Spawn(On { made = OnMade { n = 1 }, inner = OnInner { mods = [OnMod { }] } }, Off, Runs, Held, Told);
+    Spawn(Crate, Boxed { one = OnSpawned { n = 2 } });
+    Spawn(Ends, Read, Edited, Both, Acts, Looks, Takes, Asked, Whole, Rowed, Quiet, Kinds, Placed, Parted, Shelf, Seconds, Argued, Twice, Waits);
+    Spawn(Crate, Boxed { given = GIVEN }); // Overridden: used, call
+}
+local event(EarlySpawned) Setup_Local(with Main) { local Spawn(Placed { }); }
+view Setup_Shown(with Edited)
+{
+    Func<float, float> twice = (float x) => x * 2; // (A function is no object)
+    local Spawn(Spark { position = float2(twice(1.5), 1) });
+}
+component Spark { float2 position; }
+
+// ---- On the list
+
+struct OnMade { int n; }
+struct OnMod { int n; List<OnNumber> marks; }
+struct OnInner { int n; OnMod mod; List<OnMod> mods; }
+struct OnKey { int n; }
+struct OnLater { int n; }
+struct OnSpawned { int n; }
+struct OnSent { int n; }
+struct OnGlobal { int n; List<OnGlobalMod> mods; }
+struct OnGlobalMod { int n; }
+struct OnEdited { int n; }
+struct OnOwn { int n; }
+struct OnTried { int n; }
+struct OnRow { int n; OnInRow item; } // (A plain value: the last line says so)
+struct OnInRow { int n; }
+struct OnQuiet { int n; float2 at; }
+struct OnRead { int n; }
+struct OnRowed { int n; }
+struct OnPair<T> { T n; } // (One too, of every T)
+enum OnNumber { A, B }
+
+singleton Global { OnGlobal g; }
+component Boxed { OnSpawned one; Prefabbed two; Overridden given; }
+prefab Crate { Boxed { one = OnSpawned { n = 1 }, two = SET }; } // Prefabbed: used
+event Sent { OnSent one; }
+
+component On
+{
+    OnMade made;
+    OnMade? maybe;
+    OnInner inner;
+    List<OnInner> inners;
+    Map<int, OnKey> keyed;
+    Map<int, OnLater> later;
+    Set<int> seen;
+    List<OnOwn> own;
+    OnTried? tried;
+    OnRow row;
+    OnPair<int> pairs;
+    Grid2<int> cells;
+    int n;
+    Entity other;
+
+    mut void Grow()
+    {
+        own.Add(OnOwn { n = own.count });
+        own[0].n += 1;
+        n++;
+    }
+}
+
+[Tick]
+system On_Run(mut On c, mut Global global, mut World world)
+{
+    // 1. Made on the spot
+    c.made = OnMade { n = c.made.n + 1 };
+    c.maybe = OnMade { };
+    c.maybe = null;
+    c.made = default;
+    c.cells = Grid2<int>(2, 2);
+    c.inners = [OnInner { mods = [OnMod { marks = [OnNumber.A] }] }, OnInner { }];
+    c.inners.Add(OnInner { mod = OnMod { n = 3 } });
+    c.inners.Insert(0, OnInner { });
+    c.keyed = [];
+    c.keyed[1] = OnKey { n = 1 };
+    c.row = OnRow { item = OnInRow { n = 1 } };
+    Send(Sent { one = OnSent { n = 1 } });
+
+    // 2. A step of a path from a component or a singleton
+    c.inners[0].mods.Add(OnMod { });
+    c.inners[0].mods[0].n += c.inner.mods.count + c.made.n;
+    c.inners[c.n % 2].mod.marks.Clear();
+    c.inners.RemoveAt(1);
+    c.inners[0].mods.Resize(2);
+    c.inners[0].mod.marks.Remove(OnNumber.A);
+    if (c.keyed.Has(1)) c.keyed[1].n = 2;
+    c.later.Clear();
+    c.later.Remove(3);
+    c.seen.Add(3);
+    c.n = c.tried!.n;
+    c.row.item.n = c.row.n;
+    var pair = c.pairs; // (A copy of a plain value with no object in it)
+    c.n = pair.n;
+    global.g.mods.Add(OnGlobalMod { });
+    global.g.mods[0].n = global.g.n;
+    world.Edit<Edited>(c.other, there) { there.edited.n += c.made.n; }
+
+    // 3. A call in a line of its own, or in one that no path goes through
+    c.Grow();
+    c.n = Count(c.n);
+    On_Grow(c);
+}
+int Count(int n) { return n + 1; }
+void On_Grow(mut On c) { c.made.n += 1; }
+component Edited { OnEdited edited; }
+
+// ...or one of these in a line that one does go through, which run none of the game's code
+component Quiet { List<OnQuiet> all; Set<int> seen; Map<int, int> levels; List<int> marks; int? some; int n; Entity other; string name; }
+[Tick]
+system Quiet_Run(mut Quiet c, World world)
+{
+    c.all[0].n = c.all[c.n % 2].n + (c.n > 1 ? -c.n : c.some ?? 3);
+    c.all[0].n = c.all[0].n > 2 && !world.Exists(c.other) || false ? 1 : 2;
+    c.all[0].at = float2(c.n, 2.5) * 2;
+    c.all[0].n = Math.Max(c.all[0].n, 3);
+    c.all[0].n = c.marks.Contains(c.n) ? 1 : c.marks.IndexOf(4);
+    c.all[0].n = c.seen.Has(3) ? c.levels.Get(c.n) ?? 2 : 1;
+    c.all[0].n = c.levels.TryGet(2, out var level) ? level : 0;
+    c.all[0].n = c.name == "one" ? 4 : 3;
+    c.all[0].n = world.Has<Edited>(c.other) ? world.Get<Edited>(c.other).edited.n : world.Get<Quiet>(this).n;
+    Debug.Log($"{c.all[0].n:N0} of {c.name}");
+}
+
+// ...and a component is handed on, to code that can't change that one meanwhile, where nothing else runs
+component Read { OnRead one; int n; int Size(World world) { return one.n; } }
+int Reads(Read c, World world, mut Quiet other, mut int n, OnPair<int> by) { other.n += 1; n += 1; return c.one.n + by.n; }
+[Tick]
+system Read_Run(mut Read c, mut Quiet quiet, World world)
+{
+    c.n = Reads(c, world, quiet, quiet.n, OnPair<int> { n = 1 }) + 1;
+    c.n += c.Size(world);
+}
+
+// ...and a row's component is another's own
+component Rowed { OnRowed one; int n; }
+[Tick]
+system Rowed_Run(mut Quiet c, query (Rowed rowed) all)
+{
+    foreach (var row in all) c.n += row.rowed.one.n;
+}
+
+// ...or it's a list, a map or a set that only one local ever has: made there, or by a function that made it for that
+enum OnNear { A, B }
+List<OnNear> Near(int n)
+{
+    mut List<OnNear> near = [];
+    if (n > 3) return [OnNear.B];
+    for (int i = 0; i < n; i++) near.Add(i > 1 ? OnNear.A : OnNear.B);
+    return near;
+}
+Map<int, OnNear> Near_Map() { return [1: OnNear.A]; }
+[Tick]
+system Near_Run(mut Quiet c)
+{
+    mut List<OnNear> near = Near(c.n);
+    mut List<OnNear> later;
+    if (c.n > 2) later = Near(1);
+    else later = [];
+    near[0] = Near(Next_Quiet(c))[0];
+    if (!near.Contains(OnNear.B)) near.Insert(Next_Quiet(c), OnNear.B);
+    near.Sort(a, b) { return int(a) < int(b); }
+    foreach (var one in near) if (one == OnNear.A) later.Add(one);
+    foreach (var one in Near(2)) c.n += int(one);
+    c.n += purr_value { mut List<OnNear> inside = [OnNear.A]; inside.Add(near[0]); return inside.count * near.count; };
+    later = Near(later.count);
+    later.RemoveAt(0);
+    c.n += later.count + near.IndexOf(OnNear.A);
+    mut Map<int, OnNear> by = Near_Map();
+    if (by.TryGet(1, out var there) && by.Has(3)) by[2] = there;
+    by.Remove(1);
+    foreach (var one in by) c.n += one.key;
+    mut Set<OnNear> set = [OnNear.A];
+    set.Add(OnNear.B);
+    c.n += set.count + by.count;
+}
+int Next_Quiet(mut Quiet c) { c.n += 1; return c.n; }
+
+// ---- Not on it: an expression that has one
+
+struct Local { int n; }
+struct Named { int n; }
+struct Looped { int n; }
+struct Mapped { int n; }
+struct Taken { int n; }
+struct Given { int n; }
+struct Handed { int n; }
+struct Method { int n; mut void Add() { n += 1; } }
+struct Again { int n; }
+struct Put { int n; }
+struct Compared { int n; }
+struct CopiedOver { int n; }
+struct Copied { int n; }
+struct CopiedIn { int n; }
+struct CopiedOff { int n; }
+struct Picked { int n; }
+struct Fixed { int n; }
+struct First { int n; }
+struct Heard { int n; }
+struct Tried { int n; }
+struct Held1 { int n; Held2 item; } // (A plain value)
+struct Held2 { int n; }
+struct Listed1 { Listed2 item; } // (One too, and so is a list of them)
+struct Listed2 { int n; }
+struct Got { int n; }
+struct Whole1 { int n; }
+struct Whole2 { int n; }
+struct Overridden { int n; }
+struct InConstant { int n; }
+struct InRow { int n; }
+struct Prefabbed { int n; }
+struct InMethod { int n; }
+struct InLocal { int n; }
+struct InLocalField { int n; }
+struct InSanitize { int n; }
+struct InExtrapolate { int n; }
+struct Same { int n; } // (Second has one too, which is a plain value)
+struct Sorted { int n; }
+
+const List<Fixed> FIXED = [Fixed { n = 1 }];
+const First FIRST = First { n = 1 };
+const Overridden GIVEN = Overridden { n = 1 };
+const Prefabbed SET = Prefabbed { n = 1 };
+const InConstant ONCE = InConstant { n = 1 };
+const List<InConstant> TWICE = [ONCE, ONCE]; // InConstant: used
+const InRow ONE = InRow { n = 1 };
+data Plan { List<InRow> rows; }
+data Plan Both { rows = [ONE, ONE] } // InRow: used
+const InDefault EACH = InDefault { n = 1 };
+data Fort { InDefault first = EACH; int walls; } // InDefault: used
+data Fort Stone { walls = 2 }
+struct InDefault { int n; }
+struct InSample { int n; }
+input Pad
+{
+    int n;
+    Sample()
+    {
+        mut var first = InSample { };
+        mut var second = first; // InSample: used
+        second.n = 1;
+        n = first.n;
+    }
+}
+const List<InLocalField> LOCAL = [InLocalField { n = 1 }];
+
+component Off
+{
+    Local local;
+    Named named;
+    List<Looped> looped;
+    Map<int, Mapped> mapped;
+    Taken taken;
+    Given given;
+    Handed handed;
+    Method method;
+    Again again;
+    List<Again> more;
+    Put a;
+    Put b;
+    Compared? compared;
+    List<Copied> copied;
+    List<Copied> copiedOther;
+    List<CopiedOver> copiedOver;
+    CopiedIn copiedIn;
+    List<CopiedOff> copiedOff;
+    Picked p;
+    Picked q;
+    Tried? tried;
+    Held1 held;
+    List<Listed1> listed;
+    List<Listed1> others;
+    List<Sorted> sorted;
+    First first = FIRST; // First: used
+    int n;
+    bool on;
+}
+component Whole { Whole1 one; Whole2? two; }
+component Asked { Got one; int n; }
+
+Taken Take(int n) { return Taken { n = n }; }
+void Give(Given one) { Debug.Log($"{one.n}"); } // Given: used, call
+void Hand(mut Off c, Handed one) { c.n = 1; }
+
+[Tick]
+system Off_Run(mut Off c, World world)
+{
+    mut var l = c.local; // Local: used
+    l.n += 1;
+    c.n = l.n;
+    Named made = Named { };
+    c.named = made; // Named: used
+    foreach (var one in c.looped) c.n += one.n; // List<Looped>: used; Looped: used
+    foreach (var one in c.mapped) c.n += one.value.n; // Map<int,Mapped>: used; Mapped: used
+    c.taken = Take(1); // Taken: used, call
+    Give(c.given);
+    Hand(c, c.handed); // Handed: used, call
+    c.method.Add(); // Method: used, call
+    c.more.Add(c.again); // Again: used
+    c.a = c.b; // Put: used
+    if (c.compared == null) c.n += 1; // Compared: used
+    c.copied = c.copiedOther.Copy(); // List<Copied>: used; Copied: copied
+    c.copiedOver = c.copiedOver.Copy();
+    c.copiedIn = c.copiedIn.Copy(); // CopiedIn: used
+    c.copiedOff.Copy().Add(CopiedOff { }); // List<CopiedOff>: used; CopiedOff: copied
+    c.p = c.on ? c.q : Picked { }; // Picked: used
+    c.n = FIXED[0].n; // List<Fixed>: used; Fixed: used
+    if (c.tried is Tried found) c.n = found.n; // Tried: used, call
+    mut var held = c.held; // Held2: used
+    held.item.n += 1;
+    c.n = held.item.n;
+    c.listed = c.others; // Listed2: used
+    c.sorted.Sort(x, y) { return x.n < y.n; } // List<Sorted>: used; Sorted: used
+    if (world.TryGet<Asked>(this, out var asked)) c.n = asked.one.n; // Got: used
+}
+[Tick]
+system Whole_Run(Whole c)
+{
+    var copy = c; // Whole1: used; Whole2: used
+    Debug.Log($"{copy.one.n}");
+}
+
+// ...one that is no class, and one in each other place that code is
+component Kinds { Set<int> numbers; Set<byte> own; Grid2<int> cells; int[3] row; int[4] kept; Same same; List<Same> all; int n; }
+[Tick]
+system Kinds_Run(mut Kinds c)
+{
+    foreach (var number in c.numbers) c.n += number; // Set<int>: used
+    var cells = c.cells.Copy(); // Grid2<int>: used, call
+    var row = c.row; // int[3]: used
+    c.n = cells.size.x + row[0] + c.kept[1];
+    var same = c.same; // Same: used
+    foreach (var one in c.all) c.n += one.n + same.n; // List<Same>: used
+}
+component Placed
+{
+    List<InMethod> one;
+    List<InLocal> two;
+    int n;
+    mut void Match() { one.Copy().Clear(); } // List<InMethod>: used; InMethod: copied
+    mut void Local() { n = two.Copy().count; } // List<InLocal>: used; InLocal: copied
+}
+component Parted
+{
+    int n;
+    local List<InLocalField> one = LOCAL; // List<InLocalField>: used
+}
+input Aim
+{
+    InSanitize one;
+    InExtrapolate two;
+    int n;
+    Sanitize() { var l = one; n = l.n; } // InSanitize: used
+    Extrapolate() { var l = two; n = l.n; } // InExtrapolate: used
+}
+[Tick]
+system Placed_Run(mut Placed c, Aim aim) { c.Match(); c.n = aim.n; }
+local event(EarlySpawned) Placed_Local(mut local Placed c) { c.Local(); }
+
+event Said { Heard one; }
+event(Said said) Said_Heard() { Debug.Log($"{said.one.n}"); } // Heard: used
+[Tick]
+system Held_Run(mut Held held, mut World world)
+{
+    held.n = Pocket.Count(held, 1) + Pocket.Change(held, world, this); // (In a package's own code nothing shares)
+    var copy = held; // List<long>: used
+    held.n = copy.kept.count;
+}
+
+// ...a list of a local that something else may have too, or that changes in the middle of a line
+enum Near1 { A } enum Near2 { A } enum Near3 { A } enum Near4 { A } enum Near5 { A } enum Near6 { A } enum Near7 { A }
+enum Near8 { A } enum Near9 { A } enum Near10 { A } enum Near11 { A } enum Near12 { A } enum Near13 { A } enum Near14 { A }
+component Nearer { List<Near3> kept; List<List<Near4>> rows; List<Near5> had; int n; }
+List<Near5> Nearer_Had(Nearer c) { return c.had; } // List<Near5>: used
+List<Near6> Nearer_Same(List<Near6> one) { return one; } // List<Near6>: used
+void Nearer_New(out List<Near7> one) { one = []; } // List<Near7>: used, call
+async List<Near8> Nearer_Later() { mut List<Near8> one = []; await Wait.Ticks(1); return one; } // List<Near8>: used
+[Tick]
+system Nearer_Run(mut Nearer c, mut World world)
+{
+    mut List<Near1> one = [];
+    mut var two = one; // List<Near1>: used
+    two.Add(Near1.A);
+    mut List<Near2> a = [];
+    mut List<Near2> b = [];
+    a = c.n > 1 ? a : b; // List<Near2>: used
+    mut List<Near3> kept = [];
+    c.kept = kept; // List<Near3>: used
+    mut List<Near4> row = [];
+    c.rows.Add(row); // List<Near4>: used
+    mut var had = Nearer_Had(c);
+    had.Add(Near5.A);
+    mut List<Near9> sorted = [Near9.A];
+    sorted.Sort(x, y) { return sorted.count > int(x) + int(y); } // List<Near9>: used
+    mut List<Near10> looped = [Near10.A];
+    foreach (var each in looped) { looped.Add(each); break; } // List<Near10>: used
+    mut List<Near11> middle = [Near11.A];
+    c.n = middle.count + purr_value { middle.Clear(); return middle.count; }; // List<Near11>: used
+    mut List<Near12> copied = [];
+    copied = copied.Copy();
+    c.n += copied.Copy().count; // List<Near12>: used
+    mut List<Near13> removed = [];
+    c.n = removed.Remove(Near13.A) ? removed.count : 2; // List<Near13>: used
+    mut List<Near14> held = [];
+    world.Edit<Quiet>(this, it) { it.n = held.count; } // List<Near14>: used
+    Nearer_New(out var made);
+    c.n += a.count + made.count + Nearer_Same([]).count;
+}
+
+// ---- Not on it: a component that is copied for code which can change that one while it has the copy
+
+struct ByWorld { int n; }
+struct ByTwo { int n; }
+struct ByAction { int n; }
+struct ByLook { int n; }
+struct ByOwn { int n; }
+struct ByMethod { int n; }
+struct ByOwnSingleton { int n; }
+struct ByArgument { int n; }
+struct ByOther { int n; }
+struct ByWait { int n; }
+
+component Ends { ByWorld one; int n; }
+component Both { ByTwo one; int n; }
+component Acts { ByAction one; int n; }
+component Looks { ByLook one; int n; }
+component Takes { ByOwn one; int n; mut int Take(Takes other) { one.n += 1; return other.one.n; } }
+singleton Ring { ByOwnSingleton one; int n; int Take(mut Ring other) { other.one.n += 1; return one.n; } }
+component Told { ByMethod one; int n; int Tell(mut World world, Entity me) { world.Edit<Told>(me, it) { it.one.n += 1; } return one.n; } }
+
+component Argued { ByArgument one; int n; int Own(int k) { return one.n + k; } }
+component Twice { ByOther one; int n; int Own() { return one.n; } }
+component Waits { ByWait one; int n; }
+
+int Argued_Grow(mut Argued c) { c.one.n += 1; return 1; }
+int Twice_Read(Twice c) { return c.one.n; }
+async void Waits_Read(Waits c) { await Wait.Ticks(1); Debug.Log($"{c.one.n}"); }
+int Ends_Read(Ends c, mut World world, Entity me) { world.Edit<Ends>(me, it) { it.one.n += 1; } return c.one.n; }
+int Both_Read(Both c, mut Both other) { other.one.n += 1; return c.one.n; }
+void Acts_Read(Acts c, Action content) { content(); Debug.Log($"{c.one.n}"); }
+int Looks_Read(Looks c, World world, Entity made) { int n = world.Get<Looks>(made).n; return c.one.n + n; }
+[Made] void Looks_Made(mut Looks c) { c.one.n += 1; }
+
+[Tick]
+system Ends_Run(Ends c, mut World world) { Debug.Log($"{Ends_Read(c, world, this)}"); } // ByWorld: handed
+[Tick]
+system Both_Run(mut Both c, World world) { Debug.Log($"{Both_Read(world.Get<Both>(this), c)}"); } // ByTwo: handed
+[Tick]
+system Acts_Run(mut Acts c, World world) { Acts_Read(world.Get<Acts>(this)) { c.one.n += 1; } } // ByAction: handed, call
+[Tick]
+system Looks_Run(with Whole, World world)
+{
+    var made = Spawn(Looks { });
+    Debug.Log($"{Looks_Read(world.Get<Looks>(made), world, made)}"); // ByLook: handed
+}
+[Tick]
+system Takes_Run(mut Takes c, World world) { c.n = c.Take(world.Get<Takes>(this)); } // ByOwn: handed
+[Tick]
+system Ring_Run(mut Ring c) { c.n = c.Take(c); } // ByOwnSingleton: handed
+[Tick]
+system Told_Run(Told c, mut World world) { Debug.Log($"{c.Tell(world, this)}"); } // ByMethod: handed
+[Tick]
+system Argued_Run(mut Argued c) { c.n = c.Own(Argued_Grow(c)); } // ByArgument: handed
+[Tick]
+system Twice_Run(mut Twice c) { c.n = Twice_Read(c) + c.Own(); } // ByOther: handed
+[Tick]
+system Waits_Run(Waits c) { Waits_Read(c); } // ByWait: handed
+
+// ---- Not on it: a path in a line where something else runs, or changes something
+
+struct Called { int n; }
+struct Stepped { int n; }
+struct Removed { int n; }
+struct Awaited { int n; }
+struct Added { int n; Sum sum; }
+struct Summed { int n; Sum sum; }
+struct Turned { int n; Sum sum; }
+struct Sum // (A plain value)
+{
+    int n;
+    Sum operator +(Sum a, Sum b) { return Sum { n = a.n + b.n }; }
+    Sum operator -(Sum a) { return Sum { n = -a.n }; }
+    int twice { get { return n * 2; } set { n = value / 2; } }
+}
+struct Gotten { int n; Sum sum; }
+struct Setting { int n; Sum sum; }
+struct Offset { int n; List<char> marks; }
+struct Filled { int n; }
+struct Emptied { int n; }
+struct Looked { int n; }
+struct Out { int n; }
+struct Spawned { int n; Entity made; }
+struct Rolled { int n; }
+struct Listing { int n; }
+
+component Runs
+{
+    List<Called> called;
+    List<Stepped> stepped;
+    List<Removed> removed;
+    List<Awaited> awaited;
+    List<Added> added;
+    List<Summed> summed;
+    List<Turned> turned;
+    List<Gotten> gotten;
+    List<Setting> setting;
+    List<Offset> offset;
+    List<Filled> filled;
+    List<Emptied> emptied;
+    Offset loop;
+    Set<byte> bytes;
+    Map<int, byte> byNumber;
+    List<Looked> looked;
+    Out out;
+    List<Spawned> spawned;
+    List<Rolled> rolled;
+    List<Listing> listing;
+    Map<int, int> levels;
+    List<string> texts;
+    List<int> marks;
+    Random random;
+    int n;
+}
+int Next(mut Runs c) { c.n += 1; return c.n; }
+async int Later() { await Wait.Ticks(1); return 1; }
+
+[Tick]
+system Runs_Run(mut Runs c, World world)
+{
+    c.called[0].n = Next(c); // List<Called>: call; Called: call
+    c.stepped[c.n++].n = 1; // List<Stepped>: call; Stepped: call
+    c.removed[0].n = c.texts.Remove("a") ? 1 : 2; // List<Removed>: call; Removed: call; List<string>: call
+    c.added[0].sum += Sum { n = 1 }; // List<Added>: call; Added: call
+    c.summed[0].sum = c.summed[0].sum + Sum { n = 1 }; // List<Summed>: call; Summed: call
+    c.turned[0].sum = -c.turned[0].sum; // List<Turned>: call; Turned: call
+    c.gotten[0].n = c.gotten[0].sum.twice; // List<Gotten>: call; Gotten: call
+    c.setting[0].sum.twice = 3; // List<Setting>: call; Setting: call
+    c.filled[0].n = c.bytes.Add(3) ? 1 : 2; // List<Filled>: call; Filled: call; Set<byte>: call
+    c.emptied[0].n = c.byNumber.Remove(3) ? 1 : 2; // List<Emptied>: call; Emptied: call; Map<int,byte>: call
+    parallel (var at in c.loop.marks by 2 offset Next(c)) c.loop.marks[at] = 'a'; // List<char>: used, call; Offset: call
+    var made = Spawn(Looks { });
+    c.looked[0].n = world.Get<Looks>(made).n; // List<Looked>: call; Looked: call
+    c.n = c.levels.TryGet(2, out c.out.n) ? 1 : 2; // Out: call; Map<int,int>: call
+    c.spawned[0].made = Spawn(Whole); // List<Spawned>: call; Spawned: call
+    c.rolled[0].n = c.random.NextInt(3); // List<Rolled>: call; Rolled: call
+    c.listing[0].n = c.marks.Count(one) { return one > 1; }; // List<Listing>: call; Listing: call; List<int>: used, call
+    Runs_Wait(c);
+}
+async void Runs_Wait(mut Runs c)
+{
+    c.awaited[0].n = await Later(); // List<Awaited>: call; Awaited: call
+}
+// plain values: OnRow,OnPair,Held1,Listed1,List<Listed1>,Sum

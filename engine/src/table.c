@@ -251,6 +251,10 @@ void purr_lanes_scatter_rows(uint8_t *const *restrict lanes, const uint32_t row,
 
 // In pieces: the page a lane is written into is in the table from the start,
 // where every piece finds it, and says which page it's read from (purr_page.was).
+// With PURR_PAGE_COPIED set in `was`, the new page already holds a copy of the old
+// one so each piece reads and writes it in place, and purr_table_lanes_end_pieces
+// restores the shared page if no row changed.
+#define PURR_PAGE_COPIED UINT64_C(1)
 
 void purr_table_lanes_begin_pieces(purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t first,
                                    const uint32_t lanes, const bool apart)
@@ -268,6 +272,23 @@ void purr_table_lanes_begin_pieces(purr_table *t, const purr_columns *c, const u
     }
 }
 
+void purr_table_lanes_begin_pieces_copied(purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t first,
+                                          const uint32_t lanes, const bool apart)
+{
+    const uint32_t rows = purr_table_rows(t, c->shift, chunk);
+    for (uint32_t k = 0; k < lanes; k++) {
+        purr_page **p = &t->pages[chunk * c->count + first + k];
+        if (!apart && purr_page_refs(*p) == 1u) {
+            purr_page_dirty(*p);
+            continue;
+        }
+        purr_page *own = purr_page_take((*p)->size);
+        purr_page_start(own, 1, (*p)->size, (*p)->first, (uint64_t)(uintptr_t)*p | (apart ? 0u : PURR_PAGE_COPIED));
+        if (!apart) memcpy(purr_page_data(own), purr_page_data(*p), (size_t)rows * c->sizes[first + k]);
+        *p = own; // Its reference to the page it was goes with `was`
+    }
+}
+
 bool purr_table_lanes_piece(const purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t first,
                             const uint32_t lanes, const uint8_t **in, uint8_t **out)
 {
@@ -276,7 +297,7 @@ bool purr_table_lanes_piece(const purr_table *t, const purr_columns *c, const ui
         const purr_page *p = t->pages[chunk * c->count + first + k];
         out[k] = purr_page_data(p);
         in[k] = out[k];
-        if (!p->was) continue;
+        if (!p->was || (p->was & PURR_PAGE_COPIED)) continue;
         in[k] = purr_page_data((const purr_page *)(uintptr_t)p->was);
         apart = true;
     }
@@ -291,7 +312,7 @@ void purr_table_lanes_end_pieces(purr_table *t, const purr_columns *c, const uin
         purr_page **p = &t->pages[chunk * c->count + first + k];
         purr_page *own = *p;
         if (!own->was) continue; // Written in place
-        purr_page *was = (purr_page *)(uintptr_t)own->was;
+        purr_page *was = (purr_page *)(uintptr_t)(own->was & ~PURR_PAGE_COPIED);
         own->was = 0;
         const size_t bytes = (size_t)rows * c->sizes[first + k];
         if (purr_same_bytes(purr_page_data(own), purr_page_data(was), bytes)) { // No row changed: still shared, still hashed
@@ -316,6 +337,23 @@ static void zero_row(purr_table *t, const purr_columns *c, const uint32_t row)
         if (size == 4u) memset(cell, 0, 4u); // (Nearly every lane)
         else memset(cell, 0, size);
     }
+}
+
+static void grow_first(purr_table *t, const purr_columns *c, const uint32_t room)
+{
+    for (uint32_t k = 0; k < c->count; k++) {
+        purr_page *old = t->pages[k];
+        purr_page *grown = purr_page_new(bytes_of((uint64_t)room * c->sizes[k]));
+        memcpy(purr_page_data(grown), purr_page_data(old), (size_t)t->count * c->sizes[k]);
+        purr_page_release(old, 1);
+        t->pages[k] = grown;
+    }
+    t->last_room = room;
+}
+
+void purr_table_stay(purr_table *t, const purr_columns *c)
+{
+    if (t->chunks == 1u && t->last_room < full_room(c)) grow_first(t, c, full_room(c));
 }
 
 static uint32_t table_add_slot(purr_table *t, const purr_columns *c)
@@ -346,15 +384,7 @@ static uint32_t table_add_slot(purr_table *t, const purr_columns *c)
         t->chunks++;
         t->last_room = room;
     } else if (at == t->last_room) { // The first chunk, full but not as big as the others: twice the room
-        const uint32_t room = t->last_room * 2u;
-        for (uint32_t k = 0; k < c->count; k++) {
-            purr_page *old = t->pages[chunk * c->count + k];
-            purr_page *grown = purr_page_new(bytes_of((uint64_t)room * c->sizes[k]));
-            memcpy(purr_page_data(grown), purr_page_data(old), (size_t)at * c->sizes[k]);
-            purr_page_release(old, 1);
-            t->pages[chunk * c->count + k] = grown;
-        }
-        t->last_room = room;
+        grow_first(t, c, t->last_room * 2u);
     }
     t->count++;
     return row;

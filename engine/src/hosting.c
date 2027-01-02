@@ -821,9 +821,15 @@ static double client_clock(void *self)
 
 static double client_arrived(void *self) { return ((const purr_hosting_client *)self)->arrived; }
 
+static void client_flush(void *self)
+{
+    const purr_transport *t = &((const purr_hosting_client *)self)->link->transport;
+    t->flush(t->self);
+}
+
 purr_transport purr_hosting_client_transport(purr_hosting_client *c)
 {
     if (!c || c->detached) return (purr_transport){0};
     return (purr_transport){.self = c, .send = client_send, .receive = client_receive, .close = client_close,
-        .clock = client_clock, .arrived = client_arrived};
+        .clock = client_clock, .arrived = client_arrived, .flush = c->link->transport.flush ? client_flush : NULL};
 }

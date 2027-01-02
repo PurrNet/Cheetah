@@ -67,3 +67,5 @@ namespace Godot
         return quaternion.identity;
     }
 }
+
+// plain values: 

@@ -46,6 +46,12 @@ void CheckPlay(class UGameInstance* Game, class UWorld* World);
 /** An Animation Blueprint the match plays, held to what Unreal's own animation does with it. */
 void CheckAnimators(class UPurrMatch* Match, class UWorld* World);
 
+/** Animations' curves and Notify States that the match reads and hears, held to Unreal's own (PurrAnimCurvesTest.cpp). */
+void CheckAnimCurves(class UPurrMatch* Match, class UWorld* World);
+
+/** A Blueprint's functions given one variable by two names, or another Actor's, held to Unreal's own run of the same graphs. */
+void CheckTwoNames(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's timers, held to Unreal's own, and how long an Actor lasts. */
 void CheckTimers(class UPurrMatch* Match, class UWorld* World);
 
@@ -70,6 +76,9 @@ void CheckSizes(class UPurrMatch* Match, class UWorld* World);
 void CheckPlaces(class UPurrMatch* Match, class UWorld* World);
 
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
+
+/** What is shown between two ticks, and what of an array or a map isn't. */
+void CheckGlides(class UPurrMatch* Match, class UWorld* World);
 
 /** Colors kept, sent, commanded and shown, and Blueprint's nodes of them. */
 void CheckColors(class UPurrMatch* Match, class UWorld* World);
@@ -96,6 +105,9 @@ void CheckPlanes(class UPurrMatch* Match, class UWorld* World);
 void CheckTypes(class UPurrMatch* Match, class UWorld* World);
 /** ...and a structure as an event and as the player's input. */
 void CheckMadeEvents(class UPurrMatch* Match, class UWorld* World);
+
+/** What the build makes of a Blueprint's Should Predict (PurrFiltersTest.cpp). */
+void CheckFilterGraphs(class UPurrMatch* Match, class UWorld* World);
 
 /** What the match comes to: set and read by nodes and by C++, while it runs and once it's over (PurrResultTest.cpp). Made: one that is a structure made in the editor. */
 void CheckResult(class UPurrMatch* Match, class UWorld* World);
@@ -139,6 +151,12 @@ void CheckOldSave(class UPurrMatch* Match, class UWorld* World);
 
 /** Every math node a simulated graph may have, held to Unreal's own function. */
 void CheckNodes(class UPurrMatch* Match, class UWorld* World);
+
+/** Every setting Unreal's Details have for what the match plays: it's the match's, or said to do nothing there (PurrSettingsTest.cpp). */
+void CheckSettings(class UWorld* World);
+
+/** ...and for an Animation Blueprint, its animations and the mesh that plays them (PurrAnimSettingsTest.cpp). */
+void CheckAnimSettings(class UWorld* World);
 
 /** What a Blueprint's Event Tick may not do to the match, said on its nodes. */
 void CheckEventGraphs(class UWorld* World);

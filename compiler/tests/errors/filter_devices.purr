@@ -1,0 +1,6 @@
+// expect: a filter can't take 'Devices'
+// expect: it only reads the match and the player's camera, 'PurrPlayerCamera.Of(player)'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, Devices devices, PlayerID player) { return enemy.target == player; }

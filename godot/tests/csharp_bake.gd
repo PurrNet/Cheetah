@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_big_meshes()
 	_six_dof()
 	_joint_goes_with()
+	_one_tree_of_two()
 	_spawned_pin()
 	_joints_refused()
 	_mirrored()
@@ -64,6 +65,7 @@ func _initialize() -> void:
 	_tick_rate()
 	_settings_in_code()
 	_baked_ground()
+	_nodes_by_path()
 	_ground_where_others_move()
 	_agents()
 	_obstacles()
@@ -156,6 +158,33 @@ func _baked_ground() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
+
+
+# Nodes that code finds by their paths (PurrLowerNode): from the script's own, in its component's fields, and from the scene's
+# root, in GodotReached
+func _nodes_by_path() -> void:
+	var root := Node3D.new()
+	for name: String in ["Lever", "Door", "Mark", "Other"]:
+		var node := Node3D.new()
+		node.name = name
+		root.add_child(node)
+	root.get_node("Lever").set_script(_script("res://Lever.cs", "extends Node3D\n"))
+	var find := func(name: String, path: String, maybe := false) -> Dictionary: return {"name": name, "path": path, "file": "Lever.cs", "line": 5, "type": "Node3D", "maybe": maybe}
+	var lever := {"name": "Lever", "file": "Lever.cs", "requires": [], "fields": [], "found": [find.call("godot_node_0", "../Door"), find.call("godot_node_1", "../Nobody")]}
+	var bake := PurrBuildCSharp.new()
+	PurrBuildCSharp._reached = [{"path": "Mark", "file": "Lever.cs", "line": 6, "type": "Node3D"}]
+	var nodes := []
+	var main := PurrLower.main_scene_path()
+	bake._read_scene(root, {"res://lever.cs": lever}, {"Lever": lever}, [], nodes, [], [])
+	bake._settle(nodes, [], {}, PurrLowerCarried.moves(""), main)
+	bake._navigation = PurrBuildNavigation.new()
+	var purr := bake._emit_scene_purr("component Lever\n{\n    Entity godot_node_0;\n    Entity godot_node_1;\n}\n", nodes, [], [], [], [], "3d")
+	_check("a node found by its path is in the match, and no other", purr.contains("// Door") and purr.contains("// Mark") and not purr.contains("// Other"), purr)
+	_check("...its script's, and the scene's root's", purr.contains("godot_node_0 = node_1") and purr.contains("reached.at_Mark = default;") and purr.contains("reached.at_Mark = node_2;"), purr)
+	bake._link_rays(root, nodes, [], main)
+	_check("...and a path that names none is said", bake.diagnostics.any(func(d: Dictionary) -> bool: return d.code == "PGC0209" and d.line == 5 and "`GetNode(\"../Nobody\")` names no node in" in d.message), str(bake.diagnostics))
+	PurrBuildCSharp._reached = []
+	root.free()
 
 
 # A region stays part of the ground around it, though code moves other nodes, as a GDScript game's does (navigation_cases.gd): it
@@ -649,6 +678,14 @@ func _settings_in_code() -> void:
 			and other[0].begins_with("Max Players (8) in Project Settings > Cheetah does nothing, because"), str(agreed) + str(other))
 	for name: String in had:
 		ProjectSettings.set_setting(name, before[name])
+	var range_before: Variant = ProjectSettings.get_setting(PurrBuild.PREDICTION_RANGE)
+	ProjectSettings.set_setting(PurrBuild.PREDICTION_RANGE, 40.5)
+	var ranged := PurrBuildCSharp.new()._emit_scene_purr("component A\n{\n}\n", [], [], [], [], [], "none")
+	var left := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
+	var has := PurrBuildCSharp.settings_unused("settings\n{\n    predictionRange = 40.5;\n}", false)
+	ProjectSettings.set_setting(PurrBuild.PREDICTION_RANGE, range_before)
+	_check("a prediction range is the game's, and one that settings in code put out of use is said", ranged.contains(" predictionRange = 40.5;") and left.size() == 1 \
+			and left[0].begins_with("Prediction Range (40.5) in Project Settings > Cheetah does nothing, because") and has.is_empty(), ranged + str(left) + str(has))
 	Engine.physics_ticks_per_second = 30
 	var slower := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n}", false)
 	var same := PurrBuildCSharp.settings_unused("settings\n{\n    tickRate = 60;\n}", false)
@@ -1056,6 +1093,41 @@ func _six_dof() -> void:
 		lines.is_empty() and build.diagnostics.size() == 1 and build.diagnostics[0].code == "PGD0076"
 			and build.diagnostics[0].message.contains("MissingBody"), str(build.diagnostics))
 	bob.free()
+
+
+# Two of one name that share an AnimationTree and have other clips each play their own
+func _one_tree_of_two() -> void:
+	var root := Node3D.new()
+	var tree := AnimationNodeStateMachine.new()
+	var walk := AnimationNodeAnimation.new()
+	walk.animation = "walk"
+	tree.add_node("Walk", walk)
+	tree.resource_path = "res://guards.tres"
+	for length: float in [1.0, 2.0]:
+		var side := Node3D.new()
+		side.name = "Side%d" % length
+		root.add_child(side)
+		var guard := AnimatableBody3D.new()
+		guard.name = "Guard"
+		_shape_3d(guard, BoxShape3D.new())
+		side.add_child(guard)
+		var clips := AnimationLibrary.new()
+		clips.add_animation("walk", Animation.new())
+		clips.get_animation("walk").length = length
+		var player := AnimationPlayer.new()
+		player.add_animation_library("", clips)
+		var plays := AnimationTree.new()
+		plays.active = false
+		plays.tree_root = tree
+		for child: Node in [Skeleton3D.new(), player, plays, PurrAnimator.new()]:
+			guard.add_child(child)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, {}, {}, [], nodes, [], [])
+	var names := nodes.map(func(n: Dictionary) -> String: return n.animator_desc.get("purr_name", ""))
+	var lengths := nodes.map(func(n: Dictionary) -> Array: return n.animator_desc.get("clips", []).map(func(clip: Dictionary) -> float: return clip.length))
+	_check("two of one name that share an AnimationTree have a controller each", names.size() == 2 and names[0] != "" and names[1] == names[0] + "_2" and lengths == [[1.0], [2.0]], str([names, lengths]))
+	root.free()
 
 
 # What a joint goes with has a variable for it, and one that nothing uses is a warning about a game that is right
@@ -1721,6 +1793,9 @@ var stats__own := 6
 		+ "worth = [Duel.Team(2): 0.5], stats = Duel.Stats { armor = 3.5, inner = Duel.Inner { small = 8 } }, spare_ = 5, stats__own = 6 }"
 	_check("a .purr component's node in a C# game: its component, with every kind of value the Inspector set",
 		build.diagnostics.is_empty() and nodes.size() == 1 and written.contains(wanted), str(build.diagnostics) + written)
+	var held: Dictionary = PurrBuildCSharp._read_chain(root, own, by_path.values()[0], by_path, {}, shapes, {})[0]
+	_check("...and what an animation can set of it, the fields of a struct each by its own name", held.typed.get("stats__inner__small") == ["stats.inner.small", "", false]
+		and held.typed.get("stats__own") == ["stats__own", "", false] and held.typed.get("at") == ["at", "", false] and not held.typed.has("stats"), str(held.typed))
 	root.free()
 
 

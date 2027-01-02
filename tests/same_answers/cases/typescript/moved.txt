@@ -385,7 +385,7 @@ export class It extends Simulated {
         for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
 }
 
-### CopyLoopPutsOneIn: refused PTS0002
+### CopyLoopPutsOneIn
 type ItSlot = { count: i32 };
 class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
 type ItRow = { items: ItSlot[] };
@@ -973,7 +973,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { for (const n of [...this.nums]) { if (n === 4) this.nums = [7]; this.total = this.total * 10 + n; } this.out.push(`t ${this.total}`); for (const z of this.nums) this.out.push(`n ${z}`); }
 }
 
-### NumbersCopyLoopReverses: refused PTS0002
+### NumbersCopyLoopReverses
 type ItRow = { nums: i32[] };
 export class It extends Simulated {
     out: string[] = []; nums: i32[] = [4, 3, 5]; rows: ItRow[] = [{ nums: [3, 4] }, { nums: [6, 7] }]; at: i32 = 0; total: i32 = 0; ticks: i32 = 0;

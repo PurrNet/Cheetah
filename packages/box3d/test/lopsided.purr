@@ -1,0 +1,122 @@
+using Box3D;
+
+// Spinning bodies whose weight is off their place (lopsided_test.c), in no gravity: made with the scene, each going (3, 1, 2)
+// and spinning, and again by a system in tick 30, when code sets their speeds as they're made (Start). `first` is where the
+// match says each one's center is then, before Box3D has it, and `then` two ticks on, as Box3D has it; the masses the same.
+//
+// In its tenth tick each one's box is wider and in its 15th as it was; in its 20th each is off and in its 25th on again.
+scene Main { }
+
+[Before(PhysicsStages.Step)]
+singleton Lopsided
+{
+    List<Entity> made;
+    int tick;
+}
+
+[Before(PhysicsStages.Step)]
+component Grows
+{
+    float3 from; // Its box's size, where that changes,
+    float3 to;   // ...and the other
+    bool set;    // Its speed is set as it's made, (-2, 5, 1)
+    int age;
+    float3 first;
+    float3 placed; // ...in the world
+    float3 then;
+    float firstMass;
+    float thenMass;
+}
+
+List<float3> Wedge()
+{
+    return [float3(0, 0, 0), float3(2, 0, 0), float3(0, 1, 0), float3(0, 0, 3)];
+}
+
+Entity Add(mut World world, int kind, int row, bool set)
+{
+    mut var at = Body { position = float3(kind * 20, 0, row * 40), rotation = quaternion.AxisAngle(float3(0, 1, 0), 0.5), velocity = float3(3, 1, 2),
+                        angularVelocity = float3(1, 4, -2) };
+    var box = Box { size = float3(1, 1, 1), offset = float3(1, 0, 0) };
+    var grows = Grows { from = box.size, to = float3(2, 1, 1), set = set };
+    // One shape
+    if (kind == 0) return Spawn(at, box, grows);
+    if (kind == 1) return Spawn(at, Sphere { radius = 0.5, offset = float3(0.3, 0.7, -1), density = 3 }, Grows { set = set });
+    if (kind == 2) return Spawn(at, Capsule { radius = 0.25, height = 2.5, offset = float3(1, 2, 0.5), rotation = quaternion.AxisAngle(float3(1, 0, 0), 0.4) }, Grows { set = set });
+    if (kind == 3) return Spawn(at, HullCollider { vertices = Wedge(), scale = float3(1, 2, 1), offset = float3(0, 0.5, 0), density = 300 }, Grows { set = set });
+    // Two, of their own densities: on the body, and one on a part of it
+    if (kind == 4) return Spawn(at, box, Sphere { radius = 0.5, density = 7000 }, grows);
+    if (kind == 5)
+    {
+        var whole = Spawn(at, Box { density = 2000 }, Grows { from = float3(1, 1, 1), to = float3(2, 2, 2), set = set });
+        Spawn(Part { of = whole }, Box { size = float3(0.5, 3, 1), offset = float3(-2, 1, 0), density = 300 });
+        return whole;
+    }
+    // Sized by its Transform's scale (MadeAt)
+    if (kind == 6) return Spawn(Transform { localScale = float3(2, -3, 1) }, at, Box { size = float3(1, 2, 1), offset = float3(1, 1, 0) }, MadeAt { }, Grows { set = set });
+    // Its mass its own, and its center
+    if (kind == 7)
+    {
+        at.mass = 5;
+        return Spawn(at, box, grows);
+    }
+    if (kind == 8)
+    {
+        at.automaticCenterOfMass = false;
+        at.centerOfMass = float3(0.5, 1, 0);
+        return Spawn(at, box, grows);
+    }
+    // Shapes that weigh nothing in it: a sensor, one that's off, one that's kept from everything, and a part that's off
+    if (kind == 9)
+    {
+        var odd = Spawn(at, box, Sphere { radius = 2, sensor = true }, Capsule { offset = float3(0, 2, 0), off = true }, grows);
+        Spawn(Part { of = odd }, Box { offset = float3(0, 5, 0), density = 9000 }, Off);
+        Spawn(Part { of = odd }, Box { offset = float3(0, 5, 0), density = 9000 }, CollisionFilter { category = 0, mask = 0 });
+        return odd;
+    }
+    // Many, which are summed in another order than Box3D's: near to the last bits
+    var many = Spawn(at, Capsule { radius = 0.25, height = 2.5, offset = float3(1, 2, 0), density = 2000 }, box, Sphere { radius = 0.7, offset = float3(-1, 0, 0) }, grows);
+    Spawn(Part { of = many }, Box { offset = float3(0, 5, 0), density = 1700 });
+    Spawn(Part { of = many }, HullCollider { vertices = Wedge() });
+    return many;
+}
+
+event(EarlySpawned) Setup(with Main, mut World world, mut Physics physics, mut Lopsided all)
+{
+    physics.gravity = float3(0, 0, 0);
+    for (int kind = 0; kind < 11; kind++) all.made.Add(Add(world, kind, 0, false));
+}
+
+event(Spawned) Start(mut Body body, mut Grows grows, Physics physics)
+{
+    grows.first = physics.LocalCenterOf(body);
+    grows.placed = physics.CenterOf(body);
+    grows.firstMass = physics.MassOf(body);
+    if (!grows.set) return;
+    body.velocity = float3(-2, 5, 1);
+    body.angularVelocity = float3(0, -3, 1);
+}
+
+[Before(PhysicsStages.Step)]
+system Play(mut World world, mut Lopsided all)
+{
+    all.tick += 1;
+    if (all.tick != 30) return;
+    for (int kind = 0; kind < 11; kind++) all.made.Add(Add(world, kind, 1, true));
+}
+
+[Before(PhysicsStages.Step)]
+system Grow(mut Grows grows, Body body, Physics physics, mut World world)
+{
+    grows.age += 1;
+    if (grows.age == 2)
+    {
+        grows.then = physics.LocalCenterOf(body);
+        grows.thenMass = physics.MassOf(body);
+    }
+    if (grows.age == 20) this.Add(Off);
+    if (grows.age == 25) this.Remove(Off);
+    if (grows.to.x == 0 || (grows.age != 10 && grows.age != 15)) return;
+    float3 size = grows.age == 10 ? grows.to : grows.from;
+    world.Edit<Box>(this, box) { box.size = size; }
+}

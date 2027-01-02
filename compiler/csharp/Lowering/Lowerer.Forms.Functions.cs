@@ -145,7 +145,7 @@ namespace PurrNet.Cheetah.CSharp
                     case SimpleNameSyntax id when model.GetSymbolInfo(id).Symbol is ISymbol symbol && !symbol.IsStatic
                         && (symbol is IFieldSymbol || symbol is IPropertySymbol || symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary } || symbol is IEventSymbol)
                         && !(id.Parent is MemberAccessExpressionSyntax access && access.Name == id) && !(id.Parent is MemberBindingExpressionSyntax)
-                        && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && set.Parent is InitializerExpressionSyntax):
+                        && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && SetsMember(set)):
                         return Refuse(id, $"use the class member `{id.Identifier.ValueText}`");
                     case MemberAccessExpressionSyntax m when model.GetTypeInfo(m.Expression).Type is INamedTypeSymbol type && IsIdentity(type):
                         return Refuse(m, $"use the entity `{m.Expression}`");
@@ -260,7 +260,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(0, LiftedSignature(f));
                 Line(0, "{");
                 if (lf.ExpressionBody != null)
-                    ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1);
+                    WholeBody(lf.ExpressionBody, 1, () => ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1));
                 else if (lf.Body != null)
                     WholeBody(lf.Body, 1, () => Statements(lf.Body.Statements, 1));
                 Line(0, "}");

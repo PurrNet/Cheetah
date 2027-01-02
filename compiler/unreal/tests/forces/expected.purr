@@ -28,6 +28,15 @@ component ATaker
     int Asked = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
 [Tick]
 system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, Box3D.Physics purrPhysics, mut World purrWorld)
 {
@@ -299,6 +308,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -402,12 +413,8 @@ component UnrealCentered
     bool set;
 }
 
-// In the step, once its shapes are on it and before what it weighs is told Box3D
-[Stage(Box3D.PhysicsStages.Step, 18)]
-system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
+void UnrealPutCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
 {
-    if (center.set || body.id == 0 || body.type == Box3D.BodyType.Static) return;
-    if (!center.known && physics.stamp == 0) return; // Where its shapes center it is known once a step was taken
     if (!center.known) center.own = physics.LocalCenterOf(body, true);
     center.known = true;
     center.set = true;
@@ -415,8 +422,29 @@ system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCenter
     body.centerOfMass = center.own + center.by;
 }
 
+// As it's made, with what its shapes weigh (Box3D's WeighEarly)
+event(Spawned) UnrealCenterMade(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
+{
+    if ((body.weighed & 8) != 0) UnrealPutCenter(physics, body, center);
+}
+
+// In the step, once its shapes are on it and before what it weighs is told Box3D
+[Stage(Box3D.PhysicsStages.Step, 18)]
+system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
+{
+    if (center.set || body.id == 0 || body.type == Box3D.BodyType.Static) return;
+    if (!center.known && physics.stamp == 0) return; // Where its shapes center it is known once a step was taken
+    UnrealPutCenter(physics, body, center);
+}
+
 string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
 string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
 string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
 string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
 string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+

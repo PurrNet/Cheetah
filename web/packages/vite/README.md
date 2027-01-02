@@ -31,6 +31,7 @@ export default defineConfig({
 | `tickRate` | `60` | Match ticks per second, a whole number of at least 1 |
 | `maxPlayers` | `16` | Most players in a match, the host included. The next one to join is refused with the reason `"full"` |
 | `title` | `package.json`'s `name` | The game's name |
+| `pixels` | `false` | For 2D games: the match counts in the page's pixels, y down, as Phaser and PixiJS do. A sprite's place on the page is its place in the match, and a meter is 100 pixels to `Physics2D` |
 | `mode` | `"debug"` for `vite dev`, `"distribution"` for `vite build` | `"debug"`, `"release"` (optimized, keeps names) or `"distribution"` (optimized and smallest) |
 | `timeout` | `5` | Seconds a silent player stays in the match before they're dropped, and that players wait for a silent host. A whole number from 2 to 3600 |
 | `lateJoiners` | `"checked"` | How a player who joins a [Consensus](https://purrnet.github.io/Cheetah/consensus.html?engine=web#late-joiners) match under way gets its state. `"checked"`: their page plays every tick since the start itself, so a cheater can't give them a false one, and takes a player's copy only if that would take longer than `lateJoinLimit`. `"always-checked"` never takes a copy. `"never-checked"` takes one right away, for the fastest joins |
@@ -72,7 +73,7 @@ Keep the generated file out of source control. The shared code runs in the simul
 
 ## Matching the browser build
 
-`npx purr-server build` and `npx purr-server run` read `title`, `tickRate`, `maxPlayers`, `timeout`,
+`npx purr-server build` and `npx purr-server run` read `title`, `pixels`, `tickRate`, `maxPlayers`, `timeout`,
 `maxRewind`, `prediction`, `predictionRange`, `earlyInputs`, `hostMigration`, `propagateOwnership` and `authenticator` from the production build's `purr(...)` in Vite config.
 Explicit command-line or `buildDedicatedServer` options take precedence. Keep the simulation settings
 identical on both sides so the server accepts the browser's build.

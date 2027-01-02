@@ -5,6 +5,7 @@ type Slot = { id: i32; weight: number; name: string };
 export class Unit extends Simulated {
     hp: i32 = 10;
     heal() { this.hp += 1; }
+    pop() { this.hp = 0; }
 }
 
 export class Squad extends Simulated {
@@ -26,6 +27,10 @@ export class Squad extends Simulated {
 
     @simulate tick() {
         const limit: i32 = 3;
+
+        // (A unit's own, by a name that lists have one by too)
+        for (const u of this.units) u.pop();
+        this.units.forEach(u => u.pop());
 
         // Whether some, or every one, of them; how many, with no list made to count them
         this.any = this.scores.some(s => s > limit) && this.scores.every(s => s >= 0);
@@ -94,6 +99,26 @@ export class Squad extends Simulated {
         });
         this.total += odd.length;
         for (const unit of this.units.filter(u => u.hp > 0)) unit.heal();
+
+        // Loops over what a list's filter, sort or slice gives, whose lines change the list's own
+        for (const s of this.slots.filter(s => s.weight > 1)) s.weight -= 1;
+        for (const s of [...this.slots].sort((a, b) => b.weight - a.weight).slice(0, 3)) s.id = this.total++;
+        this.slots.filter(s => s.weight < 0).forEach(s => { this.slots.splice(this.slots.indexOf(s), 1); });
+
+        // One of the list's own that a line picks, or that a let has after a loop, changed and then taken out
+        const top = [...this.slots].sort((a, b) => b.weight - a.weight)[0];
+        if (top) top.weight -= 1;
+        let light = this.slots[0]!;
+        for (const s of this.slots) if (s.weight < light.weight) light = s;
+        light.weight += 1;
+        this.slots = this.slots.filter(s => s !== light);
+
+        // ...and in the line that picks it, and the objects of a list that the loop's line makes
+        [...this.slots].sort((a, b) => a.weight - b.weight)[0]!.weight += 1;
+        for (const s of this.scores.map(n => ({ id: n, weight: 1, name: "" }))) {
+            s.weight += this.slots.length;
+            this.slots.push(s);
+        }
 
         // One in another's
         this.any = this.scores.some(s => this.slots.some(one => one.id === s));

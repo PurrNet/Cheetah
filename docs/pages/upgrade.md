@@ -229,6 +229,67 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
+:::unity godot godot-csharp unreal
+## From 0.60 and older
+
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+:::
+
+:::unity
+**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
+too. Take out the code that made up for it.
+
+**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
+later. A state's `length` now counts its speed, as in Unity.
+:::
+
+:::godot godot-csharp
+**A 2D body whose node you turn off and on** now goes on at the speed it had, as in Godot, and no longer starts still. To stop
+it, set its `linear_velocity` and `angular_velocity` (`LinearVelocity` and `AngularVelocity` in C#) to zero.
+
+**An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
+in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+:::
+
+:::unreal
+**Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
+yourself, give the one you want the lower **Priority Order**.
+
+**An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
+the same curve added up. Take out what made up for it.
+:::
+
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
+:::unity
+**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
+the second `Animator` or the script that played them.
+:::
+
+:::godot godot-csharp
+**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
+second `AnimationPlayer` or the script that played it.
+
+**A blend space's animations** now go on as its **Sync Mode** says, as in Godot, where the match always kept them in step. To
+keep that, set Sync Mode to **Cyclic Mutable**. In Godot 4.5 and 4.6, turn **Sync** on and make the animations the same length.
+**Blend Mode** now counts too.
+
+**An `AnimationTree`'s saved parameters** (a blend position, a condition) are now what the match starts with, where it started
+with 0 and off. Set them in the Inspector to what your game begins with.
+:::
+
+:::web
+**`new Bullet(...)` and `Bullet.spawn({ ... })`** now create the whole entity when a `defineEntity` has the class, with its body,
+its colliders and its other classes, where they created an object without them before. If two or more have it, both are an
+error: spawn the one you mean, like `BulletEntity.spawn({ ... })`. To keep an object without a body, give it an entity of its
+own, `export const Ghost = defineEntity({ bullet: Bullet })`, and call `Ghost.spawn({ ... })`.
+
+**A `rotation` given to the `spawn` of an entity with a 2D body** now turns it. Before, it did nothing.
+:::
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -247,6 +308,11 @@ send it to an object there instead, or check the distance in the handler. What r
 :::
 
 :::unity
+**Two Physics Materials** now mix as their **Friction Combine** and **Bounce Combine** say, as in Unity, in 3D and 2D. In 3D
+that's the average of the two unless you set it, so bodies slide a little differently, and a ball bounces half as much off a
+floor with no material. Set the ball's Bounce Combine to **Maximum** for the bounce it had. A match saved or recorded before
+the update goes on by the old rule.
+
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 
@@ -274,15 +340,84 @@ hit can go.
 **A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
 object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
 out first with `SetParent(null)`.
+
+**A `CharacterController`'s Material** now counts for what touches it, as in Unity, where it had a friction of 0.6 and no bounce.
+
+**More project settings** now count where you changed them: Physics' **Sleep Threshold**, and Physics 2D's **Linear Sleep
+Tolerance** and **Max Translation Speed**.
+
+**An Animator now starts in its default state**, as in Unity, where it followed an **Entry** transition whose conditions held at
+the start. Entry transitions still count each time the state machine is entered later. From Unity 6.4 the controller's
+**Evaluate Transitions On Start** decides.
+
+**Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
+layer under it, both as in Unity.
+
+**The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
+Layers** or **IK Pass**. Nothing plays differently.
 :::
 
 :::godot godot-csharp
+**Two bodies that touch** now mix their materials as in Godot: the lower **Friction** counts, their **Bounce** adds up, and
+**Rough** and **Absorbent** work. A 3D body with no material has a friction of 1, where it had 0.6. So bodies slide and bounce
+differently: set the Friction and Bounce you want on both. A match saved or recorded before the update goes on by the old
+rule.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.
 
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
+
+**Constant Linear** and **Constant Angular Velocity** of a static or animatable body, and a tile's **Linear Velocity**, now work:
+what's on it is carried, as in Godot. If your code pushed what's on a belt to make up for it, take that out, or it goes twice
+as fast.
+
+**A `Skeleton3D`'s Motion Scale**, a bone that's off and **Show Rest Only** now count in the match, as in Godot. A hitbox on a
+bone goes where you see the bone, and root motion goes as far.
+
+**A `TileMapLayer` that's off** no longer has a body in the match.
+
+**The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
+With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
+
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**,
+and of an animation that sets one, such as a hitbox's `disabled`. Nothing plays differently.
+:::
+
+:::unreal
+**Two Physical Materials** now mix as their **Combine Modes** say, as in Unreal. That's the average of the two unless you set
+it, so bodies slide a little differently, and a ball bounces less off a floor of the default material. Set the ball's
+Restitution Combine Mode to **Max** for the bounce it had. A match saved or recorded before the update goes on by the old rule.
+
+**Kill Z** (World Settings) now works: an Actor that physics or its character movement takes below it is destroyed, as in
+Unreal, where it fell on before. A level that doesn't set it has Unreal's own, 10 km down. Untick **Enable World Bounds
+Checks** to let things fall on.
+
+**Generate Overlap Events** now counts, as in Unreal: a trigger hears a component only where both have it on. A Skeletal Mesh
+has it off by default, so hit bones that came into a trigger before no longer do until you turn it on. The build warns of a
+trigger and of hit bones that nothing is told of.
+
+**Which notifies the match hears** is now what the animation says, as in Unreal:
+
+- Of a blend space, those of the animation that shows most. Set its **Notify Trigger Mode** to **All Animations** to hear
+  the others.
+- Of an evaluator, none while its **Teleport to Explicit Time** is on, as it is by default. Turn it off to hear those on the way.
+- A notify's **Trigger Weight Threshold** and **Trigger on Follower** count.
+
+**A transition from a state to itself** is taken where its **Allow Inertialization for Self Transitions** is on. And root motion
+that turns an Actor turns it all the way while its animation blends in, as in Unreal.
+
+**A Landscape with a Collision Mip Level above 0** has its ground exactly where Unreal has it. And hit bones keep their size
+where **Skip Scale from Animation** is on, or where the mesh is scaled differently along its axes.
+
+**A constraint's Angular Rotation Offset and Scale Linear Limits** now count, as in Unreal. So do a collision shape's own
+**Collision Enabled** and **Contribute to Mass**. A linear limit with **Soft Constraint** on and no stiffness or damping holds
+nothing. Untick Soft Constraint to keep the limit.
+
+**The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
+Scale**. Nothing plays differently.
 :::
 
 :::web

@@ -1,0 +1,18 @@
+// expect: a mesh can't start with an object's value
+// expect: write the number, or a constant
+struct Gem { int power; }
+const Gem RUBY = Gem { power = 3 };
+
+struct Corner { float3 position; int glow = RUBY.power; }
+asset Mesh<Corner> quad = "../e2e/assets/meshes/quad.glb";
+
+component Holder { Gem gem; int n; }
+
+system Go(mut Holder holder)
+{
+    holder.gem = RUBY;
+    holder.n = quad.vertices.count;
+}
+
+scene Main { }
+// plain values: Corner

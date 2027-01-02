@@ -67,7 +67,7 @@ static map_component physics_components[PHYSICS_KINDS];
 #define PHYSICS_TYPE "@type"   // A 2D component's key, as the bake names it, and the key of a body or a wheel of Unity's own
 #define PHYSICS_TWIN "@twin"   // The package's class one of its own was read from ("PurrRigidbody"), which the record lists it by
 #define PHYSICS_FROM "@from"   // The GUID of the file whose document it is: what it's said of there, and only there
-#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of
+#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of, on it or its SpriteRenderer
 #define PHYSICS_TWICE "@twice" // "1" where the object has two of a kind that isn't a shape: the first in the Inspector is read
 
 // A kind's name as a message says it: the package's class where the match's is one (PurrRigidbody, PurrHingeJoint)
@@ -252,7 +252,7 @@ static bool physics_component(const map_component *c)
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
            || c == &chunk_viewer_component || c == &car_component || c == &controller_2d_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
            || navmesh_place(c) >= 0 // (each baked like physics)
-           || animated_component(c); // (and these two not at all)
+           || animated_component(c) || c == &unitys_sprite; // (and these three not at all)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a
@@ -354,25 +354,23 @@ static void physics_read(struct expansion *x)
 
 static bool physics2d_tiles(const owned *o, const char *path);
 
-// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID; a
-// MeshCollider's mesh kept in the instance's own file (`file`), as that file's
+// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID (0 for
+// None); a MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
     const char *was = get_flat(o, path);
     if (physics2d_tiles(o, path) && !(was && strcmp(was, value) == 0)) set_flat(o, PHYSICS_TILED, file);
-    char guid[33];
+    char guid[33], at[512], number[32];
     const int64_t id = yaml_reference(reference, guid);
-    if (!id && !guid[0]) {
+    snprintf(at, sizeof at, "%s.fileID", path);
+    if (!id && !guid[0] && !get_flat(o, at)) { // No reference
         set_flat(o, path, value);
         return;
     }
-    char at[512];
-    char number[32];
-    snprintf(at, sizeof at, "%s.fileID", path);
     snprintf(number, sizeof number, "%lld", (long long)id);
     set_flat(o, at, number);
     snprintf(at, sizeof at, "%s.guid", path);
-    set_flat(o, at, !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
+    set_flat(o, at, id && !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
 }
 
 static const owned *physics_owned(const node *n, const physics_kind kind)
@@ -656,9 +654,9 @@ static bool physics_switched(const node *n)
 }
 
 // Whether code may turn on a 3D collider that is off in the Inspector: a class of its object's, or code that switches
-// another object's (every_collider). It's the simulation's all the same then, made off, a filter of no category and no
+// another object's (every_collider), or a clip. It's the simulation's all the same then, made off, a filter of no category and no
 // mask (physics_write), and weighs what a trigger does (physics_weightless)
-static bool physics_switchable(const node *n) { return every_collider.switches_3d || physics_switched(n); }
+static bool physics_switchable(const node *n) { return every_collider.switches_3d || n->clip_switches || physics_switched(n); }
 
 // Whether each of the object's 3D colliders is an entity of its own, the first of them the object's: where code turns
 // one off, makes one a trigger, or asks which of them is one
@@ -696,6 +694,8 @@ typedef struct physics_laid {
 } physics_laid;
 
 static const owned *physics_controller(const node *n);
+static int physics_mixed(const node *n, const owned *o);
+static project *meshes_project(void); // The bake's (unity_meshes.inc)
 
 // The object's, by kind, or in the Inspector's order where each is an entity of its own, into `out` (freed by the
 // caller): how many
@@ -727,6 +727,13 @@ static int physics_lay(const node *n, physics_laid **out)
             a->collider += other < place || (other == place && j < i);
         }
         if (apart) a->own = a->collider == 0;
+    }
+    // An entity's Mixing is all its shapes', so a collider that mixes otherwise than its first is a part of its own
+    int mixed = -1;
+    for (int i = 0; !apart && i < count; i++) {
+        const int as = (*out)[i].own ? physics_mixed(n, (*out)[i].o) : -1;
+        if (mixed < 0) mixed = as;
+        else if (as >= 0 && as != mixed) (*out)[i].own = false;
     }
     for (int i = 1; apart && i < count; i++) {
         const physics_laid moved = (*out)[i];
@@ -863,7 +870,7 @@ static bool physics_hears(const node *n, const unsigned touches)
 // Transforms or gives them a parent, or a body is under one that goes another way (body_carried), its "partsMovedSource"
 // where a collider may go on its body or be sized (unity_moved.inc), its "partsOffsetSource" where code sets such a one's
 // Offset, its "partsSizedSource" where code sets one's own size, and its "boneSource" where a body is on an animated bone
-// (body_at_bone). A game with none has the glue it always had, byte for byte
+// (body_at_bone), which BODIES_ON_BONES tells the others. A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -880,8 +887,8 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const char *bone = (three ? p->bone_bodies_3d : strcmp(lower, "box2d") == 0 && p->bone_bodies_2d) ? g->bone : NULL;
     if (!hears && !switched && !moved && !parts_moved && !bone) return glue;
     text t = {0};
-    putf(&t, "%s%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
-         parts_moved && offset ? offset : "", own_size ? own_size : "", bone ? bone : "");
+    putf(&t, "%s%s%s%s%s%s%s%s%s", bone ? "#define BODIES_ON_BONES\n" : "", glue, hears ? hears : "", switched ? switched : "",
+         moved ? moved : "", parts_moved ? parts_moved : "", parts_moved && offset ? offset : "", own_size ? own_size : "", bone ? bone : "");
     free(glue);
     return t.s;
 }
@@ -959,7 +966,7 @@ static double physics_volume_of(const node *n, const owned *o, const physics_kin
 // body saved off has what it will once code turns it on
 static double physics_volume(const node *n, const node *body, const bool triggers)
 {
-    if (physics_unity_only(n) || (n != body && (!n->active || physics_owned(n, PHYSICS_RIGIDBODY)))) return 0;
+    if (physics_unity_only(n) || (n != body && (!turned_on(n) || physics_owned(n, PHYSICS_RIGIDBODY)))) return 0;
     double v = 0;
     for (int k = PHYSICS_BOX; k <= PHYSICS_TERRAIN; k++) {
         const owned **all;
@@ -1006,60 +1013,115 @@ static double physics_material_value(const yaml_document *d, const char *now, co
     return yaml_number(d->body, now, yaml_number(d->body, before, otherwise));
 }
 
-// Unity's default where a collider names none: a friction of 0.6 (static and dynamic), no bounce, both averaged
-static physics_material physics_material_of(const emitter *e, const owned *o)
+static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f);
+
+#define PACKAGES_SLEEP_SPEED 0.05 // Box3D.BodySettings.sleepSpeed's own, and Box2D.Body's
+static const struct physics_defaults *physics_defaults_of(project *p, const bool flat)
 {
-    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
-    const int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
-    const char *guid = get_flat(o, "m_Material.guid");
-    if (id == 0) return m;
-    asset *a = guid ? asset_of_kind(e->p, guid, META_MATERIAL) : NULL;
-    const yaml_file *f = a ? yaml_of(e->p, a) : NULL;
+    struct physics_defaults *all = &p->physics_defaults[flat];
+    if (all->read) return all;
+    yaml_file f;
+    const yaml_node *settings = physics_settings_read(p, flat ? "Physics2DSettings.asset" : "DynamicsManager.asset", &f);
+    const yaml_node *material = yaml_get(settings, "m_DefaultMaterial");
+    all->material = strtoll(yaml_text(material, "fileID", "0"), NULL, 10);
+    snprintf(all->guid, sizeof all->guid, "%s", yaml_text(material, "guid", ""));
+    // Linear Sleep Tolerance is that speed. Sleep Threshold is an energy by mass, of the speeds of a fifth of a second's steps
+    // added up, ten at Unity's rate (measured: at 0.5 a body sleeps below 0.1 m/s). The packages' own speed is above both of
+    // Unity's, so a setting that was raised never makes a body sleep later
+    const double own = flat ? 0.01 : 0.005;
+    const double set = fmax(yaml_number(settings, flat ? "m_LinearSleepTolerance" : "m_SleepThreshold", own), 0);
+    const double slow = flat ? set : sqrt(2 * set) / 10;
+    all->sleep_speed = fabs(set - own) <= own * 1e-5 || (set > own && slow <= PACKAGES_SLEEP_SPEED) ? -1 : slow;
+    yaml_free(&f);
+    all->read = true;
+    return all;
+}
+
+// The project's Default Material of 3D physics, or of 2D's, which a collider has where it names none: its asset's guid, or
+// NULL, where the project names none either and Unity's own default is meant
+static const char *physics_default_material(project *p, const bool flat, int64_t *id)
+{
+    const struct physics_defaults *all = physics_defaults_of(p, flat);
+    *id = all->material;
+    return all->material && all->guid[0] ? all->guid : NULL;
+}
+
+// How slow a body is that may fall asleep, in meters a second, where the project changed that: 0 for never, and -1 where it
+// didn't, which is the package's own then
+static double physics_sleep_speed(project *p, const bool flat)
+{
+    return physics_defaults_of(p, flat)->sleep_speed;
+}
+
+// The Physics Material that is object `id` of the asset `guid`, into `m`: whether it's in the project
+static bool physics_material_at(project *p, const char *guid, const int64_t id, physics_material *m)
+{
+    asset *a = guid ? asset_of_kind(p, guid, META_MATERIAL) : NULL;
+    const yaml_file *f = a ? yaml_of(p, a) : NULL;
     const yaml_document *d = f ? document(f, id) : NULL;
     // Unity 6 writes a PhysicsMaterial, Unity 2022 a PhysicMaterial
-    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) {
-        m.missing = true;
-        return m;
+    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) return false;
+    m->friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
+    m->bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
+    m->friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
+    m->bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
+    m->name = yaml_text(d->body, "m_Name", "");
+    // Box3D has one friction, for what rests and what slides
+    if (!p->quiet && !a->still_said && fabs(physics_material_value(d, "m_StaticFriction", "staticFriction", m->friction) - m->friction) > 1e-6) {
+        a->still_said = true;
+        say_warning_at(a->local, 0, 0, "%s has a Static Friction of its own, which does nothing in the match. Set it to its Dynamic Friction, %g",
+                       m->name, m->friction);
     }
-    m.friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
-    m.bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
-    m.friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
-    m.bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
-    m.name = yaml_text(d->body, "m_Name", "");
+    return true;
+}
+
+// A collider's own material, else the project's Default Material, else Unity's: a friction of 0.6 (static and dynamic), no
+// bounce, both averaged
+static physics_material physics_material_of(project *p, const owned *o)
+{
+    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
+    int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
+    if (id != 0) {
+        if (physics_material_at(p, get_flat(o, "m_Material.guid"), id, &m)) return m;
+        m.missing = true;
+    }
+    const char *guid = physics_default_material(p, false, &id);
+    if (guid) physics_material_at(p, guid, id, &m);
     return m;
 }
 
-// What a material's Minimum or Multiply makes of a pair where Box3D's mixing (the square root of the product of the
-// two frictions, the larger bounce) makes another: said where, against a collider with Unity's default material
-// (which the material's mode then decides, as it ranks above Average), the two are more than 0.1 apart
-static void physics_combines(const emitter *e, const node *n, const owned *o, const physics_kind kind, const physics_material *m)
+// How an entity's shapes mix their friction and bounce with what they touch (the package's Mixing), each by its name in the
+// package's Mix, NULL for Unity's default way, which is written nowhere: a game all of whose materials have it names no
+// Mixing. Where only one of two that touch has one, the other's counts as Unity's default, below it.
+static void mixing_put(emitter *e, const char *package, const char *friction, const char *bounce, const int depth)
 {
-    static const char *const modes[] = {"Average", "Multiply", "Minimum", "Maximum"};
-    char what[256], why[512];
-    const int f = m->friction_combine, b = m->bounce_combine;
-    if (f == PHYSICS_MINIMUM || f == PHYSICS_MULTIPLY) {
-        const double unity = f == PHYSICS_MINIMUM ? fmin(m->friction, 0.6) : m->friction * 0.6;
-        const double box3d = sqrt(fmax(m->friction, 0) * 0.6);
-        if (fabs(unity - box3d) > 0.1) {
-            snprintf(what, sizeof what, "a %s whose Physics Material %s combines friction by %s", physics_keys[kind], m->name,
-                     modes[f]);
-            snprintf(why, sizeof why, "which the simulation doesn't support. Friction against Unity's default material "
-                                      "is %.3g instead of %.3g. Set Dynamic Friction to %.3g to match Unity, or Friction "
-                                      "Combine to Average",
-                     box3d, unity, unity * unity / 0.6);
-            physics_warn(e, n, what, why);
-        }
-    }
-    if ((b == PHYSICS_MINIMUM || b == PHYSICS_MULTIPLY) && m->bounce > 0.1) {
-        snprintf(what, sizeof what, "a %s whose Physics Material %s combines bounciness by %s", physics_keys[kind], m->name,
-                 modes[b]);
-        snprintf(why, sizeof why, "which the simulation doesn't support. It bounces by %.3g against Unity's default "
-                                  "material, where Unity doesn't bounce. Set Bounciness to 0 to match Unity, or Bounce "
-                                  "Combine to Maximum",
-                 m->bounce);
-        physics_warn(e, n, what, why);
-    }
-    (void)o;
+    if (!friction && !bounce) return;
+    indent(&e->out, depth);
+    putf(&e->out, "%s.Mixing { ", package);
+    if (friction) putf(&e->out, "friction = %s.Mix.%s", package, friction);
+    if (bounce) putf(&e->out, "%sbounce = %s.Mix.%s", friction ? ", " : "", package, bounce);
+    puts_(&e->out, " };\n");
+}
+
+// ...a Physics Material's combine mode by that name
+static const char *physics_mix(const int combine)
+{
+    return combine == PHYSICS_MULTIPLY ? "Multiply" : combine == PHYSICS_MINIMUM ? "Minimum" : combine == PHYSICS_MAXIMUM ? "Maximum" : NULL;
+}
+
+// The two modes of a collider's material as one number, 0 for Unity's default; -1 for a trigger, which stops nothing (but
+// where code may make it solid: physics_apart)
+static int physics_mixed(const node *n, const owned *o)
+{
+    if (physics_number(o, "m_IsTrigger", 0) != 0 && !physics_apart(n)) return -1;
+    const physics_material m = physics_material_of(meshes_project(), o);
+    return (physics_mix(m.friction_combine) ? m.friction_combine : 0) | (physics_mix(m.bounce_combine) ? m.bounce_combine << 2 : 0);
+}
+
+static void physics_mixing(emitter *e, const node *n, const owned *o, const int depth)
+{
+    const int mixed = physics_mixed(n, o);
+    if (mixed > 0) mixing_put(e, "Box3D", physics_mix(mixed & 3), physics_mix(mixed >> 2), depth);
 }
 
 static void physics_joints_unsaid(const emitter *e, const node *n);
@@ -1105,13 +1167,12 @@ static void physics_unsaid(const emitter *e, const node *n)
                                    "rotate it under them");
                 continue;
             }
-            const physics_material m = physics_material_of(e, o);
+            const physics_material m = physics_material_of(e->p, o);
             if (m.missing) {
                 char what[96];
                 snprintf(what, sizeof what, "a %s whose Physics Material isn't in the project", physics_keys[k]);
                 physics_warn(e, n, what, "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
             }
-            physics_combines(e, n, o, (physics_kind)k, &m);
         }
         free((void *)all);
     }
@@ -1258,12 +1319,13 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
     }
     if (placed.offset[0] != 0 || placed.offset[1] != 0 || placed.offset[2] != 0) physics_put_vector(&values, "offset", placed.offset);
     if (turns) physics_put_turn(&values, "rotation", placed.q);
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     if (mass && solid && !physics_switchable(n) && physics_weightless(o))
         physics_put(&values, "density", 0); // As Unity's, but where nothing else weighs
     if (physics_number(o, "m_IsTrigger", 0) != 0) puts_(&values, values.n ? ", sensor = true" : "sensor = true");
+    if (clip_shapes_off(n)) puts_(&values, values.n ? ", off = true" : "off = true");
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "Box3D.%s { %s };\n", shape, values.s);
     else putf(&e->out, "Box3D.%s;\n", shape);
@@ -1277,6 +1339,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
 // active object, an entity or not (an object whose only collider is a MeshCollider left out is none), and nothing of what
 // UnityOnlyPhysics keeps Unity's. An inactive object is none of the simulation's, so nothing of it is said.
 static void physics2d_unsaid(const emitter *e, const node *n);
+static void settings_unsaid(const emitter *e, const node *n);
 
 // The name of the body of Unity's own an object has: "Rigidbody" or "Rigidbody2D"
 static const char *physics_unitys_type(const node *n)
@@ -1319,13 +1382,14 @@ static void physics_unitys_said(const emitter *e, const node *n)
 
 static void physics_said(const emitter *e, const node *n)
 {
-    if (!physics_components[0].name || !n->active || physics_owned(n, PHYSICS_UNITY_ONLY)) return;
+    if (!physics_components[0].name || !turned_on(n) || physics_owned(n, PHYSICS_UNITY_ONLY)) return;
     if (physics_unitys_own(n)) {
         physics_unitys_said(e, n);
         return;
     }
     physics_unsaid(e, n);
     physics2d_unsaid(e, n); // Unity's 2D physics (unity_physics2d.inc)
+    settings_unsaid(e, n); // What it has changed that does nothing (unity_settings.inc)
     for (int i = 0; i < n->child_count; i++) physics_said(e, n->children[i]);
 }
 
@@ -1528,9 +1592,11 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     if (body != n) physics_part_hears(e, n, o, "Box3D", true, depth + 1, true); // A part's second of a kind
     if (body != n) active_body(e, n, depth + 1, "Box3D"); // Out of the body above it where its object is off
     physics_shape(e, n, o, kind, body, mass, solid, true, depth + 1);
+    physics_mixing(e, n, o, depth + 1);
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
     animator_bone(e, n, o, kind, mass ? body : NULL, depth + 1, NULL); // On a bone, it follows it (unity_animators.inc)
+    clip_puts_write(e, n, o, depth + 1); // ...and what clips set of it (unity_clip_match.inc)
     indent(&e->out, depth);
     puts_(&e->out, "}\n");
 }
@@ -1558,6 +1624,9 @@ static void physics_controller_write(emitter *e, node *n, const owned *cc, const
     if (r != 0.5) physics_put(&values, "radius", r);
     if (h != 2) physics_put(&values, "height", h);
     if (offset[0] != 0 || offset[1] != 0 || offset[2] != 0) physics_put_vector(&values, "offset", offset);
+    const physics_material m = physics_material_of(e->p, cc); // What a body rubs and bounces on, as it does on any collider
+    if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
+    if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "Box3D.Capsule { %s };\n", values.s);
     else puts_(&e->out, "Box3D.Capsule;\n");
@@ -1743,7 +1812,8 @@ static void physics_write(emitter *e, node *n, const int depth)
         // code reads or sets them (physics_sent), or in a game whose code does another object's (the facts'
         // "locksEveryBody"), has the settings with none locked too, which that code locks
         const long frozen = (long)physics_number(rb, "m_Constraints", 0);
-        if ((frozen & 126) || physics_sent(n, PHYSICS_SETTINGS_NEED) || e->p->locks_every_body) {
+        const double slow = physics_number(rb, "m_IsKinematic", 0) != 0 ? -1 : physics_sleep_speed(e->p, false);
+        if ((frozen & 126) || slow >= 0 || physics_sent(n, PHYSICS_SETTINGS_NEED) || e->p->locks_every_body) {
             static const char *const locks[] = {"lockPositionX", "lockPositionY", "lockPositionZ",
                                                 "lockRotationX", "lockRotationY", "lockRotationZ"};
             text set = {0};
@@ -1751,6 +1821,8 @@ static void physics_write(emitter *e, node *n, const int depth)
             for (int a = 0; a < 6; a++) {
                 if (frozen & (2L << a)) putf(&set, "%s%s = true", set.n ? ", " : "", locks[a]);
             }
+            if (slow == 0) puts_(&set, set.n ? ", sleeping = false" : "sleeping = false");
+            if (slow > 0) physics_put(&set, "sleepSpeed", slow);
             indent(&e->out, depth);
             if (set.n) putf(&e->out, "Box3D.BodySettings { %s };\n", set.s);
             else puts_(&e->out, "Box3D.BodySettings;\n");
@@ -1803,16 +1875,19 @@ static void physics_write(emitter *e, node *n, const int depth)
     physics_laid *all;
     const int count = physics_lay(n, &all);
     bool filtered = cc != NULL, off = false; // (a controller's capsule is under one)
+    const owned *mixes = cc; // Whose material says how they all mix (physics_lay): a controller's capsule is the entity's own
     const physics_laid *first = NULL; // The entity's first collider, and the others' kinds: which follows a bone (animator_bone)
     text others = {0};
     for (int i = 0; i < count; i++) {
         if (!all[i].own) continue;
         physics_shape(e, n, all[i].o, all[i].kind, on, mass, solid, !first, depth);
         filtered = true;
+        if (!mixes && physics_mixed(n, all[i].o) >= 0) mixes = all[i].o;
         off = off || physics_number(all[i].o, "m_Enabled", 1) == 0;
         if (!first) first = &all[i];
         else putf(&others, "%s%s", others.n ? " and " : "", physics_keys[all[i].kind]);
     }
+    if (mixes) physics_mixing(e, n, mixes, depth);
     if (filtered) physics_filter(e, n, off, depth);
     if (first) animator_bone(e, n, first->o, first->kind, body, depth, others.s); // On a bone, it follows it (unity_animators.inc)
     if (first || cc || wheel) made_at(e, n, "Box3D", depth); // The scale its shapes were sized by, where code sets one
@@ -1827,21 +1902,10 @@ static void physics_write(emitter *e, node *n, const int depth)
 // ---------------------------------------------------------------------------
 // The project's settings: Unity's Time and Physics
 
-// What a Unity settings asset of the project's (ProjectSettings/<file>) says, malloc'd, or NULL where it has none
-static char *physics_settings_text(const project *p, const char *file)
-{
-    text path = {0};
-    put(&path, p->assets, p->project_length);
-    putf(&path, "ProjectSettings/%s", file);
-    char *body = disk_read(path.s, NULL);
-    free(path.s);
-    return body;
-}
-
-// ...as its document's top map, or NULL
+// What a settings file of the project's says (settings_text), as its document's top map, or NULL
 static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f)
 {
-    char *body = physics_settings_text(p, file);
+    char *body = settings_text(p, file);
     memset(f, 0, sizeof *f);
     if (!body || !yaml_read(body, f)) {
         free(body);
@@ -1903,7 +1967,7 @@ static void settings_warn(const char *file, const char *format, ...)
 // is Unity's default, as with no file, which is no fault. `defaults` says which those are. Asked once a build for each file
 static bool physics_settings_unread(const project *p, const char *file, const char *defaults)
 {
-    char *body = physics_settings_text(p, file);
+    char *body = settings_text(p, file);
     const settings_fault *fault = body ? physics_settings_fault(body) : NULL;
     if (fault) {
         settings_warn(file, "this file %s, so the simulation may use Unity's default %s. %s", fault->what, defaults, fault->fix);
@@ -2128,7 +2192,8 @@ static char *layer_declarations(project *p, char *before)
     const bool box2d = p->layers_set && unity_rules_of(&p->mappings, "Box2D.Body");
     // The steps are named by code that sets a layer, and by `[Before(Stages.Physics)]`, `[After(Stages.Physics)]`
     const bool steps = p->layers_set || p->physics_steps;
-    p->layer_matrix = p->layer_matrix || box3d;
+    p->layer_matrix = p->layer_matrix || box3d || clips_switch_3d; // (a clip that turns a collider on has it meet its layer's again)
+    p->object_layers = p->object_layers || clips_switch_3d;
     // Where the code changes Physics 2D's matrix, the match's rows start from the project's (physics2d_statics)
     p->layer_matrix_2d = p->layer_matrix_2d || box2d || p->layers_live_2d;
     // An assembly's code that reads the matrix as the project's can't see what another's changes as the game runs: the
@@ -2208,10 +2273,11 @@ static char *layer_declarations(project *p, char *before)
 }
 
 static void physics2d_settings(const project *p, text *t);
+static void project_settings_said(const project *p, const yaml_node *settings, bool flat);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity
-// damps them; and with Box2D, Physics 2D's (physics2d_settings).
+// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, bodies damped as Unity
+// damps them and two materials averaged as Unity does; and with Box2D, Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2229,6 +2295,7 @@ static char *physics_project_source(const project *p)
         // The simulation's queries meet triggers unless a query says QueryTriggerInteraction.Ignore, as Unity's do by
         // its default setting: a project that turned it off is told, where its simulated code asks
         const bool hit_triggers = yaml_number(dynamics, "m_QueriesHitTriggers", 1) != 0;
+        project_settings_said(p, dynamics, false); // (unity_settings.inc)
         if (dynamics) yaml_free(&physics);
         // (each query it lowers asks through UnityQueryFilter: Lowerer.Unity.Physics.Queries.cs)
         if (!hit_triggers && csharp_says(p, (const char *const[]){"UnityQueryFilter(", NULL})) {
@@ -2238,14 +2305,16 @@ static char *physics_project_source(const project *p)
                            "setting on (Project Settings > Physics)");
         }
         puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as "
-                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
+                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, and\n"
+                  "    // two Physics Materials average their friction and their bounciness, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
         puts_(&t, ";\n        Box3D.SetSpinLimit(physics, ");
         number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
-        puts_(&t, ");\n        physics.dampOnce = true;\n    }\n}\n");
+        puts_(&t, ");\n        physics.dampOnce = true;\n        physics.frictionMix = Box3D.Mix.Average;\n"
+                  "        physics.bounceMix = Box3D.Mix.Average;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;
@@ -2258,8 +2327,12 @@ static char *physics_project_source(const project *p)
 typedef struct package_files {
     char **paths;
     int count, capacity;
-    const scan_guid_table *guids;
-    atomic_uint found; // One hit in any file is enough to enable that package.
+    int assets; // From which on they are .asset files, where only the packages' prefabs are looked for
+    scan_guid_table guids;
+    uint32_t (*wanted)(uint32_t found); // Which flags are still looked for once some are found: one file's is enough
+    atomic_uint found;
+    uint32_t packaged; // SCAN_PACKAGED where a package of the project's has prefabs
+    source_list named[MAX_READERS]; // ...and those of them that the files of each reader name
 } package_files;
 
 static void collect_package_file(void *user, const char *path, const int ext, const uint64_t stamp)
@@ -2271,43 +2344,72 @@ static void collect_package_file(void *user, const char *path, const int ext, co
     files->paths[files->count++] = dup(path);
 }
 
+static void collect_package_asset(void *user, const char *path)
+{
+    collect_package_file(user, path, 0, 0);
+}
+
 static void scan_package_files(void *user)
 {
     const file_lane *lane = user;
     package_files *files = lane->user;
     for (int i = lane->first; i < files->count; i += lane->stride) {
-        const uint32_t found = atomic_load_explicit(&files->found, memory_order_relaxed);
-        uint32_t want = (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER) & ~found;
-        if (!(found & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER))) want |= SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER;
+        const uint32_t want = files->wanted(atomic_load_explicit(&files->found, memory_order_relaxed));
         if (!want) break;
-        const uint32_t flags = scan_unity_file(files->paths[i], files->guids, want, false, NULL, NULL);
+        const uint32_t flags = scan_unity_file(files->paths[i], &files->guids, (i < files->assets ? want : 0) | files->packaged, false,
+                                               files->packaged ? &files->named[lane->first] : NULL, NULL);
         if (flags) atomic_fetch_or_explicit(&files->found, flags, memory_order_relaxed);
     }
 }
 
-// What `scan` finds in the prefabs, the scenes and the editor's unsaved copies of them
-static uint32_t scan_project(const char *dir, const char *unsaved, package_files *files, void (*scan)(void *))
+// Which of the flags `wanted` asks for, and maybe others, are in the prefabs, the scenes and the editor's unsaved
+// copies of them, and in the packages' prefabs that those have instances of, or that a field of theirs or of a
+// ScriptableObject's asset holds. `scripts`: the GUIDs that are SCAN_SCRIPT.
+static uint32_t scan_project(const char *dir, const char *project, uint32_t (*wanted)(uint32_t), const char (*scripts)[33], const int count)
 {
+    package_files files = {.wanted = wanted};
+    packaged_files packaged = packaged_read(project);
+    build_scan_guids(&files.guids, scripts, count, packaged.count);
+    for (int i = 0; i < packaged.count; i++) {
+        if (!ends_with(packaged.items[i].path, ".prefab")) continue;
+        scan_guid_insert(&files.guids, packaged.items[i].guid, SCAN_PACKAGED);
+        files.packaged = SCAN_PACKAGED;
+    }
     static const char *const exts[2] = {".unity", ".prefab"};
-    disk_find_multi(dir, exts, 2, collect_package_file, files);
+    disk_find_multi(dir, exts, 2, collect_package_file, &files);
+    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
     if (disk_is_dir(unsaved)) {
         static const char *const uext[1] = {".unity"};
-        disk_find_multi(unsaved, uext, 1, collect_package_file, files);
+        disk_find_multi(unsaved, uext, 1, collect_package_file, &files);
     }
-    read_in_parallel(files->count, scan, files);
-    for (int i = 0; i < files->count; i++) free(files->paths[i]);
-    free(files->paths);
-    return atomic_load_explicit(&files->found, memory_order_relaxed);
+    free(unsaved);
+    files.assets = files.count;
+    if (files.packaged) disk_find(dir, ".asset", collect_package_asset, &files);
+    read_in_parallel(files.count, scan_package_files, &files);
+    for (int i = 0; i < files.count; i++) free(files.paths[i]);
+    free(files.paths);
+    uint32_t found = atomic_load_explicit(&files.found, memory_order_relaxed);
+    source_list named = {0};
+    for (int r = 0; r < MAX_READERS; r++) {
+        for (int i = 0; i < files.named[r].count; i++) source_list_add(&named, files.named[r].guids[i]);
+        free(files.named[r].guids);
+        free(files.named[r].buckets);
+    }
+    for (int i = 0; i < named.count && wanted(found); i++) { // (one can name more)
+        const packaged_file *f = packaged_find(&packaged, named.guids[i]);
+        disk_note(f->path);
+        found |= scan_unity_file(f->path, &files.guids, wanted(found) | SCAN_PACKAGED, false, &named, NULL);
+    }
+    free(named.guids);
+    free(named.buckets);
+    free(files.guids.slots);
+    packaged_clear(&packaged);
+    return found;
 }
 
-static void scan_for_scripts(void *user)
+static uint32_t scripts_wanted(const uint32_t found)
 {
-    const file_lane *lane = user;
-    package_files *files = lane->user;
-    for (int i = lane->first; i < files->count && !atomic_load_explicit(&files->found, memory_order_relaxed); i += lane->stride) {
-        const uint32_t flags = scan_unity_file(files->paths[i], files->guids, SCAN_SCRIPT, true, NULL, NULL);
-        if (flags) atomic_fetch_or_explicit(&files->found, flags, memory_order_relaxed);
-    }
+    return SCAN_SCRIPT & ~found;
 }
 
 bool unity_assets_hold(const char *assets, const char (*scripts)[33], const int count)
@@ -2316,33 +2418,31 @@ bool unity_assets_hold(const char *assets, const char (*scripts)[33], const int 
     char *dir = path_join(assets, "");
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
-    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    scan_guid_table guids = {0};
-    build_scan_guids(&guids, scripts, count);
-    package_files files = {.guids = &guids};
-    const bool held = (scan_project(dir, unsaved, &files, scan_for_scripts) & SCAN_SCRIPT) != 0;
-    free(guids.slots);
-    free(unsaved);
+    const bool held = (scan_project(dir, project, scripts_wanted, scripts, count) & SCAN_SCRIPT) != 0;
     free(project);
     free(absolute);
     free(dir);
     return held;
 }
 
-// Which SCAN_ flags the prefabs, the scenes and the editor's unsaved copies of them have, of those that ask for a
-// package. A collider's two are one here: whichever a reader met first ended its search for the other.
-static uint32_t packages_scan(const char *dir, const char *unsaved)
+// Those that ask for a package. A collider's two are one here: either asks for Box3D.
+static uint32_t packages_wanted(const uint32_t found)
 {
-    package_files files = {.guids = builtin_scan_guids()};
-    const uint32_t flags = scan_project(dir, unsaved, &files, scan_package_files);
+    const uint32_t flat = (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER) & ~found;
+    return found & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER) ? flat : flat | SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER;
+}
+
+static uint32_t packages_scan(const char *dir, const char *project)
+{
+    const uint32_t flags = scan_project(dir, project, packages_wanted, NULL, 0);
     return (flags & (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER))
            | (flags & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER) ? SCAN_PHYSICS_3D : 0u);
 }
 
 // ...kept as a bake is (unity_kept.inc): no prefab is read again for a line of C#
-static uint32_t packages_flags(const char *dir, const char *unsaved)
+static uint32_t packages_flags(const char *dir, const char *project)
 {
-    if (!kept_folder) return packages_scan(dir, unsaved);
+    if (!kept_folder) return packages_scan(dir, project);
     text key = {0};
     putf(&key, "%s\n%s\n", kept_by, dir);
     kept k;
@@ -2353,7 +2453,7 @@ static uint32_t packages_flags(const char *dir, const char *unsaved)
     uint32_t flags = (uint32_t)was;
     if (was < 0 || kept_checked()) {
         disk_notes_begin();
-        flags = packages_scan(dir, unsaved);
+        flags = packages_scan(dir, project);
         text made = {0};
         block_number(&made, flags);
         kept_save(KEPT_PACKAGES, &key, &made, true);
@@ -2369,9 +2469,7 @@ int unity_physics_packages(const char *assets, const char **names)
     char *dir = path_join(assets, "");
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
-    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    const uint32_t flags = packages_flags(dir, unsaved);
-    free(unsaved);
+    const uint32_t flags = packages_flags(dir, project);
     free(project);
     free(absolute);
     free(dir);

@@ -26,6 +26,14 @@ component Crate
     Entity part;
 }
 
+// A crate that's pulled down, in a world without gravity
+component Pressed { }
+
+system Press(with Pressed, mut Body body, Time time)
+{
+    body.velocity.y -= 10 * time.dt;
+}
+
 event(Hit hit) Count(mut Crate crate)
 {
     crate.hits += 1;
@@ -74,4 +82,15 @@ event(EarlySpawned) Make(with Main, mut Physics physics)
     var zone = Spawn(Crate { id = 19 }, Part { of = gate }, Box { size = float2(1, 4), offset = float2(3.5, 0), sensor = true });
     Spawn(Part { of = gate }, PieceOf { collider = zone }, Box { size = float2(1, 4), offset = float2(4.4, 0), sensor = true });
     Spawn(Crate { id = 20 }, Body { position = float2(3, 92), velocity = float2(-0.1, 4) }, Box);
+    // Two crates that fall onto what the left region has of a belt: a floor that reaches over, and a part of a post that does
+    Spawn(Crate { id = 21 }, Body { type = BodyType.Static, position = float2(-25, 109.5) }, Box { size = float2(70, 1) }, Belt { velocity = float2(1, 0) });
+    Spawn(Crate { id = 22 }, Body { position = float2(6, 113), velocity = float2(0, -3) }, Box, Pressed);
+    var stand = Spawn(Crate { id = 23 }, Body { type = BodyType.Static, position = float2(-2, 120) }, Box);
+    Spawn(Crate { id = 24 }, Part { of = stand }, Box { size = float2(12, 1), offset = float2(6, -0.5) }, Belt { velocity = float2(1, 0) });
+    Spawn(Crate { id = 25 }, Body { position = float2(3, 123), velocity = float2(0, -3) }, Box, Pressed);
+    // Two that spin, whose weight is off their place, one with a part: each goes as fast after the border, where its body is
+    // made again, as before it, and so does the copy the other shard has of it
+    Spawn(Crate { id = 26 }, Body { position = float2(-12, 140), velocity = float2(6, 0), spin = 3 }, Box { offset = float2(0.5, 0) });
+    var spun = Spawn(Crate { id = 27 }, Body { position = float2(-1, 150), velocity = float2(6, 0), spin = -3 }, Box);
+    Spawn(Crate { id = 28 }, Part { of = spun }, Box { offset = float2(0, 1) });
 }

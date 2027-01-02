@@ -1,0 +1,30 @@
+// Local code that only hears of confirmed things, in a game whose things hold objects: no predicted frame's are kept for it
+settings
+{
+    tickRate = 30;
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+shared struct Coat { int color; }
+component Thing { [Position] float2 at; Coat coat; }
+local singleton Seen { int shown; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Thing { at = float2(1, 0), coat = Coat { color = 3 } });
+}
+
+system Paint(mut Thing thing)
+{
+    thing.coat.color += 1;
+}
+
+local event(verified Shown) Arrive(Thing thing, mut Seen seen)
+{
+    seen.shown += thing.coat.color > 0 ? 1 : 0;
+}

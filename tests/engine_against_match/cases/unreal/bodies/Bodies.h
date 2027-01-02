@@ -103,6 +103,53 @@ public:
 	SIMULATE() void Look() { Turns = Body->GetPhysicsAngularVelocityInDegrees(); }
 };
 
+UENUM()
+enum class ELopsided : uint8 { AsMade, ShapeOff, ShapeMoved, Larger };
+
+// A body whose weight isn't about its middle, given a speed and a spin in its first tick. At tick 20 its shapes change, and at
+// 40 they're as they were
+UCLASS()
+class ALopsided : public ACrate
+{
+	GENERATED_BODY()
+public:
+	ALopsided()
+	{
+		Part = CreateDefaultSubobject<UBoxComponent>(TEXT("Part"));
+		Part->InitBoxExtent(FVector(50, 50, 50));
+		Part->SetCollisionProfileName(TEXT("PhysicsActor"));
+		Part->SetupAttachment(Shape);
+		Part->SetRelativeLocation(FVector(200, 0, 0));
+		Body->GravityScale = 0;
+	}
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Part;
+	UPROPERTY(EditAnywhere) ELopsided How = ELopsided::AsMade;
+	UPROPERTY() FVector Goes = FVector(0, 0, 0);
+	UPROPERTY() FVector Turns = FVector(0, 0, 0);
+	UPROPERTY() FVector Middle = FVector(0, 0, 0);
+	UPROPERTY() int32 Ticks = 0;
+
+	SIMULATE() void Go()
+	{
+		Ticks++;
+		if (Ticks == 1)
+		{
+			Body->SetPhysicsLinearVelocity(FVector(100, 200, 0));
+			Body->SetPhysicsAngularVelocityInDegrees(FVector(0, 0, 150));
+		}
+		if (Ticks == 20 || Ticks == 40)
+		{
+			const bool bBack = Ticks == 40;
+			if (How == ELopsided::ShapeOff) Part->SetCollisionEnabled(bBack ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+			if (How == ELopsided::ShapeMoved) Part->SetRelativeLocation(bBack ? FVector(200, 0, 0) : FVector(-100, 0, 0));
+			if (How == ELopsided::Larger) Shape->SetBoxExtent(bBack ? FVector(50, 50, 50) : FVector(150, 50, 50));
+		}
+		Goes = Body->GetPhysicsLinearVelocity();
+		Turns = Body->GetPhysicsAngularVelocityInDegrees();
+		Middle = GetActorRotation().UnrotateVector(Body->GetCenterOfMass() - GetActorLocation());
+	}
+};
+
 // Pushes another
 UCLASS()
 class AShover : public ASimulatedActor

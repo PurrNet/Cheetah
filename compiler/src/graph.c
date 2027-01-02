@@ -1663,7 +1663,7 @@ static bool has_modifier(const graph_json *v, const char *word)
 static void put_modifiers(lw *w, const graph_json *v)
 {
     static const char *const order[] = {"dev", "local", "async", "worker", "build", "cached", "virtual", "override", "tweak",
-                                        "flags"}; // ...which goes right before `enum`
+                                        "flags", "shared"}; // ...which go right before `enum` and `struct`
     const graph_json *mods = jarr(v, "modifiers");
     for (int i = 0; mods && i < mods->count; i++) {
         bool known = false;
@@ -2126,7 +2126,7 @@ static void decl(lw *w, const graph_json *d)
         put_routine(w, d);
         return;
     }
-    if (str_eq_c(k, "system") || str_eq_c(k, "view")) {
+    if (str_eq_c(k, "system") || str_eq_c(k, "view") || str_eq_c(k, "predict")) {
         put_modifiers(w, d);
         const bool external = jbool(d, "extern");
         if (external) put(w, "extern ");

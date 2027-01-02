@@ -41,9 +41,79 @@ export default defineConfig({
 | `earlyInputs` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
+| `pixels` | For a 2D game: the match counts in pixels with y down, as Phaser and PixiJS do ([Count in pixels](physics2d.md#count-in-pixels)). `false` counts in meters with y up | `false` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `telemetry` | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | `true` |
 | `title` | The game's name | the name in `package.json` |
+
+## Predict less in a big world
+
+When a client guessed wrong, it runs the last few ticks again, with everything in the world. In a big world that's mostly
+work for things this player can't see. Two settings make a wrong guess cheaper:
+
+- **Predict only what's near**: `predictionRange: 40`. What's within 40 units of this player's entities reacts to them
+  right away. Everything farther away is shown as the host last confirmed it.
+- **Predict only what's yours**: `prediction: "owned"`. Everything else is shown slightly in the past, also right beside
+  you.
+
+Which one to use:
+
+- **Most of the world is near each player** (an arena, a small map): keep the default. A range costs more there than it
+  saves.
+- **Players are spread out, and touch what's around them**: a range, a bit larger than the farthest thing a player can
+  push, hit or pick up.
+- **Players mostly move only their own things**: Owned. It's the cheapest.
+
+With a range, a few things are always predicted: what has no position, like a score or a team, and the state the whole
+match shares. So keep big lists that change all the time, like one of every item in the world, out of that shared state:
+each change to one makes the client predict again.
+
+A physics joint has no position either, but it goes with the bodies it connects: it's predicted when one of them is.
+
+The range goes around everything this player owns at once. Someone with things at both ends of the world predicts all
+that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
+like a spectator, predicts everything.
+
+### Choose what is predicted yourself
+
+A range and Owned look at where things are and whose they are. Your game can know better. An enemy that chases you should
+react to you right away, however far it is, and one that chases somebody else doesn't have to.
+
+Say so on the object itself, with a method that gets a player and answers whether that player's game should predict it:
+
+```ts
+import { noPlayer, shouldPredict, Simulated, type PlayerID } from "@purrnet/cheetah";
+
+export class Enemy extends Simulated {
+    target: PlayerID = noPlayer;
+
+    @shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }
+}
+```
+
+- **It replaces the setting for this object**, whether that is a range, Owned or neither. Objects without such a method go
+  by the setting as before.
+- **It decides for what's attached to the object too**, unless that has a method of its own.
+- **One yes is enough** when an object has several.
+- **It can read everything in the match**: fields, other objects, owners, raycasts. It can't change anything.
+- **A yes counts right away, a no after a quarter of a second.** So an object at the edge doesn't switch back and forth.
+- **It counts for your own objects too.** If it says no to the owner, their input moves the object only once the host has
+  confirmed it.
+
+It can read the player's camera too. This turret is predicted for the players who have it in front of them, up to
+40 meters away:
+
+```ts
+import { PlayerCamera, shouldPredict, Simulated, Vec3, type PlayerID } from "@purrnet/cheetah";
+
+export class Turret extends Simulated {
+    @shouldPredict isInView(player: PlayerID): boolean {
+        const camera = PlayerCamera.of(player);
+        const away = this.position.sub(camera.position);
+        return away.length() < 40 && away.normalized().dot(camera.quaternion.rotate(new Vec3(0, 0, -1))) > 0.7;
+    }
+}
+```
 
 ## Other players overshoot when they stop
 

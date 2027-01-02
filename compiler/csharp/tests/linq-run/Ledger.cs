@@ -224,7 +224,7 @@ public class Ledger : SimulatedIdentity
         foreach (var o in orders.Skip(1))
             queueLoop = queueLoop * 5 + o;
         joinLoop = 0;
-        foreach (var s in scores.Concat(marks)) // expect: PCS0916
+        foreach (var s in scores.Concat(marks))
             joinLoop = joinLoop * 7 % 100003 + s;
         var more = new List<int>();
         more.AddRange(Enumerable.Range(0, 3));

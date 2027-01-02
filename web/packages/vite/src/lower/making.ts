@@ -22,12 +22,16 @@ export function makerOf(cls: SimClass | null): SimMethod | undefined {
     return undefined;
 }
 
-/** The constructors that a spawn of `entity` runs, one for each class it has, in the order defineEntity has them. */
-export function makersOf(entity: SimEntity): { readonly cls: SimClass; readonly maker: SimMethod }[] {
-    return entity.slots.flatMap(slot => {
+/**
+ * The constructors that a spawn of `entity` runs, one for each class it has, in the order defineEntity has them. `last`:
+ * the class whose `new` or `spawn` makes it, which comes after the others, so that what it sets is how the entity starts.
+ */
+export function makersOf(entity: SimEntity, last?: SimClass): { readonly cls: SimClass; readonly maker: SimMethod }[] {
+    const all = entity.slots.flatMap(slot => {
         const maker = slot.kind === "simulated" ? makerOf(slot.cls) : undefined;
         return maker && slot.kind === "simulated" ? [{ cls: slot.cls, maker }] : [];
     });
+    return last ? [...all.filter(m => m.cls !== last), ...all.filter(m => m.cls === last)] : all;
 }
 
 /** The constructor in the game's code whose parameters `maker`'s are: its own, or the one above that it hands its values to. */
@@ -76,12 +80,13 @@ export function addConstructors(classes: Classes): void {
     for (const cls of [...classes.all].sort((a, b) => depth(a) - depth(b))) {
         if (cls.kind !== "simulated" || cls.nativeOnly) continue;
         const above = makerOf(cls.base);
-        const own = cls.fields.filter(f => ts.isPropertyDeclaration(f.node) && !(ts.getCombinedModifierFlags(f.node) & ts.ModifierFlags.Ambient));
-        for (const field of own) if (field.node.initializer && worked(field)) field.worked = true;
+        const own = [...cls.fields.map(field => ({ field, owner: cls })), ...cls.again ?? []].sort((a, b) => a.field.node.pos - b.field.node.pos)
+            .filter(({ field: { node } }) => ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & (ts.ModifierFlags.Ambient | ts.ModifierFlags.Abstract)));
+        for (const { field } of own) if (field.node.initializer && worked(field)) field.worked = true;
         // The first that is worked out may read the ones after it, which have nothing yet
-        const from = above ? 0 : own.findIndex(f => f.worked);
-        const starts = (from < 0 ? [] : own.slice(from)).filter(f => f.node.initializer || defines)
-            .map(field => ({ field, value: field.node.initializer && !field.worked ? constants.constant(field.node.initializer, field.type) : null }));
+        const from = above ? 0 : own.findIndex(f => f.field.worked);
+        const starts = own.filter(({ field, owner }, i) => (from >= 0 && i >= from || owner !== cls) && (field.node.initializer || defines))
+            .map(({ field, owner }) => ({ field, owner, value: field.node.initializer && !field.worked ? constants.constant(field.node.initializer, field.type) : null }));
         const written = cls.methods.find(m => m.begins);
         if (written) {
             written.begins!.starts.push(...starts);
@@ -99,12 +104,13 @@ export function addConstructors(classes: Classes): void {
     }
 }
 
-/** The constructors that `n` runs: `new Enemy(3)`, `Enemy.spawn({ ... })`, `Crate.spawn()`, and `super(speed)` in one. */
+/** The constructors that `n` runs: `new Enemy(3)` and `Enemy.spawn({ ... })`, with those of its entity's other classes, `Crate.spawn()`, and `super(speed)` in one. */
 export function begunBy(n: ts.Node, checker: ts.TypeChecker, classes: Classes): readonly SimMethod[] {
-    if (ts.isNewExpression(n)) {
-        const maker = makerOf(simulated(classes.classOf(checker.getSymbolAtLocation(n.expression))));
-        return maker ? [maker] : [];
-    }
+    const of = (cls: SimClass | null): readonly SimMethod[] => {
+        const whole = cls ? classes.entitiesOf(cls) : [], maker = makerOf(cls);
+        return whole.length === 1 ? makersOf(whole[0]!, cls!).map(m => m.maker) : maker ? [maker] : [];
+    };
+    if (ts.isNewExpression(n)) return of(simulated(classes.classOf(checker.getSymbolAtLocation(n.expression))));
     if (!ts.isCallExpression(n)) return [];
     if (n.expression.kind === ts.SyntaxKind.SuperKeyword) {
         let around: ts.Node = n;
@@ -114,9 +120,7 @@ export function begunBy(n: ts.Node, checker: ts.TypeChecker, classes: Classes): 
     }
     if (!ts.isPropertyAccessExpression(n.expression) || n.expression.name.text !== "spawn") return [];
     const symbol = checker.getSymbolAtLocation(n.expression.expression), entity = classes.entityOf(symbol);
-    if (entity) return makersOf(entity).map(m => m.maker);
-    const maker = makerOf(simulated(classes.classOf(symbol)));
-    return maker ? [maker] : [];
+    return entity ? makersOf(entity).map(m => m.maker) : of(simulated(classes.classOf(symbol)));
 }
 
 function simulated(cls: SimClass | undefined): SimClass | null {
@@ -135,5 +139,5 @@ export function setsPose(n: ts.Node): boolean {
 
 /** The fields of `cls` alone that its constructor sets, and that are nothing until it does: a constant in its component otherwise. */
 export function emptyUntilMade(cls: SimClass): SimField[] {
-    return cls.methods.find(m => m.begins)?.begins!.starts.filter(s => s.value !== null).map(s => s.field) ?? [];
+    return cls.methods.find(m => m.begins)?.begins!.starts.filter(s => s.value !== null && s.owner === cls).map(s => s.field) ?? [];
 }

@@ -230,7 +230,7 @@ static const field condition_fields[] = {
     {.key = "mode", .kind = CHOICE, .of = "Animator.ConditionMode If IfNot Greater Less Equals NotEqual GreaterOrEqual LessOrEqual"},
     {.key = "parameter", .kind = PARAMETER},
     {.key = "threshold", .kind = NUMBER},
-    {.key = "of", .kind = CHOICE, .of = "Animator.Measure Parameter Seconds Part Left PartLeft Ending InState"},
+    {.key = "of", .kind = CHOICE, .of = "Animator.Measure Parameter Seconds Part Left PartLeft Ending InState Ends"},
     {.key = "against", .kind = PARAMETER, .fallback = -1},
 };
 
@@ -252,6 +252,7 @@ static const field transition_fields[] = {
     {.key = "takes", .kind = CHOICE, .of = "Animator.Takes Part Whole Cubic"},
     {.key = "early", .kind = FLAG},
     {.key = "stops", .kind = FLAG},
+    {.key = "again", .kind = FLAG},
 };
 
 static const field machine_fields[] = {
@@ -287,6 +288,9 @@ static const field state_fields[] = {
     {.key = "joinsLate", .kind = FLAG},
     {.key = "startsOver", .kind = FLAG},
     {.key = "waits", .kind = FLAG},
+    {.key = "way", .kind = CHOICE, .of = "Animator.Way Straight None Nearest Forwards"},
+    {.key = "startsFrom", .kind = NUMBER, .fallback = -1},
+    {.key = "leaves", .kind = OWN},
 };
 
 static const field layer_fields[] = {
@@ -311,7 +315,7 @@ static const field layer_fields[] = {
 
 static const field motion_fields[] = {
     {.key = "kind", .kind = CHOICE, .of = "Animator.MotionKind Clip Blend1D SimpleDirectional2D FreeformDirectional2D "
-                                          "FreeformCartesian2D Direct Triangles2D"},
+                                          "FreeformCartesian2D Direct Triangles2D Nearest"},
     {.key = "clip", .kind = CLIP},
     {.key = "parameterX", .kind = PARAMETER, .fallback = -1},
     {.key = "parameterY", .kind = PARAMETER, .fallback = -1},
@@ -322,6 +326,11 @@ static const field motion_fields[] = {
     {.key = "round", .kind = WHOLE},
     {.key = "led", .kind = FLAG},
     {.key = "paces", .kind = FLAG},
+    {.key = "tells", .kind = CHOICE, .of = "Animator.Tells Each All Most None"},
+    {.key = "goes", .kind = CHOICE, .of = "Animator.Goes Together Shown Between All"},
+    {.key = "carries", .kind = CHOICE, .of = "Animator.Carries None Place Seconds"},
+    {.key = "cycle", .kind = NUMBER},
+    {.key = "reads", .kind = CHOICE, .of = "Animator.Reads All Last First"},
 };
 
 static const field child_fields[] = {
@@ -356,9 +365,9 @@ static const field bone_fields[] = {
     {.key = "mirrorFix", .kind = TURN},
 };
 
-#define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn " \
-                        "groups tellsClips stacked forward rigPosition rigRotation rigScale"
-#define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events"
+#define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault unityStates " \
+                        "groups tellsClips lookSets mixesLooks curves curveSets curveNames curveNodes curveRoots deterministic blendClocks stacked tellsShares forward rigPosition rigRotation rigScale"
+#define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events curves"
 
 // ---------------------------------------------------------------------------
 // Reading
@@ -387,6 +396,14 @@ static void check_hashes(baker *b, const bake_controller *c, const str *names, c
             b->failed = true;
         }
     }
+}
+
+static bake_look read_look(baker *b, const graph_json *one, const char *what)
+{
+    bake_known(b, one, what, "clip set swaps");
+    const bake_look look = {bake_text(b, one, "clip", ""), place_of(one, "set", -1), bake_flag(b, one, "swaps", false)};
+    if (look.set < 0) bake_fault(b, one, "'set' must be a number from 0");
+    return look;
 }
 
 bake_controller *bake_controller_read(baker *b, const graph_json *is, const bool folds)
@@ -458,6 +475,27 @@ bake_controller *bake_controller_read(baker *b, const graph_json *is, const bool
         for (int k = 0; k < c->clips.count && !had; k++) had = str_eq(c->clips.items[k], clip);
         if (!had) vec_push(c->clips, clip);
     }
+    const graph_json *looks = bake_list(b, is, "lookSets"), *curves = bake_list(b, is, "curves"), *sets = bake_list(b, is, "curveSets");
+    for (int i = 0; looks && i < looks->count; i++) vec_push(c->looks, read_look(b, looks->items[i], "a clip's looks"));
+    for (int i = 0; sets && i < sets->count; i++) vec_push(c->curve_looks, read_look(b, sets->items[i], "a clip's curves"));
+    for (int i = 0; curves && i < curves->count; i++) {
+        const graph_json *one = curves->items[i];
+        bake_known(b, one, "a controller's curve", "name set mixes");
+        const bake_curve curve = {bake_text(b, one, "name", ""), place_of(one, "set", sets && sets->count ? -1 : 0), bake_text(b, one, "mixes", "Evenly")};
+        static const char *const mixes[] = {"Evenly", "Whole", "Any", "Half", "Most", "Angle", "Keys"}; // Animator.Mixes's
+        int how = COUNT(mixes) - 1;
+        while (how >= 0 && !str_eq_c(curve.mixes, mixes[how])) how--;
+        if (how < 0) bake_fault(b, one, "'mixes' must be one of: Evenly Whole Any Half Most Angle Keys");
+        if (curve.set < 0) bake_fault(b, one, "'set' must be a number from 0");
+        vec_push(c->curves, curve);
+    }
+    const graph_json *names = bake_list(b, is, "curveNames");
+    for (int i = 0; names && i < names->count; i++) {
+        if (names->items[i]->kind == GJ_STRING) vec_push(c->curve_names, names->items[i]->text);
+        else bake_fault(b, names->items[i], "'curveNames' must be names");
+    }
+    c->tells = bake_flag(b, is, "tellsClips", false);
+    c->mixes = bake_flag(b, is, "mixesLooks", false);
     const graph_json *eases = graph_json_get(is, "eases");
     for (int i = 0; i < c->counts[BAKE_EASES]; i++) {
         double points[EASE_POINTS];
@@ -479,8 +517,23 @@ bake_clip *bake_clip_read(baker *b, const graph_json *is)
     if (!clip->name.len) bake_fault(b, is, "a clip must have a 'name', its row's");
     const graph_json *events = bake_list(b, is, "events");
     for (int i = 0; events && i < events->count; i++) {
-        bake_known(b, events->items[i], "a clip's event", "time function float int string");
+        bake_known(b, events->items[i], "a clip's event", "time function float int string least follows lastsUntil ends lasting");
         vec_push(clip->functions, bake_text(b, events->items[i], "function", ""));
+    }
+    const graph_json *curves = bake_list(b, is, "curves");
+    for (int i = 0; curves && i < curves->count; i++) {
+        bake_known(b, curves->items[i], "a clip's curve", "name keys");
+        bake_clip_curve of = {.name = bake_text(b, curves->items[i], "name", "")};
+        const graph_json *keys = bake_list(b, curves->items[i], "keys");
+        for (int k = 0; keys && k < keys->count; k++) {
+            const graph_json *key = keys->items[k];
+            if (key->kind != GJ_ARRAY || key->count != 3 || key->items[0]->kind != GJ_NUMBER || key->items[1]->kind != GJ_NUMBER || key->items[2]->kind != GJ_BOOL) {
+                bake_fault(b, key, "a key is its time, its value and whether it holds that until the next");
+                continue;
+            }
+            vec_push(of.keys, ((bake_curve_key){key->items[0]->number, key->items[1]->number, key->items[2]->boolean}));
+        }
+        vec_push(clip->curves, of);
     }
     const bool good = !b->failed;
     b->failed |= failed;
@@ -494,6 +547,7 @@ typedef struct controller_rows {
     rows parameters, layers, machines, states, transitions, conditions, motions, children, planes, marks, bones;
     rows triangles, eases, synced, masks, shares, human; // Of numbers and bools
     int own_motions; // Where each state's own motion is in `synced`, -1 where it isn't yet
+    int clocks; // How many values the blends whose animations go on by themselves have
 } controller_rows;
 
 static void comma(rows *list)
@@ -558,6 +612,13 @@ static void write_motion(baker *b, const bake_controller *c, controller_rows *r,
     sb *out = row(&r->motions, "Animator.MotionNode");
     write_fields(b, c, is, "a motion", motion_fields, COUNT(motion_fields), out);
     write_children(b, c, r, is, out);
+    if (graph_json_get(is, "goes") || graph_json_get(is, "cycle") || graph_json_get(is, "reads") || str_eq_c(bake_text(b, is, "kind", "Clip"), "Nearest")) {
+        if (!bake_flag(b, c->is, "blendClocks", false)) bake_fault(b, is, "a motion that goes on by itself needs its controller's 'blendClocks'");
+        if (!str_eq_c(bake_text(b, is, "goes", "Together"), "Together")) { // (packages/animator/blend_times.purr)
+            int_field(out, "clock", r->clocks, -1);
+            r->clocks += 1 + 3 * counted(b, is, "children");
+        }
+    }
     const graph_json *plane = graph_json_get(is, "plane");
     if (plane) {
         int_field(out, "plane", r->planes.count, -1);
@@ -645,6 +706,135 @@ static void write_layer(baker *b, const bake_controller *c, controller_rows *r, 
     row_end(out);
 }
 
+// Whether a motion always sets one of the sets of the looks, or with `match` of the curves: a tree does where all of its clips do
+static bool sets_look(const bake_controller *c, const bool match, const int motion, const int set, const int depth)
+{
+    if (motion < 0 || motion >= c->counts[BAKE_MOTIONS] || depth > 16) return false;
+    const graph_json *is = graph_json_get(c->is, "motions")->items[motion], *children = graph_json_get(is, "children"), *clip = graph_json_get(is, "clip");
+    if (clip && clip->kind == GJ_STRING && clip->text.len) {
+        const int count = match ? c->curve_looks.count : c->looks.count;
+        const bake_look *all = match ? c->curve_looks.items : c->looks.items;
+        for (int i = 0; i < count; i++) {
+            if (all[i].set == set && str_eq(all[i].clip, clip->text)) return true;
+        }
+        return false;
+    }
+    for (int i = 0; children && i < children->count; i++) {
+        if (!sets_look(c, match, place_of(children->items[i], "motion", -1), set, depth + 1)) return false;
+    }
+    return children && children->count;
+}
+
+static int curve_sets(const bake_controller *c)
+{
+    int sets = 0;
+    for (int i = 0; i < c->curves.count; i++) {
+        if (c->curves.items[i].set >= sets) sets = c->curves.items[i].set + 1;
+    }
+    return sets;
+}
+
+static int look_sets(const bake_controller *c)
+{
+    int sets = 0;
+    for (int i = 0; i < c->looks.count; i++) {
+        if (c->looks.items[i].set >= sets) sets = c->looks.items[i].set + 1;
+    }
+    return sets;
+}
+
+static bool state_leaves(const graph_json *state)
+{
+    const graph_json *leaves = graph_json_get(state, "leaves");
+    return leaves && leaves->kind == GJ_BOOL && leaves->boolean;
+}
+
+static bool leaves_some(const bake_controller *c, const bool match)
+{
+    const int sets = match ? curve_sets(c) : look_sets(c);
+    const graph_json *layers = graph_json_get(c->is, "layers"), *states = graph_json_get(c->is, "states");
+    for (int i = 0; sets && i < c->counts[BAKE_LAYERS]; i++) {
+        const int synced = place_of(layers->items[i], "synced", -1);
+        const graph_json *motions = synced >= 0 ? graph_json_get(layers->items[i], "motions") : NULL;
+        const int machine = synced >= 0 && synced < c->layer_machines.count ? c->layer_machines.items[synced] : c->layer_machines.items[i];
+        for (int k = 0; k < c->counts[BAKE_STATES]; k++) {
+            if (c->roots.items[k] != machine || !state_leaves(states->items[k])) continue;
+            const graph_json *own = motions && k < motions->count ? motions->items[k] : graph_json_get(states->items[k], "motion");
+            const int motion = own && whole_number(own) ? (int)own->number : -1;
+            for (int set = 0; set < sets; set++) {
+                if (!sets_look(c, match, motion, set, 0)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool bake_controller_leaves(const bake_controller *c) { return leaves_some(c, false); }
+
+bool bake_controller_keeps(const bake_controller *c) { return leaves_some(c, true); }
+
+// ...and how fast a motion plays a clip, a tree by its fastest child that has it
+static double motion_speed(const bake_controller *c, const int motion, const str name, const int depth)
+{
+    if (motion < 0 || motion >= c->counts[BAKE_MOTIONS] || depth > 16) return 0;
+    const graph_json *is = graph_json_get(c->is, "motions")->items[motion], *children = graph_json_get(is, "children"), *clip = graph_json_get(is, "clip");
+    if (clip && clip->kind == GJ_STRING && clip->text.len) return str_eq(clip->text, name);
+    double fastest = 0;
+    for (int i = 0; children && i < children->count; i++) {
+        const graph_json *scale = graph_json_get(children->items[i], "timeScale");
+        const double speed = motion_speed(c, place_of(children->items[i], "motion", -1), name, depth + 1) * (scale ? fabs(scale->number) : 1);
+        if (speed > fastest) fastest = speed;
+    }
+    return fastest;
+}
+
+double bake_clip_speed(const bake_controller *c, const str clip)
+{
+    const graph_json *states = graph_json_get(c->is, "states"), *layers = graph_json_get(c->is, "layers"), *parameters = graph_json_get(c->is, "parameters");
+    double fastest = 0;
+    for (int i = 0; i < c->counts[BAKE_STATES]; i++) {
+        const graph_json *state = states->items[i], *speed = graph_json_get(state, "speed"), *by = graph_json_get(state, "speedParameter");
+        double own = motion_speed(c, place_of(state, "motion", -1), clip, 0);
+        for (int k = 0; k < c->counts[BAKE_LAYERS]; k++) { // (a synced layer plays motions of its own by the states of another)
+            const graph_json *motions = graph_json_get(layers->items[k], "motions");
+            if (!motions || i >= motions->count || motions->items[i]->kind != GJ_NUMBER) continue;
+            const double its = motion_speed(c, (int)motions->items[i]->number, clip, 0);
+            if (its > own) own = its;
+        }
+        if (speed) own *= fabs(speed->number);
+        for (int k = 0; by && by->kind == GJ_STRING && parameters && k < parameters->count; k++) {
+            const graph_json *name = graph_json_get(parameters->items[k], "name"), *value = graph_json_get(parameters->items[k], "value");
+            if (name && name->kind == GJ_STRING && str_eq(name->text, by->text) && value && value->number != 0) own *= fabs(value->number);
+        }
+        if (own > fastest) fastest = own;
+    }
+    return fastest;
+}
+
+double bake_curve_on(const bake_clip *clip, const bake_clip_curve *curve)
+{
+    const graph_json *length = graph_json_get(clip->is, "length"), *loop = graph_json_get(clip->is, "loop");
+    const double ends = length ? length->number : 0;
+    const bool loops = loop && loop->kind == GJ_BOOL && loop->boolean;
+    const int count = curve->keys.count;
+    double shortest = 0, since = -1, first = -1;
+    for (int i = 0; i < count; i++) {
+        const bake_curve_key *key = &curve->keys.items[i];
+        const bool on = key->value != 0 || (!key->holds && i + 1 < count && curve->keys.items[i + 1].value != 0);
+        if (on && since < 0) since = i ? key->time : 0;
+        if (on || since < 0) continue;
+        // (one that a loop starts with goes on from its end)
+        if (loops && since == 0) first = key->time;
+        else if (shortest == 0 || key->time - since < shortest) shortest = key->time - since;
+        since = -1;
+    }
+    if (loops && (since >= 0 || first >= 0) && !(since == 0 && first < 0)) { // (on all the way around has no end)
+        const double around = (since >= 0 ? ends - since : 0) + (first >= 0 ? first : 0);
+        if (around > 0 && (shortest == 0 || around < shortest)) shortest = around;
+    }
+    return shortest;
+}
+
 // `    key = [ ... ]` of the row being written: nothing for an empty list, the package's default
 static void put_list(sb *out, const char *key, const rows *list)
 {
@@ -660,6 +850,65 @@ static void put_names(sb *out, const char *key, const str *names, const int coun
         bake_put_string(out, names[i]);
     }
     sb_put(out, "],\n");
+}
+
+static void write_look(const bake_look *look, const int from, rows *into)
+{
+    sb *t = row(into, "Animator.LookSet");
+    sb_printf(t, " clip = Animator.Clip." STR_FMT, STR_ARG(look->clip));
+    int_field(t, "set", from + look->set, 0);
+    if (look->swaps) {
+        field_name(t, "swaps");
+        sb_put(t, "true");
+    }
+    row_end(t);
+}
+
+// How the curves of its layers' clips go together, where code asks for one
+static void write_curve_nodes(baker *b, const bake_controller *c, sb *out)
+{
+    static const char *const mixed[] = {"Under", "Layer", "Blend", "Adds", "Override", "DoNotOverride", "ByWeight", "Normalized", "Greatest", "Least", "Base"}; // Animator.Mixed's
+    const graph_json *nodes = bake_list(b, c->is, "curveNodes"), *roots = bake_list(b, c->is, "curveRoots");
+    rows all = {0}, others = {0};
+    for (int i = 0; nodes && i < nodes->count; i++) {
+        const graph_json *one = nodes->items[i];
+        bake_known(b, one, "a curve's node", "mixed layer first count only weight weighs fades off");
+        const str how = bake_text(b, one, "mixed", "Under");
+        int is = COUNT(mixed) - 1;
+        while (is > 0 && !str_eq_c(how, mixed[is])) is--;
+        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), only = place_of(one, "only", 0), weighs = place_of(one, "weighs", -1), fades = place_of(one, "fades", -1), off = place_of(one, "off", 0);
+        if ((is == 1 && (layer < 0 || layer >= c->counts[BAKE_LAYERS])) || weighs >= c->counts[BAKE_LAYERS] || fades >= c->counts[BAKE_LAYERS] || off < 0 || off >= c->counts[BAKE_STATES])
+            bake_fault(b, one, "'layer', 'weighs' and 'fades' must be the places of 'layers', and 'off' of 'states'");
+        if (is > 1 && (count < 1 || first <= i || first + count > nodes->count)) // So that none is in itself
+            bake_fault(b, one, "'first' and 'count' must be the places of nodes after this one");
+        if (only && (only < 0 || only >= count)) bake_fault(b, one, "'only' must be one of its 'count'");
+        sb *t = row(&all, "Animator.CurveNode");
+        if (is) sb_printf(t, " mixed = Animator.Mixed.%s", mixed[is]);
+        int_field(t, "layer", layer, -1);
+        int_field(t, "first", first, 0);
+        int_field(t, "count", count, 0);
+        int_field(t, "only", only, 0);
+        const double weight = bake_number(b, one, "weight", 1);
+        if (weight != 1) {
+            field_name(t, "weight");
+            bake_put_float(t, weight);
+        }
+        int_field(t, "weighs", weighs, -1);
+        int_field(t, "fades", fades, -1);
+        int_field(t, "off", off, 0);
+        row_end(t);
+    }
+    for (int i = 0; roots && i < roots->count; i++) {
+        bake_known(b, roots->items[i], "a curve's root", "name node");
+        const int node = place_of(roots->items[i], "node", 0);
+        if (!nodes || node < 0 || node >= nodes->count) bake_fault(b, roots->items[i], "'node' must be one of 'curveNodes'");
+        sb *t = row(&others, "Animator.CurveRoot");
+        int_field(t, "hash", bake_name_hash(bake_text(b, roots->items[i], "name", ""), c->folds), 0);
+        int_field(t, "node", node, 0);
+        row_end(t);
+    }
+    put_list(out, "curveNodes", &all);
+    put_list(out, "curveRoots", &others);
 }
 
 void bake_controller_write(baker *b, const bake_controller *c)
@@ -686,6 +935,7 @@ void bake_controller_write(baker *b, const bake_controller *c)
         row_end(t);
     }
     VEC(str) tags = {0};
+    const bool leaves = bake_controller_leaves(c);
     for (int i = 0; i < c->counts[BAKE_STATES]; i++) {
         const graph_json *one = graph_json_get(is, "states")->items[i];
         sb *t = row(&r.states, "Animator.State");
@@ -695,6 +945,10 @@ void bake_controller_write(baker *b, const bake_controller *c)
         int_field(t, "hash", bake_name_hash(c->states.items[i], c->folds), 0);
         int_field(t, "pathHash", bake_name_hash(c->paths.items[i], c->folds), 0);
         if (tag.len) int_field(t, "tagHash", bake_name_hash(tag, c->folds), 0);
+        if ((leaves || c->curves.count) && state_leaves(one)) {
+            field_name(t, "leaves");
+            sb_put(t, "true");
+        }
         row_end(t);
         vec_push(tags, tag);
     }
@@ -741,7 +995,10 @@ void bake_controller_write(baker *b, const bake_controller *c)
     put_list(out, "triangles", &r.triangles);
     put_list(out, "eases", &r.eases);
     put_list(out, "marks", &r.marks);
+    if (bake_flag(b, is, "blendClocks", false)) sb_printf(out, "    blendClocks = %d,\n", r.clocks);
     if (bake_flag(b, is, "goesOn", false)) sb_put(out, "    goesOn = true,\n");
+    if (bake_flag(b, is, "startsInDefault", false)) sb_put(out, "    startsInDefault = true,\n");
+    if (bake_flag(b, is, "unityStates", false)) sb_put(out, "    unityStates = true,\n");
     const int groups = place_of(is, "groups", 0);
     if (groups > 0) sb_printf(out, "    groups = %d,\n", groups);
     put_list(out, "syncedMotions", &r.synced);
@@ -759,8 +1016,40 @@ void bake_controller_write(baker *b, const bake_controller *c)
         }
         sb_put(out, "],\n");
     }
-    if (bake_flag(b, is, "tellsClips", false)) sb_put(out, "    tellsClips = true,\n");
+    if (c->tells) {
+        sb_put(out, "    tellsClips = true,\n    hash = ");
+        bake_put_int(out, bake_name_hash(c->name, false));
+        sb_put(out, ",\n");
+    }
+    if (leaves || c->curves.count) {
+        const int before = leaves ? look_sets(c) : 0;
+        rows looks = {0};
+        for (int i = 0; leaves && i < c->looks.count; i++) write_look(&c->looks.items[i], 0, &looks);
+        for (int i = 0; i < c->curve_looks.count; i++) write_look(&c->curve_looks.items[i], before, &looks);
+        put_list(out, "looks", &looks);
+        sb_printf(out, "    lookSets = %d,\n%s", before, c->mixes ? "    mixesLooks = true,\n" : "");
+        rows curves = {0};
+        for (int i = 0; i < c->curves.count; i++) {
+            const bake_curve *curve = &c->curves.items[i];
+            sb *t = row(&curves, "Animator.ClipCurve");
+            int_field(t, "hash", bake_name_hash(curve->name, false), 0);
+            int_field(t, "set", before + curve->set, 0);
+            if (!str_eq_c(curve->mixes, "Evenly")) {
+                field_name(t, "mixes");
+                sb_printf(t, "Animator.Mixes." STR_FMT, STR_ARG(curve->mixes));
+            }
+            row_end(t);
+        }
+        put_list(out, "clipCurves", &curves);
+        if (c->curves.count) {
+            sb_printf(out, "    curveSets = %d,\n", curve_sets(c));
+            if (!c->curve_looks.count) sb_printf(out, "%s", bake_flag(b, is, "deterministic", false) ? "    deterministic = true,\n" : "");
+            else if (bake_controller_keeps(c)) sb_put(out, "    curvesKeep = true,\n");
+        }
+    }
+    write_curve_nodes(b, c, out);
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
+    if (bake_flag(b, is, "tellsShares", false)) sb_put(out, "    tellsShares = true,\n");
     put_vector(b, is, "forward", "float3", 3, out);
     const bool placed = put_vector(b, is, "rigPosition", "float3", 3, out);
     const bool turned = put_vector(b, is, "rigRotation", "quaternion", 4, out);
@@ -829,6 +1118,24 @@ void bake_clip_write(baker *b, const bake_clip *clip, const bool folds)
                 bake_put_float(t, number);
             }
             int_field(t, "intParameter", place_of(one, "int", 0), 0);
+            const double least = bake_number(b, one, "least", 0);
+            if (least != 0) {
+                field_name(t, "least");
+                bake_put_float(t, least);
+            }
+            if (bake_flag(b, one, "follows", false)) {
+                field_name(t, "follows");
+                sb_put(t, "true");
+            }
+            if (graph_json_get(one, "lastsUntil")) {
+                field_name(t, "lastsUntil");
+                bake_put_float(t, bake_number(b, one, "lastsUntil", 0));
+                if (bake_flag(b, one, "ends", false)) {
+                    field_name(t, "ends");
+                    sb_put(t, "true");
+                }
+                int_field(t, "lasting", place_of(one, "lasting", 0), 0);
+            }
             row_end(t);
             vec_push(functions, function);
             vec_push(texts, bake_text(b, one, "string", ""));
@@ -836,6 +1143,36 @@ void bake_clip_write(baker *b, const bake_clip *clip, const bool folds)
         put_list(out, "events", &all);
         put_names(out, "eventFunctions", functions.items, functions.count);
         put_names(out, "eventStrings", texts.items, texts.count);
+    }
+    if (clip->curves.count) {
+        rows curves = {0}, all = {0};
+        for (int i = 0; i < clip->curves.count; i++) {
+            const bake_clip_curve *one = &clip->curves.items[i];
+            sb *t = row(&curves, "Animator.Curve");
+            int_field(t, "hash", bake_name_hash(one->name, folds), 0);
+            int_field(t, "firstKey", all.count, 0);
+            int_field(t, "keys", one->keys.count, 0);
+            row_end(t);
+            for (int k = 0; k < one->keys.count; k++) {
+                const bake_curve_key *key = &one->keys.items[k];
+                t = row(&all, "Animator.Key");
+                if (key->time != 0) {
+                    field_name(t, "time");
+                    bake_put_float(t, key->time);
+                }
+                if (key->value != 0) {
+                    field_name(t, "value");
+                    bake_put_float(t, key->value);
+                }
+                if (key->holds) {
+                    field_name(t, "holds");
+                    sb_put(t, "true");
+                }
+                row_end(t);
+            }
+        }
+        put_list(out, "curves", &curves);
+        put_list(out, "keys", &all);
     }
     const str called = bake_text(b, is, "called", "");
     if (called.len) {
@@ -1044,6 +1381,18 @@ bool bake_controller_lacks(const diag_host host, const bake_controller *c, const
         if (words->add_layer[0]) sb_printf(fix, ", or %s", words->add_layer);
         return true;
     }
+    if (str_eq_c(use->kind, "curve")) {
+        for (int k = 0; k < c->curve_names.count; k++) {
+            if (bake_name_is(c->curve_names.items[k], use->name, c->folds)) return false;
+        }
+        sb_printf(problem, "uses the curve \"" STR_FMT "\", which none of its animations has", STR_ARG(use->name));
+        if (c->curve_names.count) {
+            sb_put(problem, ". They have ");
+            put_said(problem, c->curve_names.items, c->curve_names.count, NULL);
+        }
+        sb_put(fix, c->curve_names.count ? "Use one of those, or add it to an animation" : "Add it to one");
+        return true;
+    }
     if (str_eq_c(use->kind, "bone")) {
         // One whose last name is the one asked is offered
         const str *like = NULL;
@@ -1116,7 +1465,13 @@ static void check_use(animators *a, const graph_json *is)
     const bake_use use = {bake_text(b, is, "kind", ""), bake_text(b, is, "name", ""), bake_text(b, is, "type", ""), place_of(is, "layer", -1)};
     const str of = bake_text(b, is, "class", "");
     const bool own = !bake_text(b, is, "on", "").len; // (else another object's animator)
-    for (int i = 0; own && of.len && i < a->players.count; i++) {
+    // (a curve is 0 where no animation has it, so one that another of the class's controllers has is fine)
+    bool had = false;
+    for (int i = 0; str_eq_c(use.kind, "curve") && own && i < a->players.count; i++) {
+        sb problem = {0}, fix = {0};
+        had |= plays_as(&a->players.items[i], of) && !bake_controller_lacks(b->host, a->players.items[i].plays, &use, &problem, &fix);
+    }
+    for (int i = 0; own && of.len && !had && i < a->players.count; i++) {
         const player *p = &a->players.items[i];
         if (!plays_as(p, of)) continue;
         bool before = false;

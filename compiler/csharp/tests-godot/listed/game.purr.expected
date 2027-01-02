@@ -52,13 +52,15 @@ system Ship_Move(mut Transform transform, mut Ship ship, World world)
     mut var sum = float3(0, 0, 0);
     foreach (var contactPoint in ship.ContactPoints) sum += world.LocalToWorld(contactPoint).c3.xyz;
     if (ship.ContactPoints.count > 0) transform.position = sum / ship.ContactPoints.count + float3(0, 1, 0) * ship.Heights[0];
-    mut List<float3> list = [];
-    list.Add(transform.position);
-    foreach (var item in ship.Path)
-    {
-        list.Add(item);
-    }
-    ship.Path = list;
+    ship.Path = purr_value {
+        mut List<float3> list = [];
+        list.Add(transform.position);
+        foreach (var item in ship.Path)
+        {
+            list.Add(item);
+        }
+        return list;
+    };
     if (ship.Path.count > 4) ship.Path = [];
 }
 

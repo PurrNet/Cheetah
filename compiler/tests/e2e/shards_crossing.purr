@@ -5,9 +5,15 @@ settings
     shards = true;
     reach = 8;
     maxPlayers = 4;
+#if RANGE
+    predictionRange = 20;
+#endif
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
 }
 
-input Controls { float x; }
+input Controls { float2 move; }
 
 component Walker
 {
@@ -70,7 +76,7 @@ system Haul(mut Barge barge, Time time)
 
 system Walk(mut Walker walker, Controls input, Time time)
 {
-    walker.position.x += input.x * 4.4 * time.dt;
+    walker.position += input.move * 4.4 * time.dt;
 }
 
 system Drift(mut Drifter drifter, Time time)

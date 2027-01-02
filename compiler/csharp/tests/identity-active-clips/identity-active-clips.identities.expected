@@ -1,0 +1,28 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fist", "class": "Fist", "file": "Fist.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "hits", "key": "hits", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "swings", "key": "swings", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "rests", "key": "rests", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fist_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }, { "purr": "Fist_OnEnabled", "method": "OnEnabled", "kind": "on", "line": 13 }, { "purr": "Fist_OnDisabled", "method": "OnDisabled", "kind": "on", "line": 19 }, { "purr": "Fist_OnTick", "method": "OnTick", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "Level", "class": "Level", "file": "Game.cs", "line": 11, "transform": false,
+      "fields": [
+        { "name": "fighter", "key": "fighter", "kind": "prefab", "serialized": true, "spawned": { "file": "Game.cs", "line": 15 }, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 15 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" }
+  ],
+  "enums": [],
+  "leavesOff": true,
+  "hearsEnabling": true,
+  "hearsDisabling": true }

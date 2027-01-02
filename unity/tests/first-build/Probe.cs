@@ -99,8 +99,9 @@ public static class FirstBuild
             return;
         }
         EditorSceneManager.OpenScene("Assets/Track.unity");
-        File.Copy("simulated.txt", "Assets/Rock.prefab", true);
-        AssetDatabase.ImportAsset("Assets/Rock.prefab", ImportAssetOptions.ForceSynchronousImport);
+        var rock = AssetDatabase.GUIDToAssetPath(AssetDatabase.FindAssets("Rock t:Prefab")[0]); // In Assets, or a package's
+        File.Copy("simulated.txt", rock, true);
+        AssetDatabase.ImportAsset(rock, ImportAssetOptions.ForceSynchronousImport);
         BeginMeasurement();
         EditorApplication.update += Activated;
     }

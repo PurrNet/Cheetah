@@ -184,7 +184,7 @@ try {
     function makePkgGame(dir, extraPurr = "") {
         put(join(dir, "purr.packages"), "./pkg\n");
         put(join(dir, "pkg", "purr.packages"), "package Pkg\n");
-        put(join(dir, "pkg", "pkg.purr"), "namespace Pkg; int Value() { return 1; }\n");
+        put(join(dir, "pkg", "pkg.purr"), "namespace Pkg; int Value() { return 1; }\ncomponent Counted { int n; }\nsystem Count(mut Counted c) { c.n += 1; }\n");
         put(join(dir, "pkg", "wrap.c"), "#include \"heavy.inl\"\nint pkg_wrap(void) { return 1; }\n");
         put(join(dir, "pkg", "heavy.inl"), "// heavy implementation\n".repeat(300));
         put(join(dir, "pkg", "pkg.c"), "int pkg_small(void) { return 2; }\n");
@@ -257,22 +257,23 @@ try {
         console.log("  unity-overlap passed");
     }
 
-    // 2. unity-serial: PURR_JOBS=1 starts zero compilers during generation.
+    // 2. unity-serial: PURR_JOBS=1 starts zero compilers during generation. A package's code is in files of its own, which
+    // an edit of the game's doesn't compile again: sharing one with a script, box3d.purr was compiled at each edit of it.
     {
         const game = join(root, "unity-serial"), out = join(root, "unity-serial-out");
         const events = join(root, "unity-serial-events");
         mkdirSync(events);
-        makePkgGame(game);
+        const own = by => `component Own { int n; }\nsystem Mine(mut Own o) { o.n += ${by}; }\n`;
+        makePkgGame(game, own(1));
         active = {
             events, jobs: 1, requested: false,
             onRequest: async () => {
                 assert.deepEqual(readdirSync(events), [], "PURR_JOBS=1 leaves Unity generation strictly serial");
             },
         };
-        const result = await run(["unity", game, "-o", out], {
-            PURR_JOBS: "1", PURR_TEST_BUILD_EVENTS: events, PURR_TEST_BUILD_REQUIRE_VARIABLES: "1",
-            PURR_TEST_BUILD_LIBRARY: schemaLibrary, PURR_TEST_UNITY_SCHEMA: sampleSchema,
-        });
+        const serial = { PURR_JOBS: "1", PURR_TEST_BUILD_EVENTS: events, PURR_TEST_BUILD_REQUIRE_VARIABLES: "1",
+            PURR_TEST_BUILD_LIBRARY: schemaLibrary, PURR_TEST_UNITY_SCHEMA: sampleSchema };
+        const result = await run(["unity", game, "-o", out], serial);
         assert(!active.error, active.error?.stack);
         assert(active.requested, "unity-serial: asset barrier wasn't exercised");
         assert.equal(result.code, 0, result.said); // (14: a file whose debug info isn't what it should have)
@@ -280,6 +281,18 @@ try {
             assert(readdirSync(events).some(file => name.test(file)), `unity-serial: a ${name} was compiled`);
         }
         assert(existsSync(join(out, embedLibrary)), "unity-serial: purr_embed was linked");
+        const of = name => readdirSync(events).filter(file => /^game.*\.c$/.test(file) && new RegExp(`^[^;\\n]*${name}\\([^;{]*\\)\\s*\\{`, "m")
+            .test(readFileSync(join(out, "gen", file), "utf8").replace(/^#line .*\r?\n/gm, "")));
+        const counts = of("purr_system_Pkg_Count"), mine = of("purr_system_Mine");
+        assert(counts.length === 1 && /^game_plumbing_package\d+\.c$/.test(counts[0]), `unity-serial: a package's code: ${counts}`);
+        assert(mine.length === 1 && /^game_plumbing_code\d+\.c$/.test(mine[0]), `unity-serial: the game's own: ${mine}`);
+        for (const file of readdirSync(events)) rmSync(join(events, file));
+        active.onRequest = async () => {};
+        put(join(game, "game.purr"), source + own(2));
+        const edited = await run(["unity", game, "-o", out], serial);
+        assert.equal(edited.code, 0, edited.said);
+        const again = readdirSync(events);
+        assert(again.includes(mine[0]) && !again.includes(counts[0]), `unity-serial: an edit of the game's code compiles ${again}`);
         console.log("  unity-serial passed");
     }
 

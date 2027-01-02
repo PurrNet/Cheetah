@@ -1,0 +1,97 @@
+// A near-predicted tick touches only near rows, leaves all-far chunks and
+// unchanged lanes pointer-shared, handles chunks with holes, and matches
+// single-threaded hashes when run on worker threads (predict_near_work_test.c).
+
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+    predictionRange = 10;
+}
+
+component Body
+{
+    [Position] float3 position;
+    float extra;
+    int ran;
+}
+
+component Unit
+{
+    int id;
+}
+
+component Ephemeral
+{
+    int left;
+}
+
+component Counter
+{
+    int id;
+    int ticks;
+}
+
+input Controls
+{
+    float2 move;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    // Chunk 0 (1024 rows): 8 near units and 1016 far units.
+    // Chunks 1..3 (3072 rows): all far units.
+    for (var i = 0; i < 4096; i++)
+    {
+        var pos = i < 8 ? float3(1, 0, 0) : float3(500, 0, 0);
+        Spawn(Body { position = pos, extra = 3.5 }, Unit { id = i });
+    }
+    // 2 near ephemerals that destroy themselves (leaving holes) and 18 far ones.
+    for (var i = 0; i < 20; i++)
+    {
+        var pos = i < 2 ? float3(2, 0, 0) : float3(500, 0, 0);
+        var life = i < 2 ? 2 : 100;
+        Spawn(Body { position = pos, extra = 1.0 }, Ephemeral { left = life });
+    }
+    // Mixed far/non-far archetypes for one system (Count): positioned counters have purr_far, unpositioned do not.
+    for (var i = 0; i < 16; i++)
+    {
+        var pos = i < 4 ? float3(1, 0, 0) : float3(500, 0, 0);
+        Spawn(Body { position = pos, extra = 2.0 }, Counter { id = i });
+    }
+    for (var i = 0; i < 12; i++)
+    {
+        Spawn(Counter { id = 100 + i });
+    }
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body { position = float3(0, 0, 0) }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += float3(input.move.x, 0, input.move.y) * 0.1;
+    body.ran += 1;
+}
+
+system Walk(mut Body body, with Unit)
+{
+    body.position.y += 0.01;
+    body.ran += 1;
+}
+
+system TickEphemeral(mut Body body, mut Ephemeral ephemeral)
+{
+    body.ran += 1;
+    ephemeral.left -= 1;
+    if (ephemeral.left <= 0) this.Destroy();
+}
+
+system Count(mut Counter c)
+{
+    c.ticks += 1;
+}

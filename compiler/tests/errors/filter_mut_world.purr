@@ -1,0 +1,5 @@
+// expect: a filter can't change anything, so 'world' can't be 'mut'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, mut World world, PlayerID player) { return enemy.target == player; }

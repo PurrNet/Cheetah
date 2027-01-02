@@ -29,11 +29,98 @@ bool tok_is(const tok *t, const char *text)
     return (t->kind == T_PUNCT || t->kind == T_NAME) && str_eq_c(t->s, text);
 }
 
+// Where the names have that one, or where it goes
+static namesakes **place_of(const program *prog, const str name)
+{
+    unsigned hash = 2166136261u;
+    for (int i = 0; i < name.len; i++) hash = (hash ^ (unsigned char)name.ptr[i]) * 16777619u;
+    unsigned at = hash & (unsigned)(prog->names_room - 1);
+    while (prog->names[at] && !str_eq(prog->names[at]->name, name)) at = (at + 1) & (unsigned)(prog->names_room - 1);
+    return &prog->names[at];
+}
+
+static namesakes *add_name(program *prog, const str name)
+{
+    if (prog->names_count * 2 >= prog->names_room) {
+        namesakes **const had = prog->names;
+        const int room = prog->names_room;
+        prog->names_room = room ? room * 2 : 1024;
+        prog->names = arena_alloc(sizeof *prog->names * (size_t)prog->names_room);
+        for (int i = 0; i < room; i++)
+            if (had[i]) *place_of(prog, had[i]->name) = had[i];
+    }
+    namesakes **const at = place_of(prog, name);
+    if (!*at) {
+        *at = NEW(namesakes);
+        (*at)->name = name;
+        prog->names_count++;
+    }
+    return *at;
+}
+
+const namesakes *cpp_named(const program *prog, const str name)
+{
+    static const namesakes none = {0};
+    const namesakes *const has = prog->names_room ? *place_of(prog, name) : NULL;
+    return has ? has : &none;
+}
+
+// Which of those of its name comes first from the `k`th method of the `d`th class on
+static int placed_from(const namesakes *has, const int d, const int k)
+{
+    int from = 0, to = has->methods.count;
+    while (from < to) {
+        const int half = (from + to) / 2;
+        const placed_method *const one = &has->methods.items[half];
+        if (one->d < d || (one->d == d && one->k < k)) from = half + 1;
+        else to = half;
+    }
+    return from;
+}
+
+static void add_placed(program *prog, const decl *d, const int k)
+{
+    method *const m = d->methods.items[k];
+    namesakes *const has = add_name(prog, m->name);
+    const int at = placed_from(has, d->nth - 1, k); // A class is read when it's first asked for, so one before others may be last
+    vec_push(has->methods, ((placed_method){0}));
+    memmove(has->methods.items + at + 1, has->methods.items + at, sizeof *has->methods.items * (size_t)(has->methods.count - 1 - at));
+    has->methods.items[at] = (placed_method){d->nth - 1, k, m};
+    has->refers |= m->refers;
+}
+
+void cpp_add(program *prog, decl *d)
+{
+    vec_push(prog->decls, d);
+    d->nth = prog->decls.count;
+    vec_push(add_name(prog, d->name)->decls, d);
+    if (d->free) vec_push(prog->free, d);
+    for (int k = 0; k < d->methods.count; k++) add_placed(prog, d, k);
+}
+
+void cpp_add_method(program *prog, decl *d, method *m)
+{
+    vec_push(d->methods, m);
+    prog->gained++;
+    if (d->nth) add_placed(prog, d, d->methods.count - 1);
+}
+
+method *cpp_next(const program *prog, const str name, int *d, int *k)
+{
+    const namesakes *const has = cpp_named(prog, name);
+    const int at = placed_from(has, *d, *k);
+    if (at == has->methods.count) return NULL;
+    *d = has->methods.items[at].d;
+    *k = has->methods.items[at].k + 1;
+    return has->methods.items[at].m;
+}
+
 // The type of that name. A constant's is another file's or namespace's own, which hides nothing here
 decl *cpp_find(const program *prog, const str name)
 {
-    for (int i = 0; i < prog->decls.count; i++)
-        if (!prog->decls.items[i]->free && prog->decls.items[i]->kind != D_CONST && str_eq(prog->decls.items[i]->name, name)) return prog->decls.items[i];
+    const namesakes *const has = cpp_named(prog, name);
+    for (int i = 0; i < has->decls.count; i++)
+        if (!has->decls.items[i]->free && has->decls.items[i]->kind != D_CONST) return has->decls.items[i];
     return NULL;
 }
 
@@ -704,7 +791,7 @@ static void add_next_names(program *prog, const decl *d, const tok *name)
         next->name = name->s;
         next->at = name->at;
         next->named = name;
-        vec_push(prog->decls, next);
+        cpp_add(prog, next);
     }
 }
 
@@ -767,7 +854,7 @@ static stmt *parse_local(parser *p)
             one->kept->name = name->s;
             one->kept->before = p->kept;
             p->kept = one->kept;
-            vec_push(p->prog->decls, one->kept);
+            cpp_add(p->prog, one->kept);
             const tok *const also = p->lines ? next_name(name) : NULL;
             if (also) {
                 p->t = also;
@@ -1140,12 +1227,20 @@ static void read_value(field *f, const tok *after)
 // ---------------------------------------------------------------------------
 // Declarations
 
-// SIMULATE(WithOwner, After = Move), ON(Damage, Local), COMMAND(WithSender), VIEW_CALL(Verified)
+bool cpp_is_mark(const tok *t)
+{
+    static const char *const marks[] = {"SIMULATE", "ON", "ON_CHANGED", "COMMAND", "VIEW_CALL", "SHOULD_PREDICT"};
+    for (size_t i = 0; i < sizeof marks / sizeof *marks; i++)
+        if (tok_is(t, marks[i])) return tok_is(t + 1, "(");
+    return false;
+}
+
+// SIMULATE(WithOwner, After = Move), ON(Damage, Local), COMMAND(WithSender), VIEW_CALL(Verified), SHOULD_PREDICT()
 static void parse_mark(parser *p, method *m)
 {
     m->mark_at = p->t->at;
     m->watches = tok_is(p->t, "ON_CHANGED");
-    m->mark = tok_is(p->t, "SIMULATE") ? M_SIMULATE : m->watches || tok_is(p->t, "ON") ? M_ON : tok_is(p->t, "VIEW_CALL") ? M_VIEW_CALL : M_COMMAND;
+    m->mark = tok_is(p->t, "SIMULATE") ? M_SIMULATE : m->watches || tok_is(p->t, "ON") ? M_ON : tok_is(p->t, "VIEW_CALL") ? M_VIEW_CALL : tok_is(p->t, "SHOULD_PREDICT") ? M_PREDICT : M_COMMAND;
     p->t++;
     need(p, "(");
     if (m->mark == M_ON) {
@@ -1161,6 +1256,10 @@ static void parse_mark(parser *p, method *m)
             p->failed = true;
             diag_error_rule(t->at, "PUE0003: VIEW_CALL doesn't take '" STR_FMT "'", STR_ARG(t->s));
             diag_note("it takes Verified, which plays it once the server confirmed the tick: VIEW_CALL(Verified). VIEW_CALL() plays it as predicted");
+        } else if (m->mark == M_PREDICT) {
+            p->failed = true;
+            diag_error_rule(t->at, "PUE0003: SHOULD_PREDICT takes nothing, and this has '" STR_FMT "'", STR_ARG(t->s));
+            diag_note("write SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const");
         } else if (tok_is(t, "WithOwner") && m->mark != M_COMMAND) m->with_owner = true;
         else if (tok_is(t, "Local") && (m->mark == M_ON || m->mark == M_COMMAND)) m->local = true;
         else if (tok_is(t, "Verified") && m->mark == M_ON) m->verified = true;
@@ -1278,7 +1377,7 @@ static const char *shared_call(const char *of, const str name, const method *m)
 }
 
 // template <typename... T> void Max(T&&...) { static_assert(..., "why C++ can't have it"); }, in a shared namespace
-static void parse_missing(decl *d, const tok *t, const tok *end)
+static void parse_missing(program *prog, decl *d, const tok *t, const tok *end)
 {
     method *m = NEW(method);
     m->owner = d;
@@ -1289,7 +1388,7 @@ static void parse_missing(decl *d, const tok *t, const tok *end)
         }
         if (t->kind == T_STRING) m->instead = str_to_cstr(t->s);
     }
-    if (m->instead) vec_push(d->methods, m);
+    if (m->instead) cpp_add_method(prog, d, m);
 }
 
 // Whether nothing between the '(' at `t` and its ')' is what simulated code's parameters have none of
@@ -1329,9 +1428,10 @@ bool cpp_body(program *prog, method *m)
     bool several = m->again > 0;
     const str owner = m->owner->row_of ? m->owner->row_of->name : m->owner->name;
     for (int i = 0; i < m->owner->methods.count; i++) several |= m->owner->methods.items[i] != m && str_eq(m->owner->methods.items[i]->name, m->name);
-    for (int i = 0; i < prog->bodies.count; i++) {
-        const method *b = prog->bodies.items[i];
-        if (!str_eq(b->owner->name, owner) || !str_eq(b->name, m->name)) continue;
+    const namesakes *const of = cpp_named(prog, owner);
+    for (int i = 0; i < of->bodies.count; i++) {
+        const method *b = of->bodies.items[i];
+        if (!str_eq(b->name, m->name)) continue;
         if (several) { // The one of these parameters
             method its = {0};
             parser p = {.prog = prog, .t = b->open};
@@ -1350,7 +1450,7 @@ bool cpp_body(program *prog, method *m)
 }
 
 static void parse_decl(program *prog, decl *d);
-static void add_method(decl *d, method *m);
+static void add_method(program *prog, decl *d, method *m);
 
 // Whether a `t` is, or has in it, what simulated code has no type for at all. `inside` is how many structs it's within:
 // one within itself, which Unreal refuses, ends
@@ -1381,7 +1481,7 @@ static void parse_row(program *prog, decl *d)
         method *m = NEW(method);
         *m = (method){.name = from->name, .at = from->at, .returns = from->returns, .params = from->params, .is_virtual = from->is_virtual, .is_static = from->is_static, .pure = from->pure,
             .constant = from->constant, .refers = from->refers, .from = from->from};
-        add_method(d, m);
+        add_method(prog, d, m);
     }
 }
 
@@ -1467,11 +1567,11 @@ static bool with_its_body(decl *d, const method *m)
     return false;
 }
 
-static void add_method(decl *d, method *m)
+static void add_method(program *prog, decl *d, method *m)
 {
     m->owner = d;
     for (int i = 0; i < d->methods.count; i++) m->again += str_eq(d->methods.items[i]->name, m->name);
-    vec_push(d->methods, m);
+    cpp_add_method(prog, d, m);
 }
 
 // A USTRUCT's constructor at `p`. `empty`: what one of no values sets, which its fields are at first
@@ -1517,12 +1617,13 @@ static void parse_constructor(parser *p, decl *d, const bool asked, const tok **
         p->t = cpp_past(after);
     } else p->t = past_member(after);
     if (m->params.count) {
-        add_method(d, m);
+        add_method(p->prog, d, m);
         return;
     }
-    for (int i = 0; !m->from && i < p->prog->bodies.count; i++) { // FStack::FStack() : Count(3) { }, in a .cpp
-        const method *b = p->prog->bodies.items[i];
-        if (!str_eq(b->owner->name, d->name) || !str_eq(b->name, d->name) || b->params.count) continue;
+    const namesakes *const of = cpp_named(p->prog, d->name);
+    for (int i = 0; !m->from && i < of->bodies.count; i++) { // FStack::FStack() : Count(3) { }, in a .cpp
+        const method *b = of->bodies.items[i];
+        if (!str_eq(b->name, d->name) || b->params.count) continue;
         m->from = b->from;
         m->sets = b->sets;
     }
@@ -1550,15 +1651,15 @@ static void set_defaults(decl *d, const tok *one)
 // The functions of a namespace, or of none, as the methods of a class that isn't there
 static decl *free_functions(program *prog, const str within)
 {
-    for (int i = 0; i < prog->decls.count; i++)
-        if (prog->decls.items[i]->free && str_eq(prog->decls.items[i]->within, within)) return prog->decls.items[i];
+    for (int i = 0; i < prog->free.count; i++)
+        if (str_eq(prog->free.items[i]->within, within)) return prog->free.items[i];
     sb name = {0};
     for (int i = 0; i < within.len; i++)
         if (within.ptr[i] != ':') sb_putn(&name, within.ptr + i, 1);
         else if (within.ptr[i - 1] != ':') sb_put(&name, "_");
     decl *d = NEW(decl);
     *d = (decl){.kind = D_CLASS, .name = str_from(name.data ? name.data : "purrFn"), .within = within, .parsed = true, .free = true};
-    vec_push(prog->decls, d);
+    cpp_add(prog, d);
     return d;
 }
 
@@ -1603,7 +1704,7 @@ static void parse_function(program *prog, decl *d, const tok *t)
         vec_push(had->also, m->at);
         return;
     }
-    add_method(d, m);
+    add_method(prog, d, m);
 }
 
 void cpp_scanned(program *prog)
@@ -1613,17 +1714,17 @@ void cpp_scanned(program *prog)
         if (cpp_find(prog, v->owner)) continue;
         decl *d = NEW(decl);
         *d = (decl){.kind = D_CONST, .name = v->name, .within = v->owner, .at = v->type->at, .body = v->type};
-        vec_push(prog->decls, d);
+        cpp_add(prog, d);
     }
     for (int i = 0; i < prog->bodies.count; i++) { // float Combat::Falloff(float Distance) { ... }, of a namespace
         const method *b = prog->bodies.items[i];
         const decl *of = cpp_find(prog, b->owner->name);
         if ((of && !of->free) || !b->head) continue;
         decl *in = NULL;
-        for (int k = 0; k < prog->decls.count && !in; k++) { // Combat's own, or Game::Combat's
-            decl *d = prog->decls.items[k];
+        for (int k = 0; k < prog->free.count && !in; k++) { // Combat's own, or Game::Combat's
+            decl *d = prog->free.items[k];
             const int more = d->within.len - b->owner->name.len;
-            if (d->free && more >= 0 && str_eq((str){d->within.ptr + more, b->owner->name.len}, b->owner->name) && (!more || d->within.ptr[more - 1] == ':')) in = d;
+            if (more >= 0 && str_eq((str){d->within.ptr + more, b->owner->name.len}, b->owner->name) && (!more || d->within.ptr[more - 1] == ':')) in = d;
         }
         vec_push((in ? in : free_functions(prog, b->owner->name))->heads, ((head){.at = b->head, .name = b->name}));
     }
@@ -1708,9 +1809,9 @@ static void parse_decl(program *prog, decl *d)
             p.t += 2;
             continue;
         }
-        if ((tok_is(t, "SIMULATE") || tok_is(t, "ON") || tok_is(t, "ON_CHANGED") || tok_is(t, "COMMAND") || tok_is(t, "VIEW_CALL")) && tok_is(t + 1, "(")) {
+        if (cpp_is_mark(t)) {
             if (next.mark) {
-                diag_error_rule(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL");
+                diag_error_rule(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND, VIEW_CALL and SHOULD_PREDICT");
                 return;
             }
             parse_mark(&p, &next);
@@ -1804,7 +1905,7 @@ static void parse_decl(program *prog, decl *d)
         if (tok_is(t, "friend") || tok_is(t, "using") || tok_is(t, "typedef") || tok_is(t, "template") || tok_is(t, "class")
             || tok_is(t, "struct") || tok_is(t, "enum") || tok_is(t, "~")) {
             if (!property) { // `class UCamera* Camera;` is a field, whose type simulated code can't hold
-                if (d->shared && tok_is(t, "template")) parse_missing(d, t, end);
+                if (d->shared && tok_is(t, "template")) parse_missing(prog, d, t, end);
                 p.t = end;
                 continue;
             }
@@ -1880,8 +1981,13 @@ static void parse_decl(program *prog, decl *d)
                 diag_error_rule(m->at, "PUE0003: " STR_FMT " has two methods named " STR_FMT ", and one is the match's. Give each its own name",
                     STR_ARG(d->name), STR_ARG(m->name));
             }
-            if (!whole) add_method(d, m);
+            if (!whole) add_method(prog, d, m);
         } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) for (; name; name = next_name(name)) {
+            if (next.mark) {
+                diag_error_rule(next.mark_at, "PUE0003: " STR_FMT " is a field, and this marks a method", STR_ARG(name->s));
+                diag_note("remove the mark");
+                next.mark = M_NONE;
+            }
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
                 .replicated = replicated, .purr = purr, .precision = precision};
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
@@ -1908,9 +2014,10 @@ static void parse_decl(program *prog, decl *d)
                 f.type = simple(K_BAD, str_from(whole.data));
             }
             else if (property) diag_error_rule(f.at, "PUE0004: " STR_FMT " is a C array, which simulated code doesn't hold. Write TArray", STR_ARG(f.name));
-            for (int i = 0; f.constant && !f.value && i < prog->values.count; i++) // const TArray<int32> AShop::Costs = { 1, 2 };, in a .cpp
-                if (str_eq(prog->values.items[i].owner, d->name) && str_eq(prog->values.items[i].name, f.name)) {
-                    parser there = {.prog = prog, .t = prog->values.items[i].type};
+            const namesakes *const outer = cpp_named(prog, d->name);
+            for (int i = 0; f.constant && !f.value && i < outer->values.count; i++) // const TArray<int32> AShop::Costs = { 1, 2 };, in a .cpp
+                if (str_eq(prog->values.items[outer->values.items[i]].name, f.name)) {
+                    parser there = {.prog = prog, .t = prog->values.items[outer->values.items[i]].type};
                     try_type(&there);
                     read_value(&f, there.t + 3);
                 }
@@ -1934,12 +2041,12 @@ static void parse_decl(program *prog, decl *d)
         *m = (method){.name = from->name, .at = from->at, .returns = from->returns, .params = from->params, .is_virtual = from->is_virtual, .is_static = from->is_static, .pure = from->pure,
             .constant = from->constant, .refers = from->refers, .from = from->from, .root = from->root ? from->root : from, .hidden = from->hidden};
         for (int k = 0; k < own; k++) m->hidden |= str_eq(d->methods.items[k]->name, from->name);
-        add_method(d, m);
+        add_method(prog, d, m);
     }
 }
 
 // Past a macro's (...), and what names an export: UCLASS(...) class MYGAME_API AHero final
-static void scan_decl(program *prog, const tok **at, const decl_kind kind, const char *purr)
+static void scan_decl(program *prog, const tok **at, const decl_kind kind, const char *purr, const str within)
 {
     const tok *t = *at + 1;
     if (kind == D_ENUM && (tok_is(t, "class") || tok_is(t, "struct"))) t++;
@@ -1950,7 +2057,7 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
     }
     decl *d = NEW(decl);
     d->kind = kind;
-    d->name = t->s;
+    d->name = kind == D_ENUM && within.len && tok_is(t, "Type") ? within : t->s; // namespace EWay { enum Type { Left, Right }; }, as Unreal's older ones are: EWay::Left
     d->at = t->at;
     d->purr = purr;
     d->declared = prog->names_purr;
@@ -1973,7 +2080,7 @@ static void scan_decl(program *prog, const tok **at, const decl_kind kind, const
         return;
     }
     d->body = t + 1;
-    vec_push(prog->decls, d);
+    cpp_add(prog, d);
     *at = cpp_past(t);
 }
 
@@ -2081,7 +2188,7 @@ static void add_global(program *prog, const global *g, const str within)
 {
     decl *d = NEW(decl);
     *d = (decl){.kind = D_CONST, .name = g->name->s, .within = within, .at = g->name->at, .body = g->type, .global = !g->constant};
-    vec_push(prog->decls, d);
+    cpp_add(prog, d);
     add_next_names(prog, d, g->name);
 }
 
@@ -2106,8 +2213,10 @@ void cpp_scan(program *prog, const tok *toks)
             global g;
             past = past || prog->names_purr || prog->shares ? NULL : past_global(t, &g);
             if (past) {
-                if (g.owner.len) vec_push(prog->values, ((outside){.owner = g.owner, .name = g.name->s, .type = g.type}));
-                else add_global(prog, &g, space_of(&in, t));
+                if (g.owner.len) {
+                    vec_push(add_name(prog, g.owner)->values, prog->values.count);
+                    vec_push(prog->values, ((outside){.owner = g.owner, .name = g.name->s, .type = g.type}));
+                } else add_global(prog, &g, space_of(&in, t));
                 t = past;
                 continue;
             }
@@ -2122,7 +2231,7 @@ void cpp_scan(program *prog, const tok *toks)
             for (; tok_is(open, "::") && open[1].kind == T_NAME; open += 2) sb_printf(&whole, "." STR_FMT, STR_ARG(open[1].s));
             decl *d = NEW(decl);
             *d = (decl){.kind = D_CLASS, .name = spelled(t + 1, open), .at = t[1].at, .body = open + 1, .purr = whole.data, .declared = true, .shared = true, .space = true};
-            vec_push(prog->decls, d);
+            cpp_add(prog, d);
             t = cpp_past(open);
         } else if (tok_is(t, "namespace")) { // Its names are read as any other's
             const tok *named = t + 1;
@@ -2137,11 +2246,8 @@ void cpp_scan(program *prog, const tok *toks)
             while (t->kind != T_EOF && !tok_is(t, "{") && !tok_is(t, ";")) t++;
             t = tok_is(t, "{") ? cpp_past(t) : t + 1;
         } else if (tok_is(t, "class") || tok_is(t, "struct") || tok_is(t, "enum")) {
-            const tok *const from = t;
-            const int had = prog->decls.count;
-            scan_decl(prog, &t, tok_is(t, "class") ? D_CLASS : tok_is(t, "struct") ? D_STRUCT : D_ENUM, purr);
-            if (prog->decls.count > had && tok_is(from, "enum") && in.count && from < in.items[in.count - 1].end && str_eq_c(prog->decls.items[had]->name, "Type"))
-                prog->decls.items[had]->name = in.items[in.count - 1].name; // namespace EWay { enum Type { Left, Right }; }, as Unreal's older ones are: EWay::Left
+            const bool inside = in.count && t < in.items[in.count - 1].end;
+            scan_decl(prog, &t, tok_is(t, "class") ? D_CLASS : tok_is(t, "struct") ? D_STRUCT : D_ENUM, purr, inside ? in.items[in.count - 1].name : (str){0});
             purr = NULL;
         } else if (tok_is(t, "constexpr") || tok_is(t, "const")) {
             // constexpr float TopSpeed = 30.0f;
@@ -2160,7 +2266,7 @@ void cpp_scan(program *prog, const tok *toks)
                 d->within = space_of(&in, t);
                 d->at = q[1].at;
                 d->body = q;
-                vec_push(prog->decls, d);
+                cpp_add(prog, d);
                 add_next_names(prog, d, q + 1);
             }
             while (t->kind != T_EOF && !tok_is(t, ";") && !tok_is(t, "{")) t++;
@@ -2183,6 +2289,7 @@ void cpp_scan(program *prog, const tok *toks)
                 m->head = start;
                 m->open = open;
                 vec_push(prog->bodies, m);
+                vec_push(add_name(prog, owner->name)->bodies, m);
                 // Its parameters' names, which a header may leave out or name otherwise
                 int within = 0; // TMap<FString, int32>'s own comma is none between parameters
                 for (const tok *q = open + 1; q < after; within += tok_is(q, "<") - tok_is(q, ">"), q++)
@@ -2193,6 +2300,10 @@ void cpp_scan(program *prog, const tok *toks)
                 after = cpp_past(after);
             }
             t = after;
+        } else if (tok_is(t, "SHOULD_PREDICT") && tok_is(t + 1, "(")) { // On a function of no class, or on a method's body in a .cpp
+            diag_error_rule(t->at, "PUE0003: SHOULD_PREDICT goes on a method in its class");
+            diag_note("write it in the header, in an ASimulatedActor or a USimulatedComponent: SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const;");
+            t = cpp_past(t + 1);
         } else if (tok_is(t, "{")) t = cpp_past(t);
         else t++;
     }

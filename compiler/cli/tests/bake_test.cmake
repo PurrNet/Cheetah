@@ -50,7 +50,7 @@ foreach(case IN LISTS cases)
         message(SEND_ERROR "purr bakes ${case} as other Purr than ${name}.purr (-DUPDATE=1 writes it):\n${printed}")
     endif()
     # As a build reads it: a file of the game's, beside the event its clip sends
-    execute_process(COMMAND "${PURRC}" --schedule "${CASES}/${case}" "${CASES}/game/${name}.purr" --package Animator "${PACKAGES}/animator/animator.purr"
+    execute_process(COMMAND "${PURRC}" --schedule "${CASES}/${case}" "${CASES}/game/${name}.purr" --package Animator "${PACKAGES}/animator/animator.purr" --package Animator "${PACKAGES}/animator/looks.purr" --package Animator "${PACKAGES}/animator/blend_times.purr" --package Animator "${PACKAGES}/animator/curves.purr"
         ${navigation}
         RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE said)
     if(NOT result EQUAL 0 OR (NOT warns AND said MATCHES ": (error|warning): "))

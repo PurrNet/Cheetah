@@ -45,18 +45,22 @@ typedef enum purr_shard_kind {
     // Orchestrator: the regions, as in CONFIG.
     PURR_SHARD_MAP = 2,
     // A shard's ghosts for this one, since the last it sent: u32 count of
-    // trees, each u8 0 and the tree as purr_shard_game.border packs it, or u8 1
-    // and what changed of one this shard holds as a ghost of the sender's: u64
-    // birth, u64 lineage (its root), u64 purr_hash of the tree's bytes as
-    // this shard packs its ghost of it (the base), u32 size, then that many
-    // bytes of runs, each varint bytes the same, varint bytes changed and those
-    // bytes XOR the base's; then u32 count of handles it no longer holds near
+    // trees, each varint 0 and the tree as purr_shard_game.border packs it, or
+    // what changed of one this shard holds as a ghost of the sender's: varint 1
+    // + the size of its runs, varint64 birth, u64 lineage (its root), u64
+    // purr_hash of the tree's bytes as this shard packs its ghost of it (the
+    // base), then the runs, each a varint of bytes the same * 8 + bytes changed
+    // (7: a varint of how many more than 7 follows it) and those bytes XOR the
+    // base's, and what's after the last of them is the same; then u32 count of
+    // handles it no longer holds near
     // here (u64 birth, u64 lineage each), then u8 whether the singletons
     // follow, and if so, them. A base that isn't what the sender sent is asked
     // for whole (STALE).
     PURR_SHARD_GHOSTS = 4,
     // Numbered: an entity moving here, u8 flags (PURR_SHARD_BORROWED), u32 the
-    // shard it's borrowed from, then the entity as border packs it, its tasks,
+    // shard it's borrowed from, u32 the tick it runs next (Time.tick: a server
+    // that isn't there yet keeps it, and what its sender sent after it, until
+    // it is), then the entity as border packs it, its tasks,
     // and in a game that tells shards of events (TOLD) the messages it had
     // heard: varint count, each a varint shard, the last one taken of it, and
     // the last one of a TOLD still kept.
@@ -160,6 +164,9 @@ typedef struct purr_shard_link {
 
 // ARRIVE's flags
 #define PURR_SHARD_BORROWED 1u
+// ...and where the tick and the entity are in its bytes
+#define PURR_SHARD_ARRIVE_TICK 14u
+#define PURR_SHARD_ARRIVE_TREE 18u
 
 typedef enum purr_shard_role {
     PURR_SHARD_REGION = 0,
@@ -203,6 +210,9 @@ typedef struct purr_shard_outgoing {
 // The next message of an outbox's bytes (purr_shard_game.outbox), from `r`:
 // false at the end, or where the bytes aren't one.
 bool purr_shard_next_outgoing(purr_reader *r, purr_shard_outgoing *out);
+
+// What a confirmed tick kept of a prediction's messages, plus handovers checked against its rows.
+bool purr_shard_same_outbox(purr_reader predicted, purr_reader confirmed, uint32_t sent, uint32_t through, uint32_t acked);
 
 // What a shard holds for one player: how many of the entities it owns are the
 // player's (Owner), and the box around their positions.
@@ -281,6 +291,16 @@ typedef struct purr_shard_game {
     void (*taken)(const void *world, void (*each)(void *context, uint32_t shard, uint32_t number), void *context);
     // Through which number it has sent messages of its own.
     uint32_t (*sent)(const void *world);
+    // All held ghosts, including children. The coordinator's ghosts() visits only roots.
+    void (*held)(const void *world, void (*each)(void *, purr_entity, int32_t), void *context);
+    // A held ghost and its owner: -1 when unavailable, 0 if equal, 1 if different. Copy only when 'to' is set.
+    int (*pull)(void *to, const void *here, const void *home, purr_entity e, uint32_t source);
+    // Compare the predicted endpoint with the hash already computed by the confirmed tick, when predicting all rows.
+    uint64_t (*predicted_hash)(const void *world);
+    // A handover in a tick with a fixed range: classify just what came across.
+    void (*tag_arrivals)(void *world, const void *previous, const void *confirmed, purr_player_id player, purr_player_set *near);
+    // Predict the border report from the rows the neighbour is running.
+    bool (*pull_border)(void *world, const void *home, uint32_t source, purr_player_id player, purr_player_set *near);
 } purr_shard_game;
 
 

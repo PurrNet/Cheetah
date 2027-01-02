@@ -1,0 +1,6 @@
+// expect: :6:50: error: filter 'A' calls 'Make', which can change the match, and a filter can only read the match
+component Enemy { PlayerID target; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+bool Make(Entity e) given (mut World world) { world.Set<Enemy>(e, Enemy { }); return true; }
+predict A(Enemy enemy, PlayerID player) { return Make(this) && enemy.target == player; }

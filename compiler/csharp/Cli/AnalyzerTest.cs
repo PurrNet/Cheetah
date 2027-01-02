@@ -84,7 +84,7 @@ static partial class Program
 
         // The hints that are warnings, which Unity's Console shows: the code won't do what it reads as
         foreach (var d in analyzer.SupportedDiagnostics.Where(d => LoweringDiagnostic.IsHintId(d.Id)))
-            if (d.DefaultSeverity != (d.Id is "PCS0601" or "PCS0944" or "PCS0946" or "PCS0948" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
+            if (d.DefaultSeverity != (d.Id is "PCS0601" or "PCS0944" or "PCS0946" or "PCS0947" or "PCS0948" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Info))
                 problems.Add($"{d.Id} is {d.DefaultSeverity}");
 
         // What the analyzer says of `of` with `files` handed to it: each hint as `ID file:line`, in the files' order
@@ -201,11 +201,11 @@ static partial class Program
         return problems;
     }
 
-    // A method the simulation calls ([Simulate], [View], [On<T>], [OnChanged], [Command]) is never called by the game's C#:
+    // A method the simulation calls ([Simulate], [View], [On<T>], [OnChanged], [Command], [ShouldPredict]) is never called by the game's C#:
     // the analyzer's UnusedSuppressor takes IDE0051 ("private member is unused") off it, as Visual Studio and VS Code would
     // report it, and off no other method: a [ViewCall] and a [Worker] are called by the game's code. IDE0051's own
     // analyzer is the IDE's, so a stand-in reports it of every private method here. Rider reads MeansImplicitUse on the
-    // attribute, so those five have it and no other does. Every attribute the API gives a method is in one of the two
+    // attribute, so those six have it and no other does. Every attribute the API gives a method is in one of the two
     // lists below: a new one is put in the one it belongs to.
 #pragma warning disable RS1036 // a test's stand-in, never shipped
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -258,6 +258,7 @@ public class Called : SimulatedIdentity
     [OnChanged(nameof(up))] void Changed() { }
     [OnChanged(nameof(up)), Local] void ChangedHere() { }
     [Command] void Sent() { }
+    [ShouldPredict] bool Asked(PlayerID player) => up;
     [ViewCall] void Played() { }
     [Worker] static PurrTask Worked() => default;
     void Unused() { }
@@ -269,11 +270,11 @@ public class Called : SimulatedIdentity
             .GetAnalyzerDiagnosticsAsync().Result.Where(d => d.Id == "IDE0051" && Path.GetFileName(d.Location.GetLineSpan().Path) == "Called.cs")
             .OrderBy(d => d.Location.SourceSpan.Start).Select(d => $"{d.GetMessage().Split('\'')[1]}{(d.IsSuppressed ? " suppressed" : "")}");
         var got = string.Join(", ", said);
-        const string expected = "Ticked suppressed, Shown suppressed, Heard suppressed, HeardHere suppressed, Changed suppressed, ChangedHere suppressed, Sent suppressed, Played, Worked, Unused";
+        const string expected = "Ticked suppressed, Shown suppressed, Heard suppressed, HeardHere suppressed, Changed suppressed, ChangedHere suppressed, Sent suppressed, Asked suppressed, Played, Worked, Unused";
         if (got != expected)
             problems.Add($"IDE0051 with the analyzer's suppressor: `{got}`, expected `{expected}`");
 
-        const string calls = "Command OnChanged On`1 Simulate View";
+        const string calls = "Command OnChanged On`1 ShouldPredict Simulate View";
         const string doesnt = "After After`1 Before Before`1 Channel Dev Local Native NativeName Secret Stage Unordered Verified ViewCall With WithOwnership With`1 Without WithoutOwnership Without`1 Worker";
         var given = compilation.GetTypeByMetadataName("PurrNet.Cheetah.SimulateAttribute").ContainingNamespace.GetTypeMembers()
             .Where(t => t.GetAttributes().Any(a => a.AttributeClass.Name == nameof(AttributeUsageAttribute) && ((AttributeTargets)a.ConstructorArguments[0].Value & AttributeTargets.Method) != 0)).ToList();

@@ -1,0 +1,9 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_conveyor   // res://conveyor.tscn, whose Constant Linear Velocity is along x
+    {
+        Box3D.Body { type = Box3D.BodyType.Static }; Box3D.Belt { velocity = float3(2, 0, 0), spin = float3(0, 0, 0) };
+        Box3D.Box { size = float3(8, 1, 2) }; Conveyor;
+    }
+}

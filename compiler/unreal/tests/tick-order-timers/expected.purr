@@ -1,0 +1,344 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "tick-order-timers"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ASled
+{
+    int Pushes = 0;
+    UnrealTimerHandle Looking;
+    UnrealTimers purrTimers;
+}
+
+component ADancer
+{
+    float Hand = 0;
+    UnrealTimerHandle Looking;
+    UnrealTimers purrTimers;
+}
+
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
+event(Spawned) ASled_Start(mut ASled self, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Looking = self.purrTimers.Set(self.Looking.id, purrMe, 1, 1, 0, purrTime.ticks, purrTime, 1.0 / 60, true, -1.0, false);
+}
+
+[Tick]
+system ASled_Push(mut ASled self, mut Box3D.Body purrBody, Time purrTime)
+{
+    if (purrTime.tick != 5)
+    {
+        return;
+    }
+    purrBody.velocity = float3(600, 0, 0);
+    self.Pushes++;
+}
+
+void ASled_Look() given (ASled self, Transform purrPlace, Time purrTime)
+{
+    if ((purrTime.tick >= 4) && (purrTime.tick <= 6))
+    {
+        Debug.Log($"the sled: {self.Pushes} pushes, {double(purrPlace.localPosition.x):F0} cm along at {purrTime.tick}");
+    }
+}
+
+[After(Tick)]
+[After(Box3D.PhysicsStages.Step)]
+system ASled_purrTimers(mut ASled self, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(1, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ASled_Look();
+                break;
+        }
+    }
+}
+
+event(Spawned) ADancer_Start(mut ADancer self, Time purrTime)
+{
+    Entity purrMe = this;
+    self.Looking = self.purrTimers.Set(self.Looking.id, purrMe, 2, 2, 0, purrTime.ticks, purrTime, 1.0 / 60, true, -1.0, false);
+}
+
+[Tick]
+system ADancer_Reach(mut ADancer self, Transform purrPlace, Animator.Animated purrAnimator, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Hand = UnrealSocketPlace(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -432488402)).z;
+}
+
+[Tick]
+system ADancer_Lead(with ADancer, mut Animator.Animated purrAnimator, Time purrTime)
+{
+    if (purrTime.tick == 5)
+    {
+        Animator.SetValue(purrAnimator, Animator.ParameterOfHash(purrAnimator.controller, -1234660522), (true) ? 1.0 : 0.0);
+    }
+}
+
+void ADancer_Look() given (ADancer self, Time purrTime)
+{
+    if ((purrTime.tick >= 4) && (purrTime.tick <= 6))
+    {
+        Debug.Log($"the dancer: its hand is {double(self.Hand):F0} cm up at {purrTime.tick}");
+    }
+}
+
+[After(Tick)]
+[After(Box3D.PhysicsStages.Step)]
+system ADancer_purrTimers(mut ADancer self, Time purrTime)
+{
+    if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
+    while (self.purrTimers.Due(2, purrTime.ticks, out var purrDue))
+    {
+        switch (purrDue)
+        {
+            case 0:
+                ADancer_Look();
+                break;
+        }
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    Box3D.SetSpinLimit(physics, 62.831852);
+    physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealPutBody(body, at); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at)
+{
+    body.position = at.localPosition;
+    body.rotation = at.localRotation;
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[After(Animator.AnimatorStages.Step)] // Root motion moved it too
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
+{
+    if (at.localPosition != body.position)
+    {
+        target.position = at.localPosition;
+        target.moves = true;
+    }
+    if (at.localRotation.value != body.rotation.value)
+    {
+        target.rotation = at.localRotation;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at)
+{
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// The bone a shape is on (Animator.OnBone), on an entity of its own that is its Actor's body's (Box3D.Part)
+string UnrealBoneMet(World world, Entity part)
+{
+    if (!world.TryGet<Animator.OnBone>(part, out var on) || !world.TryGet<Animator.Animated>(on.animated, out var a)) return "";
+    return on.bone < a.controller.boneNames.count ? a.controller.boneNames[on.bone] : "";
+}
+
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+// A timer of an Actor's (GetWorldTimerManager()), and the FTimerHandle that names it
+struct UnrealTimer
+{
+    int id; // 0 for none
+    int of; // The class whose method it calls, and which of those
+    int method;
+    double due; // The tick it's due in, or how many are left where it's paused
+    double every; // Ticks between its calls, where it loops
+    float rate;
+    bool loops;
+    bool once; // ...and is called once a tick at most
+    bool paused;
+    bool runs; // Its method is being called
+    bool late; // This tick's timers are being called, so the tick is counted (UnrealTimers.Of)
+    int since; // The tick it was set in or went on in, which isn't
+
+    bool Exists() { return id != 0; }
+    bool IsActive() { return id != 0 && !paused; }
+    bool IsPaused() { return id != 0 && paused; }
+    float Rate() { return id != 0 ? rate : -1.0; }
+    // As Unreal's have it: a tick's time is counted when its timers are called, after what the tick's methods ask
+    double Waits(double now, Time time, float delta) { return paused ? due : due - now + (late || since == time.tick ? 0.0 : double(delta) / double(time.dt)); }
+    float Left(double now, Time time, float delta) { return id != 0 ? float(runs ? 0.0 : Math.Max(Waits(now, time, delta), 0.0)) * time.dt : -1.0; }
+    float Went(double now, Time time, float delta) { return id != 0 ? rate - float(Waits(now, time, delta)) * time.dt : -1.0; }
+}
+
+struct UnrealTimerHandle
+{
+    Entity on;
+    int list; // Which class's component has it
+    int id;
+}
+
+struct UnrealTimers
+{
+    int last;
+    bool calls; // One of a class's is being called
+    double soonest; // The tick before which none of them is due, so most ticks look no further
+    List<UnrealTimer> all;
+
+    mut UnrealTimerHandle Set(int had, Entity on, int list, int of, int method, double now, Time time, float rate, bool loops, float first, bool once)
+    {
+        Clear(had);
+        if (!(rate > 0)) return default;
+        last++;
+        double every = UnrealTimerTicks(rate, time.dt);
+        double due = now + (first >= 0 ? UnrealTimerTicks(first, time.dt) : every);
+        soonest = Math.Min(soonest, due);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = due, every = every, rate = rate, loops = loops, once = once, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    mut UnrealTimerHandle SetNext(Entity on, int list, int of, int method, double now, Time time)
+    {
+        last++;
+        soonest = Math.Min(soonest, now + 0.01);
+        all.Add(UnrealTimer { id = last, of = of, method = method, due = now + 0.01, every = 0.01, since = time.tick });
+        return UnrealTimerHandle { on = on, list = list, id = last };
+    }
+
+    int IndexOf(int id)
+    {
+        for (var i = 0; i < all.count; i++)
+            if (all[i].id == id) return i;
+        return -1;
+    }
+
+    UnrealTimer Of(int id)
+    {
+        var i = IndexOf(id);
+        if (i < 0) return default;
+        mut UnrealTimer it = all[i];
+        it.late = calls;
+        return it;
+    }
+
+    mut void Clear(int id)
+    {
+        var i = IndexOf(id);
+        if (i >= 0) all.RemoveAt(i);
+    }
+
+    mut void ClearAll() { all.Clear(); }
+
+    mut void Pause(int id, double now, Time time, float delta)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || all[i].paused) return;
+        if (all[i].runs && !all[i].loops) { all.RemoveAt(i); return; } // It has nothing left to wait for
+        all[i].due = Of(id).Waits(now, time, delta);
+        all[i].paused = true;
+        all[i].runs = false;
+    }
+
+    mut void GoOn(int id, double now, Time time)
+    {
+        var i = IndexOf(id);
+        if (i < 0 || !all[i].paused) return;
+        all[i].paused = false;
+        all[i].due = now + Math.Max(all[i].due, 0.01);
+        all[i].since = time.tick;
+        soonest = Math.Min(soonest, all[i].due);
+    }
+
+    // The one that ran is gone, or waits again where it loops: once more now where it's due by then too. Then it's the
+    // longest due of a class's timers. False for none
+    mut bool Due(int of, double now, out int method)
+    {
+        method = -1;
+        calls = false;
+        mut int next = -1;
+        for (var i = 0; i < all.count; i++)
+            if (all[i].runs) next = i;
+        if (next >= 0 && !all[next].loops) { all.RemoveAt(next); next = -1; }
+        if (next >= 0)
+        {
+            all[next].due += all[next].every;
+            all[next].runs = false;
+            if (all[next].once) all[next].due += all[next].every * Math.Max(Math.Floor((now + 0.001 - all[next].due) / all[next].every) + 1, 0.0);
+            if (all[next].due > now + 0.001) next = -1;
+        }
+        if (next < 0)
+        {
+            for (var i = 0; i < all.count; i++)
+                if (all[i].of == of && !all[i].paused && all[i].due <= now + 0.001 && (next < 0 || all[i].due < all[next].due)) next = i;
+        }
+        if (next < 0)
+        {
+            soonest = 1e300;
+            for (var i = 0; i < all.count; i++)
+                if (!all[i].paused) soonest = Math.Min(soonest, all[i].due);
+            return false;
+        }
+        method = all[next].method;
+        all[next].runs = true;
+        calls = true;
+        return true;
+    }
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+
+Animator.BonePose UnrealSocket(Animator.Animated a, int bone)
+{
+    if (bone < 0 || bone >= a.controller.bones.count) return Animator.BonePose { };
+    return Animator.ModelPose(a, bone);
+}
+float3 UnrealSocketPlace(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(world, float4(UnrealSocket(a, bone).position, 1)).xyz; }

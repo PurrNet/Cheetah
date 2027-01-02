@@ -887,7 +887,13 @@ static void b2SerWorldConfig( b2RecBuffer* buf, const b2World* world )
 	flags |= world->enableWarmStarting ? 0x02u : 0u;
 	flags |= world->enableContinuous ? 0x08u : 0u;
 	flags |= world->enableRestitutionPropagation ? 0x10u : 0u;
+	flags |= world->mixing != 0 ? 0x20u : 0u;
 	b2RecBufAppend( buf, &flags, 1 );
+	// Purr: how the world mixes is there only where it was told (b2World_SetMixing), so any other has the bytes it had
+	if ( world->mixing != 0 )
+	{
+		b2SnapW_Bytes( buf, &world->mixing, sizeof( uint32_t ) );
+	}
 }
 
 static void b2DesWorldConfig( b2SnapReader* r, b2World* world )
@@ -913,6 +919,11 @@ static void b2DesWorldConfig( b2SnapReader* r, b2World* world )
 	world->enableWarmStarting = ( flags & 0x02u ) != 0;
 	world->enableContinuous = ( flags & 0x08u ) != 0;
 	world->enableRestitutionPropagation = ( flags & 0x10u ) != 0;
+	world->mixing = 0;
+	if ( ( flags & 0x20u ) != 0 )
+	{
+		b2SnapR_Bytes( r, &world->mixing, sizeof( uint32_t ) );
+	}
 }
 
 static inline uint8_t* b2SnapPutI32( uint8_t* at, int v )
@@ -1542,6 +1553,7 @@ bool b2World_Restore( b2WorldId worldId, const uint8_t* image, int size )
 	// unusable and the caller must destroy it.
 	b2FreeLiveSimElements( world );
 	world->holding = false; // Purr: an image holds no bodies (b2World_HoldBodies)
+	world->heldWoke = false;
 
 	return b2DeserializeIntoShell( r, world );
 }
@@ -1671,6 +1683,8 @@ void b2SnapNoteOp( b2World* world, int op )
 		case b2_recOpBodySetGravityScale:
 		case b2_recOpBodySetBullet:
 		case b2_recOpBodySetMotionLocks:
+		// How a shape mixes, said in the setter, with the sets of what it wakes and of its contacts
+		case b2_recOpShapeSetMixing:
 		// A setting of the world's, which every image writes. Turning sleeping off also wakes every set,
 		// which says what it writes (b2WakeSolverSet).
 		case b2_recOpWorldSetGravity:

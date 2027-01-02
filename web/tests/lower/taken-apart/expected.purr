@@ -67,13 +67,18 @@ system Squad_aim(Keys given1, mut Squad purrSelf)
         purrSelf.heavy.weight = given2;
         purrSelf.total = given3;
     }
+    {
+        Object_most_weight given4 = (Object_most_weight { most = Math.Max(first, last), weight = purrSelf.total });
+        purrSelf.total = given4.most;
+        purrSelf.heavy.weight = given4.weight;
+    }
     Send(PurrShown_Squad_0 { self = this, line = 0, a0 = purrSelf.total });
 }
 
-command(Item given4, int by) Squad_drop(mut Squad purrSelf, PlayerID sender)
+command(Item given5, int by) Squad_drop(mut Squad purrSelf, PlayerID sender)
 {
-    int id = given4.id;
-    float weight = given4.weight;
+    int id = given5.id;
+    float weight = given5.weight;
     if (id == by)
     {
         purrSelf.total -= weight;
@@ -108,5 +113,11 @@ struct Aimed
 struct Item
 {
     int id;
+    float weight;
+}
+
+struct Object_most_weight
+{
+    float most;
     float weight;
 }

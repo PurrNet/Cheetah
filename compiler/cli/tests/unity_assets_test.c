@@ -3713,9 +3713,9 @@ PURR_TEST(unity_simulated_class_prefab_field_the_code_and_the_inspector_disagree
         "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to Assets/Model.fbx, which isn't a prefab, but "
         "the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set it to a prefab whose root has a "
         "simulated class\n"
-        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an asset that isn't in the project (GUID "
-        "7e5700000000000000000000000000ff), but the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set "
-        "it to a prefab in the project\n"
+        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an asset that isn't in the project or its "
+        "packages (GUID 7e5700000000000000000000000000ff), but the code instantiates that field "
+        "(Assets/Scripts/Spawner.cs:15). Set it to a prefab in the project\n"
         "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an object inside the prefab "
         "Assets/Pack.prefab, but the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set it to the "
         "prefab's root, or make that object its own prefab\n"
@@ -4366,6 +4366,7 @@ PURR_TEST(unity_schema_names_the_simulated_classes)
     "  m_EditorClassIdentifier: \n" fields
 #define ASSET_TO(id, guid) "{fileID: " #id ", guid: " guid ", type: 2}"
 
+static const char *data_shapes = ""; // ...and more of the facts' shapes, from 12
 static void data_project(const char *builder, const char *extra)
 {
     char facts[8192];
@@ -4386,14 +4387,14 @@ static void data_project(const char *builder, const char *extra)
         "{\"form\": \"list\", \"type\": \"List<int>\", \"element\": 0}, "
         "{\"form\": \"struct\", \"type\": \"Stage\", \"fields\": [" DATA_FIELD("shots", 0) "]}, "
         "{\"form\": \"list\", \"type\": \"List<Stage>\", \"element\": 8}, {\"form\": \"string\", \"type\": \"string\"}, "
-        "{\"form\": \"list\", \"type\": \"List<string>\", \"element\": 10}], "
+        "{\"form\": \"list\", \"type\": \"List<string>\", \"element\": 10}%s], "
         "\"enums\": [{\"name\": \"Tier\", \"members\": [\"Low\", \"High\"], \"values\": [0, 1]}], "
         "\"data\": [{\"name\": \"TurretBlueprint\", \"class\": \"TurretBlueprint\", \"file\": \"Assets/Scripts/TurretBlueprint.cs\", "
         "\"line\": 5, \"fields\": [" DATA_FIELD("cost", 0) ", "
         "{\"name\": \"prefab\", \"key\": \"prefab\", \"spawned\": {\"file\": \"Assets/Scripts/Builder.cs\", \"line\": 20}, "
         "\"shape\": 3}, " DATA_FIELD("tier", 4) ", " DATA_FIELD("coverage", 6) ", " DATA_FIELD("costs", 7) ", "
         DATA_FIELD("stages", 9) ", " DATA_FIELD("tags", 11) ", " DATA_FIELD("upgrade", 1) ", " DATA_FIELD("label", 10) "]}%s]}\n",
-        extra);
+        data_shapes, extra);
     sys_remove_tree(PURR_UNITY_SCRATCH);
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Enemies");
@@ -4498,6 +4499,63 @@ PURR_TEST(unity_data_assets_are_rows)
         "  cost: 101\n")));
     PURR_CHECK(unity_assets_stamp(assets) != before);
     sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// ScriptableObject classes that extend one another are one data type, the root's (the facts' `row`): each asset's row says by
+// its class's `number` which it is of, and names a field that another class than the root declares as the facts do (`said`).
+// The map has all of them under the root's class, by which Unity's side finds a derived class's too. A name is one asset's of
+// the whole family. A class with no file of its own is one no asset is of, which stops no
+// build; and a field of a derived class's type (`cs`) takes no asset of the root's.
+PURR_TEST(unity_data_classes_that_extend_one_another)
+{
+    static const char kinds[] =
+        ", {\"name\": \"Gear\", \"class\": \"Gear\", \"file\": \"Assets/Scripts/Parts.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 1, "
+        "\"last\": 4, \"abstract\": true, \"fields\": [" DATA_FIELD("cost", 0) "]}"
+        ", {\"name\": \"Blade\", \"class\": \"Blade\", \"file\": \"Assets/Scripts/Blade.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 2, "
+        "\"last\": 3, \"fields\": [" DATA_FIELD("cost", 0) ", {\"name\": \"edge\", \"key\": \"edge\", \"said\": \"Blade_edge\", \"shape\": 0}, "
+        "{\"name\": \"spare\", \"key\": \"spare\", \"said\": \"Blade_spare\", \"shape\": 12}]}"
+        ", {\"name\": \"Unfiled\", \"class\": \"Unfiled\", \"file\": \"Assets/Scripts/Parts.cs\", \"line\": 9, \"row\": \"Gear\", \"number\": 3, "
+        "\"last\": 3, \"fields\": [" DATA_FIELD("cost", 0) "]}"
+        ", {\"name\": \"Shield\", \"class\": \"Shield\", \"file\": \"Assets/Scripts/Shield.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 4, "
+        "\"last\": 4, \"fields\": [" DATA_FIELD("cost", 0) ", {\"name\": \"name\", \"key\": \"name\", \"said\": \"Shield_name\", \"shape\": 10}]}";
+#define GEAR(script, name, fields) YAML_HEAD "--- !u!114 &11400000\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " script \
+    ", type: 3}\n  m_Name: " name "\n" fields
+#define GUID_BLADE "7e5700000000000000000000000000d1"
+#define GUID_SHIELD "7e5700000000000000000000000000d2"
+#define GUID_KNIFE "7e5700000000000000000000000000d3"
+#define GUID_ROUND "7e5700000000000000000000000000d4"
+    data_shapes = ", {\"form\": \"data\", \"type\": \"Gear\", \"cs\": \"Blade\"}";
+    data_project("  pick: {fileID: 0}\n", kinds);
+    data_shapes = "";
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Blade.cs.meta", META(GUID_BLADE));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Shield.cs.meta", META(GUID_SHIELD));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset", GEAR(GUID_BLADE, "Basic",
+        "  cost: 4\n  edge: 9\n  spare: " ASSET_TO(11400000, GUID_KNIFE) "\n"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset.meta", META(GUID_KNIFE));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Round.asset", GEAR(GUID_SHIELD, "Basic", "  cost: 7\n  name: Round\n"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Round.asset.meta", META(GUID_ROUND));
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    PURR_CHECK(has(text_of(&s, UNITY_DATA_PATH),
+        "data Gear Basic { name = \"Basic\", purrClass = 2, cost = 4, Blade_edge = 9, Blade_spare = Gear.Basic }\n"));
+    PURR_CHECK(has(text_of(&s, UNITY_DATA_PATH),
+        "data Gear Basic_2 { name = \"Basic\", purrClass = 4, cost = 7, Shield_name = \"Round\" }\n"));
+    PURR_CHECK(has(s.map, "{\"type\": \"Gear\", \"class\": \"Gear\", \"rows\": [{\"guid\": \"" GUID_KNIFE "\", \"file\": 11400000, "
+        "\"name\": \"Basic\"}, {\"guid\": \"" GUID_ROUND "\", \"file\": 11400000, \"name\": \"Basic_2\"}]}\n]}\n"));
+    PURR_CHECK(!strstr(s.map, "\"class\": \"Blade\""));
+    unity_sources_free(&s);
+
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset", GEAR(GUID_BLADE, "Knife", "  spare: " ASSET_TO(11400000, GUID_ROUND) "\n"));
+    char said[2048];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(says(said, "Assets/Data/Knife.asset: error: Knife's Blade.spare is set to Assets/Data/Round.asset, which is a Shield. "
+        "Set it to a Blade asset\n"));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef GEAR
+#undef GUID_BLADE
+#undef GUID_SHIELD
+#undef GUID_KNIFE
+#undef GUID_ROUND
 }
 
 // A Prefab Variant's own values for the fields that name rows, alone and in a list, go over its prefab's, which has
@@ -5074,6 +5132,61 @@ PURR_TEST(unity_listeners_a_prefabs_listeners_are_each_objects)
     PURR_CHECK(has(yard, "Health { ticks = 0, onHit = [PurrHeard_Health_onHit { who = Second.Boss, which = 6, points6 = 7 }, "
                          "PurrHeard_Health_onHit { who = Second.Boss, which = 3, on3 = true }, "
                          "PurrHeard_Health_onHit { who = Second.Boss, which = 5 }] };\n"));
+    unity_sources_free(&s);
+    unity_assets_set_listeners(false, false, false);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// A listener on the prefab's own root, as a button's or a hitbox's is on what it's part of: Health on the Boss under it, the
+// Manager on the root, which has no name in the prefab's own text and is `this.root` there. Called as any other's, spawned or
+// placed in a scene, and by the root's own Health too
+PURR_TEST(unity_listeners_on_their_prefabs_root)
+{
+    heard_project(true, true);
+    PURR_REQUIRE(sys_write_text(HEARD_FILE, HEARD_TEXT));
+    static char prefab[8192];
+    int written = snprintf(prefab, sizeof prefab, "%s",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  m_Name: Pair\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:\n  - {fileID: 201}\n"
+        "  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Script: {fileID: 11500000, guid: " HEARD_MANAGER ", type: 3}\n  score: 0\n"
+        "--- !u!1 &200\nGameObject:\n  m_Component:\n  - component: {fileID: 201}\n  - component: {fileID: 202}\n"
+        "  m_Name: Boss\n  m_IsActive: 1\n"
+        "--- !u!4 &201\nTransform:\n  m_GameObject: {fileID: 200}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n"
+        "  m_Father: {fileID: 101}\n");
+    for (int i = 0; i < 2; i++) { // The root's own Health, and the Boss's
+        written += snprintf(prefab + written, sizeof prefab - (size_t)written,
+            "--- !u!114 &%s\nMonoBehaviour:\n  m_GameObject: {fileID: %d00}\n  m_Enabled: 1\n"
+            "  m_Script: {fileID: 11500000, guid: " HEARD_HEALTH ", type: 3}\n  ticks: 0\n"
+            "  onHit:\n    m_PersistentCalls:\n      m_Calls:\n%s", i ? "202" : "103", i + 1,
+            HEARD_CALL("102", "Manager, Assembly-CSharp", "Score", "3", "100", "0", "2")
+            HEARD_CALL("102", "Manager, Assembly-CSharp", "Flag", "6", "0", "1", "2"));
+    }
+    PURR_REQUIRE(written > 0 && (size_t)written < sizeof prefab);
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Pair.prefab", prefab));
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &500\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications: []\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " HEARD_PAIR ", type: 3}\n"
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 500}\n"));
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000a004\n"));
+    unity_assets_set_listeners(true, false, false);
+    static char said[16384];
+    unity_sources s;
+    PURR_CHECK(heard_read(said, sizeof said, &s));
+#define HEARD_BY(who) "Health { ticks = 0, onHit = [PurrHeard_Health_onHit { who = " who ", which = 6, points6 = 100 }, " \
+                      "PurrHeard_Health_onHit { who = " who ", which = 3, on3 = true }] };\n"
+    const char *pair = text_of(&s, "Assets/Pair.prefab"), *yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(pair, "    " HEARD_BY("this"))); // (the root's own)
+    PURR_CHECK(has(pair, "        " HEARD_BY("this.root")));
+    PURR_CHECK(has(yard, HEARD_BY("this")) && has(yard, HEARD_BY("Pair")));
+#undef HEARD_BY
+    PURR_CHECK(!strstr(said, "isn't called") && !strstr(said, "error"));
     unity_sources_free(&s);
     unity_assets_set_listeners(false, false, false);
     sys_remove_tree(PURR_UNITY_SCRATCH);

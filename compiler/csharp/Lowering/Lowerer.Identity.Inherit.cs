@@ -192,26 +192,15 @@ namespace PurrNet.Cheetah.CSharp
 
         bool IsOpenSite(CallSite site) => openSites.Count > 0 && openSites.ContainsKey(site);
 
-        // Every body an open call may run is learned, and is the simulation's where the call is.
-        void LearnTargets(Facts f)
+        // Every body an open call may run is learned with it (Learned), and is the simulation's where the call is (Mark).
+        IEnumerable<IMethodSymbol> TargetsOf(Facts f)
         {
             if (openSites.Count == 0)
-                return;
+                yield break;
             foreach (var site in f.Calls)
                 if (openSites.TryGetValue(site, out var targets))
                     foreach (var target in targets)
-                        Learn(target);
-        }
-
-        void MarkTargets(Facts f, bool match, bool local)
-        {
-            if (openSites.Count == 0)
-                return;
-            foreach (var site in f.Calls)
-                if (openSites.TryGetValue(site, out var targets))
-                    foreach (var target in targets)
-                        if (facts.TryGetValue(target, out var callee))
-                            Mark(callee, match, local);
+                        yield return target;
         }
 
         // The bodies that code runs without being handed what they reach: those an open call on its own entity picks between, one a
@@ -335,13 +324,20 @@ namespace PurrNet.Cheetah.CSharp
         // which a query's row doesn't have, so it's read and changed through the World.
         Held HandedAs(Held held, ITypeSymbol asked, ExpressionSyntax e, Facts f) =>
             !(asked is INamedTypeSymbol owner) ? held
-            : Rebase(held, owner, f) ?? (held.Kind == Hold.Found || held.Kind == Hold.Row
-                ? new Held { Kind = Hold.Reference, Type = owner, Variable = held.Variable, Entity = e, Previous = held.Previous } : held);
+            : Rebase(held, owner, f) ?? BesideRow(held, owner, e, held.Variable) ?? held;
 
-        // A field of a class above the rows' a query holds: refused, with what to write.
+        // A query's row holds the component of its class alone: that of a class above it is read and changed through the
+        // World, by the row's entity. Null for what is no row. `loop`: the row's own variable, where the loop is known to change it.
+        static Held BesideRow(Held held, INamedTypeSymbol owner, ExpressionSyntax row, ISymbol loop = null) => held != null && row != null && (held.Kind == Hold.Found || held.Kind == Hold.Row)
+            ? new Held { Kind = Hold.Reference, Type = owner, Variable = loop, Entity = row, Previous = held.Previous } : null;
+
+        // A field of a class above the one the code holds, where that is neither the code's own entity's nor a row's:
+        // refused, with what to write.
         Held NotOnRow(ExpressionSyntax at, Held held, INamedTypeSymbol owner)
         {
             var on = ReceiverOf(at);
+            if (BesideRow(held, owner, on) is Held beside)
+                return beside;
             var name = at is MemberBindingExpressionSyntax asked ? asked.Name : (at as MemberAccessExpressionSyntax)?.Name;
             RefuseAt(at, "PCS0525", $"`{on}` only has the fields of `{held.Type.Name}`, and `{name}` is a field of `{owner.Name}`. Loop over `FindAll<{owner.Name}>()`, or read `{on}.GetComponent<{owner.Name}>().{name}`.");
             return held;
@@ -371,23 +367,22 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The components an entity of this class needs for what it is, before anything its code says: those of the
-        // classes above it, and what each of those needs.
-        IEnumerable<Need> LineageNeeds(INamedTypeSymbol identity, IReadOnlyList<INamedTypeSymbol> with)
+        // classes above it, and what each of those needs; and whether the code of one reaches the entity's Transform, which an
+        // entity of this class runs.
+        List<Need> LineageNeeds(INamedTypeSymbol identity, IReadOnlyList<INamedTypeSymbol> with, out bool transform)
         {
+            transform = false;
+            var needs = new List<Need>();
             if (!Inherits || BaseIdentity(identity) == null)
-                yield break;
+                return needs;
             var at = identity.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().FirstOrDefault();
             var said = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default) { identity };
             foreach (var above in Lineage(identity).Skip(1))
                 if (said.Add(above))
-                    yield return new Need { Type = above, At = (SyntaxNode)at?.BaseList ?? at };
-            foreach (var need in NeedsOf(BaseIdentity(identity), out _, with))
-                if (said.Add(need.Type))
-                    yield return need;
+                    needs.Add(new Need { Type = above, At = (SyntaxNode)at?.BaseList ?? at });
+            needs.AddRange(NeedsOf(BaseIdentity(identity), out transform, with).Where(need => said.Add(need.Type)));
+            return needs;
         }
-
-        // Whether the code of a class above reaches the entity's Transform, which an entity of this class runs.
-        bool LineageTransform(INamedTypeSymbol identity) => Inherits && BaseIdentity(identity) is INamedTypeSymbol above && NeedsTransform(above);
 
         // A component made in a Spawn that gives the entity `needed` too: a class under it.
         static bool Gives(ITypeSymbol made, INamedTypeSymbol needed) => made is INamedTypeSymbol type && IsIdentity(type) && IsAbove(needed, type);
@@ -398,10 +393,10 @@ namespace PurrNet.Cheetah.CSharp
         // where the slot is declared.
         static AttributeData InheritedMark(ISymbol symbol, string name)
         {
-            if (!(symbol is IMethodSymbol method) || !method.IsOverride || method.OverriddenMethod == null || Array.IndexOf(Entries, name) < 0 && name != "Local")
+            if (!(symbol is IMethodSymbol method) || !method.IsOverride || method.OverriddenMethod == null || Array.IndexOf(MethodMarks, name) < 0 && name != "Local")
                 return null;
             // Its own mark, where it has one, says what it is
-            foreach (var kind in Entries)
+            foreach (var kind in MethodMarks)
                 if (method.GetAttributes().Any(a => a.AttributeClass?.Name == kind + "Attribute" && IsApiSpace(a.AttributeClass.ContainingNamespace)))
                     return null;
             return Attribute(method.OverriddenMethod, name);
@@ -416,7 +411,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!method.IsOverride || method.OverriddenMethod == null)
                 return true;
             var replaced = method.OverriddenMethod;
-            var was = Entries.Where(k => Has(replaced, k)).ToList();
+            var was = MethodMarks.Where(k => Has(replaced, k)).ToList();
             if (was.Count == 1 && was[0] == kind)
             {
                 if (kind == "On" && OnEventType(method) is INamedTypeSymbol own && OnEventType(replaced) is INamedTypeSymbol parent && !Same(own, parent))
@@ -1140,8 +1135,13 @@ namespace PurrNet.Cheetah.CSharp
             if (!baseCall && entry)
                 return null; // Said where calls of what Purr runs are
             var callee = Known(target);
-            if (callee == null)
+            if (callee == null && !IsHalf(target))
                 return RefuseAt(call, "PCS0513", $"`{original.Name}` has no code the simulation can run.");
+            if (callee == null)
+            {
+                Reach(target); // (Its body is in another place, which is said there: Lowerer.Parts.cs)
+                return "default";
+            }
             if (entry && (callee.Filters.Count > 0 || callee.Candidates.Values.Any(c => c.Leading) || callee.Heard))
                 return RefuseAt(call, "PCS0501", $"`base.{original.Name}()` can't run `{original.ContainingType.Name}.{original.Name}`, because it chooses which entities it runs for, or loops over FindAll. Move its code into a method that both `{original.Name}`s call.");
             return Called(OwnBody(target, entry), callee, CallArguments(call, target), call);
@@ -1209,8 +1209,16 @@ namespace PurrNet.Cheetah.CSharp
         bool RunsAsWritten(IMethodSymbol body, INamedTypeSymbol over) =>
             !TurnsOnClass(body, over) && Same(Resolve(over, body), body.OriginalDefinition) && Same(ViewOf(body, over), body.ContainingType);
 
-        bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over) =>
-            facts.TryGetValue(body.OriginalDefinition, out var known) && known.Self != null && Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
+        bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over)
+        {
+            if (!facts.TryGetValue(body.OriginalDefinition, out var known) || known.Self == null)
+                return false;
+            if (!overridden.TryGetValue(over, out var asked))
+                overridden[over] = asked = new Dictionary<IMethodSymbol, bool>(SymbolEqualityComparer.Default);
+            if (!asked.TryGetValue(known.Method, out bool uses))
+                asked[known.Method] = uses = Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
+            return uses;
+        }
 
         // What the function that picks a member's body for an entity of `over` is called, which no member of `over` is
         static string AnyName(INamedTypeSymbol over, string member)

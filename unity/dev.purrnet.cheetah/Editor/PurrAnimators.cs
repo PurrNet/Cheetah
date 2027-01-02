@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using PurrNet.Cheetah.Unity;
 using UnityEditor;
@@ -18,13 +19,13 @@ namespace PurrNet.Cheetah.Editor
     // scenes and prefabs has (Library/Purr/meshes/wanted.txt, `<controller guid> <fileID> animator <avatar guid>
     // <fileID>`), and this writes, in Library/Purr/animators/, the pair's controller as purr's baker reads every
     // engine's (<pair>.json, compiler/src/bake_animators.h) with what it was exported from and the clips it plays
-    // (<pair>.txt), and each clip sampled on the avatar's model (<clip>.clip, PURRCLIP) with what's said of it
-    // (<clip>.json). As PurrMeshes: before a build what is missing or stale, after one what the build listed that
-    // wasn't, and the game is built again with it.
+    // (<pair>.txt, and what of it the match makes nothing of), and each clip sampled on the avatar's model (<clip>.clip,
+    // PURRCLIP) with what's said of it (<clip>.json). As PurrMeshes: before a build what is missing or stale, after one
+    // what the build listed that wasn't, and the game is built again with it.
     // Nothing is said of it: the Console is for what needs fixing.
-    static class PurrAnimators
+    static partial class PurrAnimators
     {
-        const uint Version = 2; // Of the exports' JSON: purr reads this one alone (unity_animators.inc)
+        const uint Version = 7; // Of the exports: purr reads this one alone (unity_animators.inc)
         const uint SamplesVersion = 1; // ...and of a .clip's samples (animator_bridge.c)
         const string AvatarFix = "In the model's Rig tab select Generic or Humanoid, choose Create From This Model and Apply. " +
             "Assign the Avatar under that model to PurrAnimator, keeping the model separate from the gameplay prefab.";
@@ -86,9 +87,9 @@ namespace PurrNet.Cheetah.Editor
             try
             {
                 Directory.CreateDirectory(Folder);
-                var written = Write(controller, avatar, model, pair, avatarGuid, avatarId, done, out var clips);
+                var written = Write(controller, avatar, model, pair, avatarGuid, avatarId, done, out var clips, out var ignored);
                 File.WriteAllText(Path.Combine(Folder, pair + ".json"), written);
-                File.WriteAllText(Path.Combine(Folder, pair + ".txt"), $"{from}\nclips {string.Join(" ", clips)}\n");
+                File.WriteAllText(Path.Combine(Folder, pair + ".txt"), $"{from}\nclips {string.Join(" ", clips)}\n{string.Concat(ignored.ConvertAll(l => l + "\n"))}");
                 File.WriteAllText(Path.Combine(Folder, pair + ".deps"), string.Join("\n", depFiles) + "\n");
             }
             catch (UnboundClipException e)
@@ -142,7 +143,7 @@ namespace PurrNet.Cheetah.Editor
                 message.text = message.text.Substring(0, at);
                 message.shown = message.shown.Replace(omitted, "");
                 for (var k = 1; k < parts.Length; k++) scripts.Add(parts[k]);
-                if (!controllers.Add(parts[0]) || !parts[0].StartsWith("Assets/", StringComparison.Ordinal)) continue;
+                if (!controllers.Add(parts[0]) || (!parts[0].StartsWith("Assets/", StringComparison.Ordinal) && !PurrBuild.Packaged(parts[0]))) continue;
                 var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(parts[0]);
                 if (controller == null) continue;
                 foreach (var clip in controller.animationClips)
@@ -346,18 +347,18 @@ namespace PurrNet.Cheetah.Editor
             internal readonly List<(AnimatorStateMachine machine, int layer, string path)> machineList = new List<(AnimatorStateMachine, int, string)>();
             internal readonly Dictionary<AnimatorState, int> states = new Dictionary<AnimatorState, int>();
             internal readonly List<(AnimatorState state, int machine, int layer, string path)> stateList = new List<(AnimatorState, int, int, string)>();
-            internal readonly Dictionary<Motion, int> motions = new Dictionary<Motion, int>();
+            internal readonly Dictionary<(Motion, bool feet), int> motions = new Dictionary<(Motion, bool), int>();
             internal readonly List<string> motionRows = new List<string>();
             internal readonly Dictionary<AnimationClip, AnimationClip> overrides = new Dictionary<AnimationClip, AnimationClip>();
-            internal readonly List<AnimationClip> clips = new List<AnimationClip>();
-            internal Func<AnimationClip, string> nameOf; // A clip's on this avatar
+            internal readonly List<(AnimationClip clip, bool feet)> clips = new List<(AnimationClip, bool)>(); // `feet`: with its state's Foot IK
+            internal Func<AnimationClip, bool, string> nameOf; // A clip's on this avatar
         }
 
         // The controller as the baker reads it, and the clips it plays by their names; each clip sampled and written once a
         // pass
-        static string Write(RuntimeAnimatorController runtime, Avatar avatar, GameObject model, string pair, string avatarGuid, long avatarId, HashSet<string> done, out List<string> clipNames)
+        static string Write(RuntimeAnimatorController runtime, Avatar avatar, GameObject model, string pair, string avatarGuid, long avatarId, HashSet<string> done, out List<string> clipNames, out List<string> ignored)
         {
-            var n = new Numbers { nameOf = clip => ClipName(clip, avatarGuid, avatarId) };
+            var n = new Numbers { nameOf = (clip, feet) => ClipName(clip, avatarGuid, avatarId) + (feet ? "_feet" : "") };
             var controller = Resolve(runtime, n.overrides);
             if (controller == null) throw new InvalidOperationException($"{runtime.name} isn't an AnimatorController or an AnimatorOverrideController");
             var skeleton = Skeleton.Of(model, avatar);
@@ -403,12 +404,13 @@ namespace PurrNet.Cheetah.Editor
             foreach (var (state, machine, _, path) in n.stateList)
             {
                 states.Add(Row(("name", Text(state.name)), ("path", Text(path)), ("tag", Text(state.tag)), ("machine", Int(machine)),
-                    ("motion", Int(MotionIndex(state.motion, n))), ("speed", Num(state.speed)),
+                    ("motion", Int(StateMotion(state.motion, skeleton.humanoid && state.iKOnFeet, n))), ("speed", Num(state.speed)),
                     ("speedParameter", Parameter(state.speedParameterActive, state.speedParameter, n)),
                     ("cycleOffset", Num(state.cycleOffset)),
                     ("cycleOffsetParameter", Parameter(state.cycleOffsetParameterActive, state.cycleOffsetParameter, n)),
                     ("mirror", Bool(state.mirror)), ("mirrorParameter", Parameter(state.mirrorParameterActive, state.mirrorParameter, n)),
                     ("timeParameter", Parameter(state.timeParameterActive, state.timeParameter, n)),
+                    ("leaves", state.writeDefaultValues ? null : "true"),
                     ("transitions", List(Transitions(state.transitions, n)))));
             }
             // Layers: Any State's transitions (its machines' all, the root's first), a mask, a synced layer's motions
@@ -426,7 +428,7 @@ namespace PurrNet.Cheetah.Editor
                     if (synced < 0 && layer == i) anys.AddRange(Transitions(sm.anyStateTransitions, n));
                 }
                 foreach (var (state, _, layer, _) in n.stateList)
-                    motions?.Add(Int(layer == synced ? MotionIndex(l.GetOverrideMotion(state), n) : -1));
+                    motions?.Add(Int(layer == synced ? StateMotion(l.GetOverrideMotion(state), skeleton.humanoid && state.iKOnFeet, n) : -1));
                 layerRows.Add(Row(("name", Text(l.name)), ("weight", Num(i == 0 ? 1f : l.defaultWeight)), ("blending", Text(l.blendingMode.ToString())),
                     ("machine", Int(machine)), ("anys", List(anys)), ("mask", l.avatarMask != null ? List(skeleton.Mask(l.avatarMask)) : null),
                     ("synced", Int(synced)), ("syncedTiming", Bool(synced >= 0 && l.syncedLayerAffectsTiming)),
@@ -434,18 +436,220 @@ namespace PurrNet.Cheetah.Editor
             }
             // The clips, each sampled on the model once a pass
             clipNames = new List<string>();
-            foreach (var clip in n.clips)
+            foreach (var (clip, feet) in n.clips)
             {
-                var name = n.nameOf(clip);
+                var name = n.nameOf(clip, feet);
                 if (!clipNames.Contains(name)) clipNames.Add(name);
                 if (done.Contains(name)) continue;
-                WriteClip(clip, name, skeleton);
+                WriteClip(clip, name, skeleton, feet);
                 done.Add(name);
             }
+            ignored = Ignored(controller, layers, n);
+            foreach (var clip in n.clips.Select(c => c.Item1).Distinct()) Curves(clip, n.nameOf(clip, false), ignored);
+            // Unity before 6.4, and a controller with Evaluate Transitions On Start off, begins in the default state
+#if UNITY_6000_4_OR_NEWER
+            var asks = controller.evaluateEntryTransitionsOnStart;
+#else
+            const bool asks = false;
+#endif
+            var inDefault = !asks && layers.Any(l => l.syncedLayerIndex < 0 && l.stateMachine != null && l.stateMachine.entryTransitions.Length > 0);
             return "{\n  \"name\": " + Text("K_" + pair) + ",\n  \"called\": " + Text(AssetDatabase.GetAssetPath(runtime)) +
                    ",\n  \"parameters\": " + Rows(parameters) + ",\n  \"machines\": " + Rows(machines) + ",\n  \"layers\": " + Rows(layerRows) +
                    ",\n  \"states\": " + Rows(states) + ",\n  \"motions\": " + Rows(n.motionRows) + ",\n  \"bones\": " + Rows(skeleton.Bones()) +
-                   ",\n  \"human\": " + List(skeleton.Human()) + "\n}\n";
+                   ",\n  \"human\": " + List(skeleton.Human()) + (inDefault ? ",\n  \"startsInDefault\": true" : "") + ",\n  \"unityStates\": true\n}\n";
+        }
+
+        // What the controller has that the match makes nothing of, a line each, which the bake says at the controller's file:
+        // the states whose Write Defaults is off and that leave what another state of their layer moves, the layers with an
+        // IK Pass, the behaviours of states and machines, and the clips an Additive layer takes from another pose than their first
+        static List<string> Ignored(AnimatorController controller, AnimatorControllerLayer[] layers, Numbers n)
+        {
+            var lines = new List<string> { "in " + AssetDatabase.GetAssetPath(controller) };
+            void Say(string line)
+            {
+                line = line.Replace('\n', ' ');
+                if (!lines.Contains(line)) lines.Add(line);
+            }
+            void Runs(StateMachineBehaviour[] behaviours, string on)
+            {
+                foreach (var b in behaviours ?? Array.Empty<StateMachineBehaviour>())
+                    if (b != null) Say($"behaviour {b.GetType().Name} on {on}");
+            }
+            // (Unity 7's GetOverrideBehaviours finds none)
+            var saved = new SerializedObject(controller).FindProperty("m_AnimatorLayers");
+            var below = new HashSet<string>(); // What the layers under this one move, which shows where a state of this one doesn't
+            for (var i = 0; i < layers.Length; i++)
+            {
+                var l = layers[i];
+                if (l.iKPass) Say("ikPass " + l.name);
+                var of = l.syncedLayerIndex >= 0 ? l.syncedLayerIndex : i;
+                var moved = new List<(AnimatorState state, HashSet<string> by)>();
+                var all = new HashSet<string>();
+                foreach (var (state, _, layer, _) in n.stateList)
+                {
+                    if (layer != of) continue;
+                    var by = new HashSet<string>();
+                    Moves(of == i ? state.motion : l.GetOverrideMotion(state), n, by);
+                    moved.Add((state, by));
+                    if (l.blendingMode == AnimatorLayerBlendingMode.Additive) Referred(of == i ? state.motion : l.GetOverrideMotion(state), n, Say);
+                    all.UnionWith(by);
+                    if (of == i) Runs(state.behaviours, state.name);
+                }
+                var own = saved.GetArrayElementAtIndex(i).FindPropertyRelative("m_Behaviours");
+                for (var k = 0; of != i && k < own.arraySize; k++)
+                {
+                    var on = own.GetArrayElementAtIndex(k).FindPropertyRelative("m_State").objectReferenceValue;
+                    var with = own.GetArrayElementAtIndex(k).FindPropertyRelative("m_StateMachineBehaviours");
+                    if (on != null) Runs(Enumerable.Range(0, with.arraySize).Select(b => with.GetArrayElementAtIndex(b).objectReferenceValue as StateMachineBehaviour).ToArray(), on.name);
+                }
+                foreach (var (machine, layer, _) in n.machineList)
+                    if (layer == i) Runs(machine.behaviours, machine.name);
+                all.ExceptWith(below);
+                foreach (var (state, by) in moved)
+                    if (!state.writeDefaultValues && !all.IsSubsetOf(by)) Say("writeDefaults " + state.name);
+                below.UnionWith(all);
+            }
+            return lines;
+        }
+
+        // The clip's curves that aren't a place, a turn, a size or a muscle, a line each: purr knows which of them are the match's,
+        // and lists the others for each machine to play itself (unity_clip_sets.inc). One of things with nothing between them (an
+        // enum's, or a sprite or a material, which goes from 0 to 1) says so: a blend shows one of the two. One that may be the
+        // match's has its keys too (Keys)
+        static void Curves(AnimationClip clip, string row, List<string> lines)
+        {
+            void Say(EditorCurveBinding b, float least, float most, bool swaps, string keys = "")
+            {
+                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), TypeName(b.type), b.propertyName, Num(least), Num(most), b.path, row, swaps ? "1" : "0", keys };
+                lines.Add(string.Join("\t", parts.Select(p => p.Replace('\t', ' ').Replace('\n', ' '))));
+            }
+            string KeysOf(EditorCurveBinding b, AnimationCurve curve) => InMatch(b.type) ? Keys(clip, curve, b.isDiscreteCurve) : "";
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.type == null || typeof(Transform).IsAssignableFrom(b.type) || b.type == typeof(Animator)) continue; // (none: its script is gone)
+                if (b.type == typeof(GameObject) && b.propertyName != "m_IsActive") continue;
+                var curve = AnimationUtility.GetEditorCurve(clip, b);
+#if !UNITY_7000_0_OR_NEWER
+                // (an enum's numbers, which are the bits of its keys' values)
+                if (curve != null && b.isDiscreteCurve) curve = new AnimationCurve(curve.keys.Select(k => new Keyframe(k.time, BitConverter.SingleToInt32Bits(k.value), float.PositiveInfinity, float.PositiveInfinity)).ToArray());
+#endif
+                if (curve != null && curve.length > 0) Say(b, curve.keys.Min(k => k.value), curve.keys.Max(k => k.value), b.isDiscreteCurve, KeysOf(b, curve));
+            }
+#if UNITY_7000_0_OR_NEWER
+            foreach (var b in Steps(clip))
+            {
+                if (b.type == null || (b.type == typeof(GameObject) && b.propertyName != "m_IsActive")) continue;
+                var keys = AnimationUtility.GetDiscreteCurve(clip, b);
+                if (keys == null || keys.Length == 0) continue;
+                var steps = new AnimationCurve(keys.Select(k => new Keyframe(k.time, k.value, float.PositiveInfinity, float.PositiveInfinity)).ToArray());
+                Say(b, keys.Min(k => k.value), keys.Max(k => k.value), true, KeysOf(b, steps));
+            }
+#endif
+            foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                if (b.type != null) Say(b, 0, 1, true);
+        }
+
+        // Whether the match may have a value of a type's
+        static bool InMatch(Type type)
+        {
+#if PURR_UNITY_PHYSICS // (a project without the module has no Collider)
+            if (typeof(Collider).IsAssignableFrom(type)) return true;
+#endif
+#if PURR_UNITY_PHYSICS2D
+            if (typeof(Collider2D).IsAssignableFrom(type)) return true;
+#endif
+            return type == typeof(GameObject) || typeof(MonoBehaviour).IsAssignableFrom(type);
+        }
+
+        const float KeysRate = 60; // How often a second a curve that isn't straight between two keys is sampled
+
+        // A curve's keys over the part of it the clip plays, each `<time>:<value>:<whether it holds that until the next>` with a space
+        // between: those of a stepped or a straight stretch as they are, and any other sampled
+        static string Keys(AnimationClip clip, AnimationCurve curve, bool steps)
+        {
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            float from = settings.startTime, length = clip.length;
+            var keys = curve.keys;
+            bool Holds(int k) => steps || k + 1 >= keys.Length || float.IsInfinity(keys[k].outTangent) || float.IsInfinity(keys[k + 1].inTangent);
+            bool Straight(int k)
+            {
+                float time = keys[k + 1].time - keys[k].time, slope = (keys[k + 1].value - keys[k].value) / time, near = 0.0001f * Mathf.Max(1, Mathf.Abs(slope));
+                return keys[k].weightedMode == WeightedMode.None && keys[k + 1].weightedMode == WeightedMode.None
+                    && Mathf.Abs(keys[k].outTangent - slope) <= near && Mathf.Abs(keys[k + 1].inTangent - slope) <= near;
+            }
+            var said = new List<(float time, float value, bool holds)>();
+            void Put(float time, float value, bool holds)
+            {
+                if (said.Count > 0 && said[said.Count - 1].time >= time) said.RemoveAt(said.Count - 1);
+                said.Add((time, value, holds));
+            }
+            // (which key's stretch the clip starts in: before the first, that one's value)
+            var first = 0;
+            while (first + 1 < keys.Length && keys[first + 1].time <= from) first++;
+            Put(0, curve.Evaluate(from), keys[first].time > from || Holds(first));
+            for (var k = first; k < keys.Length; k++)
+            {
+                var time = keys[k].time - from;
+                if (time > length) break;
+                if (time > 0) Put(time, keys[k].value, Holds(k));
+                if (Holds(k)) continue;
+                var end = Mathf.Min(keys[k + 1].time - from, length);
+                if (!Straight(k))
+                    for (var at = Mathf.Floor(Mathf.Max(time, 0) * KeysRate) + 1; at / KeysRate < end; at++)
+                        if (at / KeysRate > time) Put(at / KeysRate, curve.Evaluate(from + at / KeysRate), false);
+                if (end < keys[k + 1].time - from) Put(end, curve.Evaluate(from + end), true);
+            }
+            // (a loop's Cycle Offset starts it later on its way around)
+            if (settings.loopTime && settings.cycleOffset != 0 && length > 0) said = Shifted(said, length, Mathf.Repeat(settings.cycleOffset, 1) * length);
+            return string.Join(" ", said.Select(k => Num(k.time) + ":" + Num(k.value) + (k.holds ? ":1" : ":0")));
+        }
+
+        static List<(float time, float value, bool holds)> Shifted(List<(float time, float value, bool holds)> keys, float length, float by)
+        {
+            var at = keys.FindLastIndex(k => k.time <= by);
+            var from = keys[at];
+            var value = from.value;
+            if (!from.holds && at + 1 < keys.Count) value = Mathf.Lerp(from.value, keys[at + 1].value, (by - from.time) / (keys[at + 1].time - from.time));
+            var shifted = new List<(float time, float value, bool holds)> { (0, value, from.holds) };
+            for (var i = at + 1; i < keys.Count; i++) shifted.Add((keys[i].time - by, keys[i].value, keys[i].holds));
+            for (var i = 0; i <= at; i++) shifted.Add((keys[i].time + length - by, keys[i].value, keys[i].holds));
+            shifted.Add((length, value, true));
+            return shifted;
+        }
+
+#if UNITY_7000_0_OR_NEWER
+        // Its curves of values with nothing between them (an enum, an object turned on), which Unity 7 doesn't list with the others
+        static IEnumerable<EditorCurveBinding> Steps(AnimationClip clip)
+        {
+            var others = new HashSet<(string, Type, string)>(AnimationUtility.GetCurveBindings(clip).Select(b => (b.path, b.type, b.propertyName)));
+            return AnimationUtility.GetDiscreteCurveBindings(clip).Where(b => !others.Contains((b.path, b.type, b.propertyName)));
+        }
+#endif
+
+        static string TypeName(Type of) =>
+            of.Namespace == null || (of.Namespace != "UnityEngine" && !of.Namespace.StartsWith("PurrNet.Cheetah", StringComparison.Ordinal)) ? of.FullName : of.Name;
+
+        static void Referred(Motion motion, Numbers n, Action<string> say)
+        {
+            if (motion is BlendTree tree)
+                foreach (var child in tree.children) Referred(child.motion, n, say);
+            if (!(motion is AnimationClip clip)) return;
+            if (n.overrides.TryGetValue(clip, out var over)) clip = over;
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            if (settings.hasAdditiveReferencePose && settings.additiveReferencePoseClip != null &&
+                (settings.additiveReferencePoseClip != clip || settings.additiveReferencePoseTime > settings.startTime)) say("additiveReference " + clip.name);
+        }
+
+        // What a motion moves: each bone's place, turn or size, and a humanoid's whole body
+        static void Moves(Motion motion, Numbers n, HashSet<string> into)
+        {
+            if (motion is BlendTree tree)
+                foreach (var child in tree.children) Moves(child.motion, n, into);
+            if (!(motion is AnimationClip clip)) return;
+            if (n.overrides.TryGetValue(clip, out var over)) clip = over;
+            if (clip.humanMotion) into.Add("");
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+                if (b.type == typeof(Transform)) into.Add((b.propertyName.Contains("Position") ? "p " : b.propertyName.Contains("Scale") ? "s " : "r ") + b.path);
         }
 
         static string ClipName(AnimationClip clip, string avatarGuid, long avatarId) =>
@@ -533,19 +737,24 @@ namespace PurrNet.Cheetah.Editor
             return kept;
         }
 
+        // A state's motion: one whose tree has nothing in it plays as one with none
+        static int StateMotion(Motion motion, bool feet, Numbers n) =>
+            motion is BlendTree tree && tree.children.All(k => k.motion == null) ? -1 : MotionIndex(motion, feet, n);
+
         // A motion's place in the list, written the first time it's met: a clip (an override's in its place), or a tree
-        // and its children after it. -1 for none
-        static int MotionIndex(Motion motion, Numbers n)
+        // and its children after it. -1 for none. `feet`: of a state with Foot IK, which a humanoid's clip is sampled with
+        static int MotionIndex(Motion motion, bool feet, Numbers n)
         {
             if (motion == null) return -1;
-            if (n.motions.TryGetValue(motion, out var had)) return had;
+            if (n.motions.TryGetValue((motion, feet), out var had)) return had;
             var index = n.motionRows.Count;
-            n.motions[motion] = index;
+            n.motions[(motion, feet)] = index;
             if (motion is AnimationClip clip)
             {
                 if (n.overrides.TryGetValue(clip, out var over)) clip = over;
-                if (!n.clips.Contains(clip)) n.clips.Add(clip);
-                n.motionRows.Add(Row(("clip", Text("C_" + n.nameOf(clip)))));
+                feet &= clip.humanMotion;
+                if (!n.clips.Contains((clip, feet))) n.clips.Add((clip, feet));
+                n.motionRows.Add(Row(("clip", Text("C_" + n.nameOf(clip, feet)))));
                 return index;
             }
             n.motionRows.Add(Row()); // A tree's place, filled once its children are
@@ -555,8 +764,10 @@ namespace PurrNet.Cheetah.Editor
             var children = new List<string>();
             foreach (var k in tree.children)
             {
-                children.Add(Row(("motion", Int(MotionIndex(k.motion, n))), ("position", V2(one ? new Vector2(k.threshold, 0) : k.position)),
-                    ("timeScale", Num(k.timeScale)), ("cycleOffset", Num(k.cycleOffset)),
+                // (Unity leaves out a child with no motion, and takes a speed of 0 as a hundredth)
+                if (k.motion == null) continue;
+                children.Add(Row(("motion", Int(MotionIndex(k.motion, feet, n))), ("position", V2(one ? new Vector2(k.threshold, 0) : k.position)),
+                    ("timeScale", Num(k.timeScale == 0 ? 0.01f : k.timeScale)), ("cycleOffset", Num(k.cycleOffset)),
                     ("directParameter", Parameter(direct, k.directBlendParameter, n)), ("mirror", Bool(k.mirror))));
             }
             var normalized = new SerializedObject(tree).FindProperty("m_NormalizedBlendValues")?.boolValue ?? false;
@@ -717,7 +928,8 @@ namespace PurrNet.Cheetah.Editor
                 var name = h.ToString();
                 switch (h)
                 {
-                    case HumanBodyBones.Hips:
+                    case HumanBodyBones.Hips: // (no muscle of the body's moves them: they're where the clip's root has them)
+                        return AvatarMaskBodyPart.Root;
                     case HumanBodyBones.Spine:
                     case HumanBodyBones.Chest:
                     case HumanBodyBones.UpperChest:
@@ -768,11 +980,14 @@ namespace PurrNet.Cheetah.Editor
 
         static bool Same(Quaternion a, Quaternion b) => BitsOf(a.x) == BitsOf(b.x) && BitsOf(a.y) == BitsOf(b.y) && BitsOf(a.z) == BitsOf(b.z) && BitsOf(a.w) == BitsOf(b.w);
 
+        // How long it plays: one with nothing in it is a second long by its `length`, and nothing in a blend
+        static float Length(AnimationClip clip) => clip.empty ? 0 : clip.length;
+
         // How many samples a clip has and how many a second: the last at its length, at least LeastRate a second
         internal static void Frames(AnimationClip clip, out int frames, out float rate)
         {
             var least = Mathf.Max(LeastRate, clip.frameRate);
-            var length = clip.length;
+            var length = Length(clip);
             if (!(length > 0))
             {
                 frames = 1;
@@ -813,7 +1028,7 @@ namespace PurrNet.Cheetah.Editor
         // The clip played on an instance of the avatar's model, sampled each frame by Unity's own Animator (a
         // PlayableGraph of the clip): each bone's local pose, and the root's way from where it started as Unity moves
         // it by root motion. Written as `<name>.clip`, and what's said of it as `<name>.json`
-        static void WriteClip(AnimationClip clip, string name, Skeleton skeleton)
+        static void WriteClip(AnimationClip clip, string name, Skeleton skeleton, bool feet)
         {
             if (!clip.humanMotion) CheckTransformPaths(clip, skeleton);
             Frames(clip, out var frames, out _);
@@ -842,13 +1057,13 @@ namespace PurrNet.Cheetah.Editor
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
                 var output = AnimationPlayableOutput.Create(graph, "purr", animator);
                 var playable = AnimationClipPlayable.Create(graph, clip);
-                playable.SetApplyFootIK(false);
+                playable.SetApplyFootIK(feet);
                 output.SetSourcePlayable(playable);
                 graph.Play();
                 playable.SetTime(0);
                 var at = Vector3.zero;
                 var turned = Quaternion.identity;
-                var step = clip.length > 0 ? clip.length / (double)(frames - 1) : 0;
+                var step = frames > 1 ? clip.length / (double)(frames - 1) : 0;
                 for (var f = 0; f < frames; f++)
                 {
                     graph.Evaluate(f == 0 ? 0 : (float)step);
@@ -857,6 +1072,12 @@ namespace PurrNet.Cheetah.Editor
                     {
                         at += turned * animator.deltaPosition;
                         turned = Normalized(turned * animator.deltaRotation);
+                    }
+                    // (A loop's very end plays as its start: the pose it comes to is the one just before)
+                    if (f > 0 && f == frames - 1 && clip.isLooping)
+                    {
+                        playable.SetTime(clip.length * (1 - 1e-6));
+                        graph.Evaluate(0);
                     }
                     instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                     roots[f] = (at, turned);
@@ -932,8 +1153,8 @@ namespace PurrNet.Cheetah.Editor
             if (objectOn != null)
                 Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, clip, "{0}",
                     $"purr: event \"{objectOn}\" of the clip {clip.name} ({AssetDatabase.GetAssetPath(clip)}) has an Object parameter, which isn't supported. Only its Float, Int and String are sent. Clear the Object, or pass its name or path as a String.");
-            File.WriteAllText(Path.Combine(Folder, name + ".json"), Row(("name", Text("C_" + name)), ("called", Text(clip.name)),
-                ("file", Text($"animators/{name}.clip")), ("length", Num(clip.length)), ("loop", Bool(clip.isLooping)), ("frames", Int(frames)),
+            File.WriteAllText(Path.Combine(Folder, name + ".json"), Row(("name", Text("C_" + name)), ("called", Text(ObjectName(clip))), // (its hash finds its copy, PurrLooks)
+                ("file", Text($"animators/{name}.clip")), ("length", Num(Length(clip))), ("loop", Bool(clip.isLooping)), ("frames", Int(frames)),
                 ("tracks", Int(tracks)), ("trackOf", List(Array.ConvertAll(trackOf, Int))), ("rooted", Bool(rooted)), ("events", List(events))) + "\n");
         }
 

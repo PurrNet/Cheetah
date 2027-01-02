@@ -9,12 +9,13 @@
 static void calls(lowering *l, method *to, const bool here, const bool by_class)
 {
     if (!l->m) return;
+    if (to->returns && waits(to)) acts(l, text("starts " STR_FMT ", which waits", STR_ARG(to->name)));
     for (int i = 0; i < l->m->calls.count; i++) {
         const call_made had = l->m->calls.items[i];
         if (had.to == to && had.here == here && had.by_class == by_class) return;
     }
-    vec_push(l->m->calls, ((call_made){to, here, by_class}));
-    l->grew = true;
+    vec_push(l->m->calls, ((call_made){to, here, by_class, l->reading.line ? l->reading : l->statement ? l->statement->at : l->m->at}));
+    gains(l);
 }
 
 // `m` as an Actor of `d` has it: the nearest that stands in for it, going up from there
@@ -202,12 +203,6 @@ static runs_for runs_of(const lowering *l, const method *marked)
 // AUnit_Work, and AElite_Work for the one AElite runs
 static char *run_name(const method *m, const decl *of) { return text(STR_FMT "_" STR_FMT, STR_ARG(of->name), STR_ARG(m->name)); }
 
-static void put_run_names(const lowering *l, sb *out, const method *m)
-{
-    const runs_for all = runs_of(l, m);
-    for (int i = 0; i < all.count; i++) sb_printf(out, "%s%s", out->len ? ", " : "", run_name(m, all.items[i].of));
-}
-
 // ---------------------------------------------------------------------------
 // Calls
 
@@ -344,6 +339,9 @@ static value call_written(lowering *l, const expr *call, method *m, const value 
     return made((char *)(uintptr_t)it, m->returns);
 }
 
+// How a function's parameter has what it's handed: T& and const T& are the place itself, by another name
+static const char *handed_as(const param *p) { return p->changes ? "mut " : p->refers && !is_input(p->type) ? "purr_ref " : ""; }
+
 // Each function that runs a method as the Actor's own class has it
 static void put_any_methods(lowering *l)
 {
@@ -357,7 +355,7 @@ static void put_any_methods(lowering *l)
         for (int k = 0; k < m->params.count; k++) {
             const param *one = &m->params.items[k];
             vec_push(names, safe_local(one->name));
-            sb_printf(&takes, "%s%s%s %s", k ? ", " : "", one->changes ? "mut " : "", is_input(one->type) ? str_to_cstr(one->type->of->name) : type_name(l, one->type, one->at), names.items[k]);
+            sb_printf(&takes, "%s%s%s %s", k ? ", " : "", handed_as(one), is_input(one->type) ? str_to_cstr(one->type->of->name) : type_name(l, one->type, one->at), names.items[k]);
         }
         const char *const gives = waits(m) ? "Task" : type_name(l, m->returns, m->at);
         bool has_none = false;

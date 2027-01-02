@@ -1133,10 +1133,10 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 
 				materialIndex = b3ClampInt( materialIndex, 0, shapeA->materialCount - 1 );
 				b3SurfaceMaterial material = materialsA[materialIndex];
-				friction += world->frictionCallback( material.friction, material.userMaterialId, materialB->friction,
-													 materialB->userMaterialId );
-				restitution += world->restitutionCallback( material.restitution, material.userMaterialId, materialB->restitution,
-														   materialB->userMaterialId );
+				float frictionHere, restitutionHere;
+				b3MixMaterials( world, &material, materialB, &frictionHere, &restitutionHere );
+				friction += frictionHere;
+				restitution += restitutionHere;
 
 				tangentVelocityA = b3Add( tangentVelocityA, material.tangentVelocity );
 
@@ -1158,10 +1158,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
 	else
 	{
 		// Keep these updated in case the values on the shapes are modified
-		contact->friction = world->frictionCallback( materialsA[0].friction, materialsA[0].userMaterialId, materialB->friction,
-													 materialB->userMaterialId );
-		contact->restitution = world->restitutionCallback( materialsA[0].restitution, materialsA[0].userMaterialId,
-														   materialB->restitution, materialB->userMaterialId );
+		b3MixMaterials( world, materialsA, materialB, &contact->friction, &contact->restitution );
 		tangentVelocityA = materialsA[0].tangentVelocity;
 	}
 

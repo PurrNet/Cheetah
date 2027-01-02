@@ -29,6 +29,8 @@ component Rock { }
 
 component Sign { }
 
+component Leaf { }
+
 [Tick]
 system Spin_go(mut Spin purrSelf, mut World purrWorld)
 {
@@ -52,7 +54,7 @@ event(EarlySpawned) Finder_start(with Main)
 {
     Spawn(Rock, Spin, Body { position = float3(1.0, 0.0, 0.0), type = BodyType.Static }, Box);
     Spawn(Sign, Spin, Tag, Transform { localPosition = float3(10.0, 0.0, 0.0) });
-    Spawn(Spin, Transform { localPosition = float3(100.0, 0.0, 0.0) });
+    Spawn(Leaf, Spin, Transform { localPosition = float3(100.0, 0.0, 0.0) });
     Spawn(Finder, Transform);
 }
 

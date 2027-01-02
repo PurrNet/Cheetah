@@ -45,13 +45,20 @@ void arena_rewind(arena_mark mark);
         int cap;                                                               \
     }
 
-#define vec_push(v, x)                                                         \
+// Room for `n` more, which vec_push then puts in with the others where they are.
+#define vec_room(v, n)                                                         \
     do {                                                                       \
-        if ((v).count == (v).cap) {                                            \
+        if ((v).count + (n) > (v).cap) {                                            \
             const int vec_old_cap_ = (v).cap;                                  \
-            (v).cap = (v).cap ? (v).cap * 2 : 8;                               \
+            do (v).cap = (v).cap ? (v).cap * 2 : 8;                            \
+            while ((v).count + (n) > (v).cap);                                 \
             (v).items = vec_grow((v).items, (size_t)vec_old_cap_, (size_t)(v).cap, sizeof(*(v).items)); \
         }                                                                      \
+    } while (0)
+
+#define vec_push(v, x)                                                         \
+    do {                                                                       \
+        vec_room(v, 1);                                                        \
         (v).items[(v).count++] = (x);                                          \
     } while (0)
 
@@ -121,7 +128,9 @@ typedef struct source {
     const char **line_names; // ...the same, as the map names it (a Unity project's own path): what a message says
     const int *line_numbers;
     int line_count;
+    bool objects;  // Of a language whose lists, maps and classes are objects, as its last line says (objects.h)
     bool authored; // Game and third-party package sources, excluding generated text and built-in packages.
+    bool games;    // Those, and the game's code that was given as text (compile_input.game_text): what its developers wrote
 } source;
 
 typedef enum diag_severity {
@@ -223,6 +232,7 @@ typedef enum diag_host {
     DIAG_HOST_COUNT
 } diag_host;
 diag_host diag_host_of(loc at);
+diag_host diag_noted_host(void); // ...of the error or warning said last, which a note is of
 // A front end's id in frontends/registry.json, as a host; DIAG_HOST_PURR for any other
 diag_host diag_host_named(const char *id);
 // Registers a source file and sets src->file: locations in it carry that index.
@@ -245,6 +255,10 @@ void diag_error_purr(loc at, const char *fmt, ...);
 // (PUR0001). How many there are.
 #define DIAG_LOST "//purr:lost"
 int diag_lost_lines(int file);
+// Whether the function around `at` says `//purr:read` (DIAG_READ) of this local, as a front end does where the game's own
+// code reads one in a call that its language leaves out, so that no Purr reads it: `//purr:read was gold`
+#define DIAG_READ "//purr:read "
+bool diag_said_read(loc at, str name);
 void diag_warning(loc at, const char *fmt, ...);
 void diag_info(loc at, const char *fmt, ...);
 // While true, warnings and infos aren't said (nor their notes): code checked for its errors alone, as a generic nothing

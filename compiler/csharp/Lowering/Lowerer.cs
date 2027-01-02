@@ -52,10 +52,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
         // off, moved or made on this machine only: Identity.Active.Plain, Identity.Moved.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
-        // text of a value whose own `ToString` the match can't run: Text.Own)
+        // text of a value whose own `ToString` the match can't run: Text.Own; a callback Godot never calls here: Godot)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0948" or Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0947" or "PCS0948" or Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -176,7 +176,39 @@ namespace PurrNet.Cheetah.CSharp
     public sealed partial class Lowerer
     {
         readonly Compilation compilation;
-        readonly List<LoweringDiagnostic> diagnostics = new List<LoweringDiagnostic>();
+        readonly List<LoweringDiagnostic> diagnostics = new List<LoweringDiagnostic>(); // (added to by Say and taken from by Unsay alone)
+
+        // How many of them are errors: a hint, which there may be of the same line, is none
+        int Refusals;
+
+        // ...and the hints, by where they are
+        readonly Dictionary<(string Id, SyntaxTree Tree, int At), List<LoweringDiagnostic>> hintsAt = new Dictionary<(string, SyntaxTree, int), List<LoweringDiagnostic>>();
+
+        static (string, SyntaxTree, int) HintAt(string id, Location location) => (id, location.SourceTree, location.SourceSpan.Start);
+
+        void Say(LoweringDiagnostic said)
+        {
+            diagnostics.Add(said);
+            if (!said.IsHint)
+                Refusals++;
+            else if (said.Location != null)
+            {
+                if (!hintsAt.TryGetValue(HintAt(said.Id, said.Location), out var list))
+                    hintsAt[HintAt(said.Id, said.Location)] = list = new List<LoweringDiagnostic>();
+                list.Add(said);
+            }
+        }
+
+        // Those said since there were `count` are not
+        void Unsay(int count)
+        {
+            for (int i = count; i < diagnostics.Count; i++)
+                if (!diagnostics[i].IsHint)
+                    Refusals--;
+                else if (diagnostics[i].Location != null)
+                    hintsAt[HintAt(diagnostics[i].Id, diagnostics[i].Location)].Remove(diagnostics[i]);
+            diagnostics.RemoveRange(count, diagnostics.Count - count);
+        }
 
         // What's written, by Purr namespace ("" is the global one), in the order namespaces were first written to.
         readonly Dictionary<string, StringBuilder> spaces = new Dictionary<string, StringBuilder>();
@@ -335,7 +367,7 @@ namespace PurrNet.Cheetah.CSharp
                             MarkedOutsideClass(method);
                             break;
                         case LocalFunctionStatementSyntax local:
-                            if (local.AttributeLists.Count > 0 && model.GetDeclaredSymbol(local) is IMethodSymbol inner && Entries.FirstOrDefault(k => Has(inner, k)) is string on)
+                            if (local.AttributeLists.Count > 0 && model.GetDeclaredSymbol(local) is IMethodSymbol inner && MethodMarks.FirstOrDefault(k => Has(inner, k)) is string on)
                                 Report(local.Identifier, "PCS0039", $"`{inner.Name}` is marked [{on}] inside another method, where nothing runs it. Make it a method of the class.");
                             break;
                         case InterfaceDeclarationSyntax interfaceDeclaration:
@@ -353,6 +385,7 @@ namespace PurrNet.Cheetah.CSharp
             // The singletons of the classes' statics, once every method that names one is written; what their
             // fields reach (an enum, a struct) is written after them
             StaticsDeclarations(); Did?.Invoke("StaticsDeclarations");
+            ReachedDeclaration(); // (Godot.Found)
             WokenKeeps(); Did?.Invoke("WokenKeeps"); // What an `Awake` of Unity's keeps across scene loads (Identity.Woken)
             MatchResultUnset();
             WriteReached(); Did?.Invoke("WriteReached");
@@ -392,7 +425,13 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                         // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
                         case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
-                            Says(s, says);
+                            Late(s, says);
+                            break;
+                        // ...and what a struct in parts does (Lowerer.Parts.cs)
+                        case ISymbol member when syntax is MemberDeclarationSyntax m && IsOnDemand(member):
+                            Late(m, member);
+                            if (member is IMethodSymbol does && PairOf(does) is IMethodSymbol pair)
+                                Reach(pair);
                             break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m && !method.IsStatic && IsAssetClass(method.ContainingType):
                             AssetMethod(m, method);
@@ -495,6 +534,7 @@ namespace PurrNet.Cheetah.CSharp
                 text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
+            text.Append(PlainValues()); // (Lowerer.Sharing.cs)
             return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
@@ -590,7 +630,11 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
             symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol);
-            if (queued.Add(symbol))
+            if (!queued.Add(symbol))
+                return;
+            if (symbol is IMethodSymbol method && IsHalf(method))
+                HalfRefused(method);
+            else
                 pending.Enqueue(symbol);
         }
 
@@ -671,13 +715,17 @@ namespace PurrNet.Cheetah.CSharp
                 capture.Add(new Captured { Depth = depth, Text = text, Here = here });
                 return;
             }
-            if (here != null)
+            // (a line with a value of several of its own, ValueOf, is one until here: a block that is one call is told by it)
+            foreach (var part in text.Split('\n'))
             {
-                if (!lineSources.TryGetValue(space, out var list))
-                    lineSources[space] = list = new List<KeyValuePair<int, Location>>();
-                list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                if (here != null)
+                {
+                    if (!lineSources.TryGetValue(space, out var list))
+                        lineSources[space] = list = new List<KeyValuePair<int, Location>>();
+                    list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                }
+                output.Append(' ', depth * 4).Append(part).Append('\n');
             }
-            output.Append(' ', depth * 4).Append(text).Append('\n');
         }
 
         // Text already written, written otherwise: the lines after it move with the C# each came from
@@ -691,8 +739,8 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
-            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
-                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+            foreach (var member in rooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                rooms[member] = (output, rooms[member].At + with.Length - length);
         }
 
         // What was written last, from `from` on, put further up instead, with the C# each of its lines came from
@@ -983,6 +1031,10 @@ namespace PurrNet.Cheetah.CSharp
                 heldBack.Add(new LoweringDiagnostic(location, id, message, summary));
                 return;
             }
+            if (location.IsInSource && id != "PCS0621" && id != "PCS0622" && NotHere(location)) // (Identity.ShouldPredict)
+                return;
+            if (code != null && code.Predicts)
+                message = SaidWhereAsked(id, message);
             if (location.IsInSource && (IsIdentityId(id) || naming > 0)
                 && !reported.Add(id + "@" + location.SourceTree.FilePath + ":" + location.SourceSpan.Start + ":" + location.SourceSpan.Length))
                 return;
@@ -994,7 +1046,7 @@ namespace PurrNet.Cheetah.CSharp
                 else if (refusedLines.Contains(line))
                     return;
             }
-            diagnostics.Add(new LoweringDiagnostic(location, id, message, summary));
+            Say(new LoweringDiagnostic(location, id, message, summary));
         }
 
         // The ids the identity spelling added: PCS05xx, PGCxxxx (Godot C#), and the hints

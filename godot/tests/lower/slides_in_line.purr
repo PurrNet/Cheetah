@@ -54,6 +54,9 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
     physics.gravity = float2(0.0, 980.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box2D.Mix.Minimum;
+    physics.bounceMix = Box2D.Mix.Added;
+    physics.keepsSpeed = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;
@@ -73,3 +76,5 @@ Entity Slider_as(World world, Entity e)
 {
     return world.Has<Slider>(e) ? e : default;
 }
+
+// plain values: 

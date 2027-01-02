@@ -1,0 +1,92 @@
+// What is whose changes: heroes pick crates up and put them down, a crate under the hero that carries it, and the match gives
+// some away by itself, near and far
+
+component Crate { int moved; int given; int carried; [Native] long tainted; [Native] long touched; }
+component Lid { int turned; }
+singleton Giver { int until; int gave; }
+
+event(EarlySpawned) Fill(with Main, mut Giver giver)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    giver.until = 60;
+    for (var i = 0; i < 14; i++)
+    {
+        var at = Anywhere(random, i % 2 == 0 ? 6 : 36);
+        var crate = Spawn(Crate, Transform { localPosition = float3(at.x, at.y, 0) });
+        var lid = Spawn(Lid, Transform { localPosition = float3(0, 0, 1) });
+        lid.SetParent(crate, false);
+    }
+}
+
+[Before(Drive)]
+system Mark(mut Hero hero, query (Transform at, with Crate, with Far) crates, query (Crate c, Transform at) all, Time time)
+{
+    foreach (var row in crates) if (Within(row.at.localPosition.xy, hero.at, 2)) hero.tainted = time.tick + 1;
+    foreach (var row in all) if (row.c.tainted != 0 && Within(row.at.localPosition.xy, hero.at, 2)) hero.tainted = time.tick + 1;
+}
+
+[Before(Drive)]
+system MarkCrates(mut Crate crate, Transform at, query (Hero h, with Far) heroes, query (Hero h) all, Time time)
+{
+    foreach (var row in heroes) if (Within(at.localPosition.xy, row.h.at, 2)) crate.tainted = time.tick + 1;
+    foreach (var row in all) if (row.h.tainted != 0 && Within(at.localPosition.xy, row.h.at, 2)) crate.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Take(Controls input, mut Hero hero, Owner owner, query (Transform at, with Crate, without Owner) free, query (Crate c, Owner o) mine, mut World world, Time time)
+{
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.act) return;
+    hero.cooling = 25;
+    foreach (var row in mine)
+    {
+        if (row.o.player != owner.player || row.c.given != 0) continue;
+        row.entity.Remove(Owner);
+        world.Edit<Crate>(row.entity, crate) { crate.touched = time.tick + 1; }
+        hero.hits += 1;
+        return;
+    }
+    foreach (var row in free)
+    {
+        if (Math.LengthSq(row.at.localPosition.xy - hero.at) > 4) continue;
+        row.entity.Add(Owner { player = owner.player });
+        world.Edit<Crate>(row.entity, crate) { crate.touched = time.tick + 1; }
+        hero.hits += 100;
+        return;
+    }
+}
+
+// The match's own doing, which no machine can guess
+[After(Take)]
+system Give(mut Giver giver, query (with Crate, without Owner) crates, query (Hero h, Owner o) heroes, mut World world, Time time)
+{
+    giver.until -= 1;
+    if (giver.until > 0) return;
+    giver.until = 40 + Random.NextInt(80);
+    var which = Random.NextInt(14);
+    mut var k = 0;
+    foreach (var row in crates)
+    {
+        if (k++ != which) continue;
+        foreach (var hero in heroes)
+        {
+            if (hero.h.number != giver.gave % 4) continue;
+            row.entity.Add(Owner { player = hero.o.player });
+            world.Edit<Crate>(row.entity, crate) { crate.given = 1 + giver.gave; crate.touched = time.tick + 1; }
+        }
+    }
+    giver.gave += 1;
+}
+
+[After(Give)]
+system Carry(mut Crate crate, mut Transform at, Owner owner, query (Hero h, Owner o) heroes)
+{
+    crate.carried += 1;
+    if (crate.given != 0) { at.localPosition.x += 0.01; return; }
+    foreach (var row in heroes) if (row.o.player == owner.player) at.localPosition = float3(row.h.at.x, row.h.at.y + 1, 0);
+}
+
+system Age(mut Crate crate) { crate.moved += 1; }
+system Turn(mut Lid lid, mut Transform at) { lid.turned += 1; at.localPosition.z = 1 + lid.turned % 10; }
+
+view LookTransforms(Transform it, mut Looked looked) { looked.rows += 1; looked.sum += Told(float2(it.localPosition.x, it.localPosition.y)); }

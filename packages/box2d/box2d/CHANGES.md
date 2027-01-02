@@ -11,6 +11,52 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### A body whose center of mass moves (2027-01-02)
+
+A body's linear velocity is its center of mass's. Where the center moves (a shape comes, goes or is another size), upstream
+gives a spinning body the speed of the point that's the center now, `v + w x d`. Unity's 2D physics does the same. Godot's
+never changes a body's velocity (measured in 4.7.2).
+
+- **`b2World_KeepSpeeds( worldId, keep )`** (`box2d.h`, `physics_world.c`) says which a world does, until it's said again. None of
+  the world's state: no image has it, so the package says it each tick, before anything is done to the world.
+- **`b2UpdateBodyMassData`** and **`b2Body_SetMassData`** (`body.c`) ask it.
+
+What it must keep: a world that isn't told has the same bits. `purr_box2d_lopsided` holds it.
+
+### Bodies whose surface goes while they stay (2026-12-31)
+
+Upstream's own conveyor belt is `b2SurfaceMaterial::tangentSpeed`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's
+speeds in the world, about its place, which throw what's on it as well, and code sets them from one tick to the next.
+
+- **`b2World_MoveBelts( worldId, belts, count )`** (`box2d.h`, `physics_world.c`) says which bodies are belts in the next step, and in
+  no other: `b2Belt` (`types.h`) is a body, one of its shapes or all, and the two speeds. None of the world's state: no image has it.
+- **`b2LayBelts`** (`solver.c`) gives each a `b2BodyState` of its own behind those of the awake bodies, with the body's speed and the
+  belt's. A contact of one is prepared with that state's index (`b2ContactState`, `contact_solver.c` and `contact_solver_wide.inl`) in
+  place of its body's, so the solve itself is untouched. Its mass is none there, so nothing writes it.
+- **`b2IntegratePositionsTask`** moves those states on as it does bodies, until the step ends. So a belt that goes up lifts what's
+  on it, which flies on, as in Godot 2D.
+
+What it must keep: a step with no belts has the same bits, and what it costs is a count that's 0. `purr_box2d_belts` holds it.
+
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, go by the one of the two whose way ranks higher, and mix those that say nothing in a way of their own.
+
+- **`b2SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b2MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes what was padding, so no struct is larger.
+- **`b2MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b2Shape_SetMixing`** and `b2Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step.
+
+- **`b2World_SetMixing`** says it for every shape whose own is 0, and `b2World_GetMixing` what it was told. Another way wakes every
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+
+What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
+same bits, and its images the same bytes. `purr_box2d_mixing` holds every two ways, in a world of each, to what a sliding and a
+falling body need, across images and changes as a match runs.
+
 ### How fast a body may spin (2026-12-31)
 
 Upstream has one limit, an eighth of a turn a step (`B2_MAX_ROTATION`), where Unity's is its project's.
@@ -101,21 +147,40 @@ What it must keep: all of it is in the step's stack, so no image changes. An upd
 Held bodies (2026-11-04): `b2World_HoldBodies` and `b2World_IsHolding`
 (`box2d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b2TrySleepIsland`), and it
-and each sleeping set of given bodies alone is marked `held` (`b2SolverSet`).
+given body falls asleep in a set marked `held` (`b2SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b2SleepIsland`,
+what `b2TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b2PartHeld`).
+Which are left awake for what they do to the others is `b2KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B2_REACH_LEAST` and `B2_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.)
 `b2World.holding` says the world has any, until a restore from an image
-(`snapshot.c`), which holds nothing; neither flag is in an image. While the
-world holds bodies: `b2LinkContact` (`island.c`) takes a contact that starts
-touching a held body as one with a static body, without waking its set or
-merging its island, in the awake body's island alone; `b2AddContactToGraph`
-(`constraint_graph.c`) colours and solves it as a static body's, with no mass;
-the narrow phase gives a contact with a body that's neither awake nor static
-no mass (`physics_world.c`, only while holding, so a sleeping body's contact
-keeps upstream's values and image bytes); and `b2TrySleepIsland` leaves an
-island that touches a held body awake. `b2SplitIsland` connects only the base
-island's own bodies, and gives a contact the awake body's island, where
-upstream took any body with an island: the same for a world that holds
-nothing.
+(`snapshot.c`), which holds nothing; neither flag is in an image. Waking a set
+(`b2WakeSolverSet`) links anew the contacts its bodies have with ones that were
+awake, which are in the awake one's island alone and in a color that took this
+one as static; and `heldWoke` then says there's something to hold again, before
+which the sets that awake islands touch are woken (`b2WakeTouched`), so a
+contact is never between two sleeping sets. While the world holds bodies:
+`b2LinkContact` (`island.c`) takes a contact that starts touching a held body
+as one with a static body, without waking its set or merging its island, in the
+awake body's island alone; `b2AddContactToGraph` (`constraint_graph.c`) colours
+and solves it as a static body's, with no mass; the narrow phase gives a
+contact with a body that's neither awake nor static no mass (`physics_world.c`,
+only while holding, so a sleeping body's contact keeps upstream's values and
+image bytes); and `b2TrySleepIsland` leaves an island that touches a held body
+awake. `b2SplitIsland` connects only the base island's own bodies, and gives a
+contact the awake body's island, where upstream took any body with an island:
+the same for a world that holds nothing. What is for the whole world leaves a
+held set asleep (2027-01-01): sleeping turned off (`b2World_EnableSleeping`)
+and another way to mix (`b2World_SetMixing`). A body that leaves a held one in a step
+leaves it asleep (`b2DestroyContact`'s `wakeBodies`, as Box3D has it). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b2RelinkHeldJoints`), and it wakes when the other is turned off
+(`b2Body_Disable`). A held set that a joint makes one with a sleeping set that isn't held is held no more
+(`b2MergeSolverSets`). What else wakes one, as a floor
+turned off does, has the bridge give the far bodies again in that step.
 
 Each change is marked `Purr:` where it is. Most are for one thing: a world's
 image (`b2World_GetSnapshot`) is kept in the match, where it's hashed and sent
@@ -490,6 +555,14 @@ compares the two after every step.
   them: its other contacts with them are held off too. The package calls it
   before a step, for the platforms that group alone, so the narrow phase asks
   nothing more of any touch; what it says it goes by is the last step's.
+- **`shape.c`, `box2d.h`: `b2Shapes_MakeContact`** (2027-01-01, marked `Purr:`,
+  for a collider that changes inside a one-way platform). The package makes a
+  shape again when its fields change, and the old shape's contacts go, their
+  `b2_simHeldOff` with them. This makes the contact of two shapes ahead of the
+  step that would find it, with the mark if it's told to. It asks what
+  `b2FlushCandidatePairs` asks, and whether the fat bounds overlap. The package
+  calls it before a step, only for contacts that ask the pre-solve callback.
+  `b2RefilterShape` shares its look at two shapes' filters (`b2ShapesMayMeet`).
 
 ### Which of a body's shapes weigh
 

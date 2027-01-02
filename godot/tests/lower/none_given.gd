@@ -21,6 +21,10 @@ func add(yes: bool) -> void:
 	said.append(1 if yes else 0)
 
 
+func held() -> Array[int]:
+	return line
+
+
 func found(key: int) -> int:
 	var at = bag.get(key)
 	if at == null:
@@ -96,6 +100,11 @@ func _step(_delta: float) -> void:
 		said.append(had)
 	while line.pop_back() != null:
 		said.append(100)
+	# Of the array a function gives, which is the one kept here
+	line.append(11)
+	add(held().pop_back() != null)
+	said.append(line.size())
+	add(held().pop_back() == null)
 	# In an object of an array, which is found once and after what's handed, and changed where it is
 	turns = 0
 	add(shelves[turn()].line.pop_back() == null)

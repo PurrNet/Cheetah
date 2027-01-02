@@ -149,6 +149,7 @@ typedef struct purr_packet {
     float far_alpha;
     uint64_t far_entities; // The entities of both worlds, as a number (purr_packet_far); 0: can't be named
     bool far_same;         // ...and whether each entity is in the same row of both
+    bool far_all_same;     // ...and every slot page matches across drawn, confirmed and confirmed-previous
     // Which pages of the drawn world's slots are the very pages both confirmed worlds have: an entity of such a page is
     // in the same row of all three, and what's written of it is read there (as slot_page_same says of a tick ago)
     uint8_t *far_page_same;
@@ -222,6 +223,11 @@ void purr_packet_begin(purr_packet *p);
 void purr_packet_begin_kept(purr_packet *p, uint64_t build);
 // `size` more bytes at the end, zeroed, from an 8-byte boundary when `align8`: where they go.
 uint8_t *purr_packet_grow(purr_packet *p, uint32_t size, bool align8);
+// Another program gave a list of `count` elements where there were `had`: which of those each is, in `at`, or -1 for one that's
+// new. One as it was, by `same` (element `i` of what there was, and `n` of what's given), is itself wherever it is now; one that's
+// not is the one that was after the one before it, or before the one after it, where that's none of the others.
+typedef bool (*purr_embed_same_fn)(const void *of, int32_t i, int32_t n);
+void purr_embed_pairs(int32_t *at, int32_t count, int32_t had, purr_embed_same_fn same, const void *of);
 // A section of `count` values of `stride` bytes, and for components their rows, at the end: where its values go.
 // As for entity rows, fill every row index and value before publishing. Only padding is cleared.
 uint8_t *purr_packet_section(purr_packet *p, purr_packet_kind kind, uint32_t type, uint32_t count, uint32_t stride,
@@ -290,6 +296,7 @@ uint32_t purr_packet_find_local(const purr_packet *p, purr_entity entity);
 // `from` goes on from the number given: 0 where nothing can be named (a page written since the world was hashed).
 uint64_t purr_packet_entities_from(const purr_entities *t);
 uint64_t purr_packet_columns_from(uint64_t from, const purr_table *t, const purr_columns *c, uint32_t column, uint32_t lanes);
+uint64_t purr_packet_columns_from_hashed(uint64_t from, const purr_table *t, const purr_columns *c, uint32_t column, uint32_t lanes);
 uint64_t purr_packet_list_from(purr_list list);
 static inline uint64_t purr_packet_from(uint64_t from, const uint64_t word)
 {
@@ -345,6 +352,8 @@ typedef struct purr_packet_rows {
     uint32_t shift, count;
     uint32_t from, to; // The rows to write now (purr_packet_rows_run)
     bool paired;       // ...each its row's value blended with the same row of the tick before
+    bool far_none;     // ...no row of this chunk is drawn from the confirmed worlds
+    bool far_all;      // ...every row of this chunk is drawn from the confirmed worlds at the same row
 } purr_packet_rows;
 void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r);
 // Before any component's rows, in a packet with a `far_world`: the entities of the world drawn, of that one and of the
@@ -660,6 +669,11 @@ typedef struct purr_embed_game {
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
     bool development; // A development build (purrc --dev), not one that players get
+    // The match this machine's state is beside (NULL: none) and the one the server has confirmed, for the next call of
+    // write_local, write_local_field or read_local_field: that state can have objects of the match's (purr/store.h). NULL
+    // for a game where it has none.
+    void (*beside)(const void *world, const void *verified);
+    const purr_layout *layout; // Of the packets' values: where the match has objects in its store, one with what they hold there
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

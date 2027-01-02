@@ -1,0 +1,20 @@
+// An object that's new in a comparison is no other, as in the languages whose objects these are: `new Row() == held` is false
+struct Row { int n; List<int> tags; }
+
+singleton Bag { Row row; int seen; List<Row> rows; }
+
+[Tick]
+system Go(mut Bag bag)
+{
+    bag.row = Row { n = 1 };
+    bag.rows = [bag.row];
+    bag.seen = 0;
+    if (bag.row == Row { n = 1 }) bag.seen += 1;
+    if (Row { n = 1, tags = bag.row.tags } != bag.row) bag.seen += 2;
+    if (Row { } == Row { }) bag.seen += 4;
+    if (bag.rows.Contains(Row { n = 1 })) bag.seen += 8;
+    if (bag.rows[0] == bag.row) bag.seen += 16;
+}
+
+scene Main { }
+// plain values:

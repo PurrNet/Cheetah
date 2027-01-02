@@ -320,16 +320,19 @@ namespace PurrNet.Cheetah.CSharp
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if ((IsAssignmentValue(a) || IsLambdaValue(a)) && Refusals == said)
+                    bool taken = IsAssignmentValue(a) && Refusals == said;
+                    if (Refusals == said && (taken ? !PlaceIndexes(a.Left).All(Calm) : IsLambdaValue(a)))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                         assigned = StaticReferenceValue(a.Left, assigned);
-                    string sets = target + " " + a.OperatorToken.Text + " " + assigned;
-                    if (IsSetByCode(a.Left) || !chainWas.TryGetValue(a, out string was))
-                        return sets;
-                    chainWas.Remove(a);
-                    return target + " = " + was + "; " + sets;
+                    string written = target + " " + a.OperatorToken.Text + " " + assigned;
+                    if (!IsSetByCode(a.Left) && chainWas.TryGetValue(a, out string was))
+                    {
+                        chainWas.Remove(a);
+                        written = target + " = " + was + "; " + written;
+                    }
+                    return taken ? ValueOf(new List<string> { written + ";" }, target) : written;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
@@ -980,8 +983,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
-                if (says)
+                // (Lowerer.Text.Own.cs, Lowerer.Parts.cs)
+                if (IsMember(original) && (Same(OwnToString(original.ContainingType), original) || IsHalf(original)))
                     Reach(original);
                 if (IsMember(original))
                     return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
@@ -1072,19 +1075,40 @@ namespace PurrNet.Cheetah.CSharp
                         list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
                 }
                 else
-                    list.Add(Argument(argument));
+                    list.Add(declared?.RefKind == RefKind.In && (IsCopy(argument.Expression) || LeftBefore(argument, original)) ? Copied(argument) : Argument(argument));
             }
             return list;
         }
 
+        // What an `in` parameter is handed is a copy where it isn't a variable: `items[0].count` of a List, a property. As
+        // Purr it's a place, which that parameter would go on reading (refs.h in the compiler)
+        bool IsCopy(ExpressionSyntax given)
+        {
+            var type = model.GetTypeInfo(given).Type;
+            if (type == null || !type.IsValueType && type.SpecialType != SpecialType.System_String)
+                return false;
+            for (var at = Strip(given); ; at = Strip(((MemberAccessExpressionSyntax)at).Expression))
+            {
+                var symbol = model.GetSymbolInfo(at).Symbol;
+                if (symbol is IPropertySymbol property)
+                    return !property.IsStatic && !property.ReturnsByRef && !property.ReturnsByRefReadonly;
+                if (!(symbol is IFieldSymbol field) || field.IsStatic || field.ContainingType?.IsValueType != true || !(at is MemberAccessExpressionSyntax))
+                    return false;
+            }
+        }
+
         string Argument(ArgumentSyntax a)
         {
-            if (LentRefused(a) is string lent) // (Lowerer.Arrays.Lent.cs)
-                return lent;
             string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);
             return name + Expression(a.Expression);
+        }
+
+        string Copied(ArgumentSyntax a)
+        {
+            string value = Expression(a.Expression);
+            return (a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "") + (value.EndsWith(")", StringComparison.Ordinal) ? value : ValueOf(new List<string>(), value));
         }
 
         // A call's type arguments name components: `world.Get<Health>(target)`
@@ -1122,6 +1146,9 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(set.Left, "PCS0510", NotMade(field.Name, field));
                 }
             }
+            // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
+            if (IsBuilder(type))
+                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
             if (IsShared(type))
                 return NewCollection(creation, type, args);
             if (IsUnity(type) && type.Name == "GameObject")
@@ -1131,9 +1158,6 @@ namespace PurrNet.Cheetah.CSharp
                 return model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Single ? Expression(args[0].Expression) : "float(" + Expression(args[0].Expression) + ")";
             if (IsText(type))
                 return TextCreation(creation, args); // (Lowerer.Text.Methods.cs)
-            // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
-            if (IsBuilder(type))
-                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
             if (args.Count == 0 && (creation.Initializer == null || creation.Initializer.Expressions.Count == 0) && MadeOfNothing(type, creation) is string zeros)
                 return zeros; // (Lowerer.Numbers.cs)
             if (PhysicsCreation(creation, type) is string physical)
@@ -1224,7 +1248,7 @@ namespace PurrNet.Cheetah.CSharp
             if (CollectionFrom(creation, type, args) is string converted)
                 return CollectionAnd(creation, type, converted);
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return CollectionAnd(creation, type, Expression(args[0].Expression));
+                return CollectionAnd(creation, type, Copied(Expression(args[0].Expression)));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 return WithRoom(creation, type, args[0].Expression, NewCollection(creation, type, default));

@@ -29,6 +29,15 @@ component ADoor
 {
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
 [Tick]
 system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
@@ -90,7 +99,7 @@ void ACrane_LetGo() given (ACrane self, Time purrTime, mut World purrWorld)
     Debug.Log($"{self.Which} lets go at tick {purrTime.tick}: broken {(Broken ? 1 : 0)}, and then {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
 }
 
-[After(ACrane_Work, ADoor_Wait)]
+[After(Tick)]
 [After(Box3D.PhysicsStages.Step)]
 system ACrane_purrTimers(mut ACrane self, Time purrTime)
 {
@@ -149,6 +158,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -209,8 +220,11 @@ component UPhysicsConstraintComponent
     long Which;
     float3 Offset;
     quaternion Turn = quaternion.identity;
+    quaternion Tilt = quaternion.identity; // Of its frame on the second of its two (Angular Rotation Offset)
     int3 Moves = int3(2, 2, 2);
     float Reach;
+    float3 Grows = float3(1, 1, 1); // How large it is on its Actor, which its Reach grows with. 0 is for one that doesn't
+    float Grown = 1;
     int3 Turns = int3(2, 2, 2);
     float3 Angles;
     UnrealMotor AlongX;
@@ -310,6 +324,7 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
     if (!world.Exists(a)) a = default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
+    float3 size = Math.Abs(UnrealStandsAt(world, world.Parent(e), self).scale * was.Grows);
     var onFirst = UnrealStandsAt(world, b, self);
     var onSecond = UnrealStandsAt(world, a, self);
     if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too
@@ -320,7 +335,8 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
         its.OnFirst = Box3D.PointOn(onFirst.at, onFirst.turn, at);
         its.OnSecond = Box3D.PointOn(onSecond.at, onSecond.turn, at);
         its.TurnFirst = Math.Normalize(Math.Mul(Math.Inverse(onFirst.turn), turn));
-        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
+        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), Math.Mul(turn, was.Tilt)));
+        its.Grown = was.Grows == float3(0, 0, 0) ? 1 : Math.Min(size.x, Math.Min(size.y, size.z));
         its.Joint = default;
         its.Holds = true;
         its.Tied = true;
@@ -343,11 +359,13 @@ bool UnrealIsBroken(World world, Entity e)
     return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));
 }
 
-// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
+// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings. From when it
+// was given the two on, before its joint is made too, until it breaks
 float UnrealConstraintAngle(World world, Entity e, UnrealStands self, float3 about)
 {
     Expected(e);
-    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var its) || !world.Has<Box3D.Joint>(its.Joint)) return 0;
+    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var its) || !its.Holds) return 0;
+    if (its.Joint == default ? its.Wrong > 0 && its.Wrong < 6 : !world.Has<Box3D.Joint>(its.Joint)) return 0;
     quaternion first = Math.Mul(UnrealStandsAt(world, its.First, self).turn, its.TurnFirst);
     quaternion second = Math.Mul(UnrealStandsAt(world, its.Second, self).turn, its.TurnSecond);
     return Box3D.TurnAbout(second, first, about);
@@ -461,7 +479,7 @@ UnrealMotor UnrealSlides(UPhysicsConstraintComponent its, int axis) { return axi
 
 Box3D.PrismaticJoint UnrealSlider(UPhysicsConstraintComponent its, int axis)
 {
-    float reach = UnrealJointNumber(its.Reach);
+    float reach = UnrealJointNumber(its.Reach * its.Grown);
     return Box3D.PrismaticJoint { enableLimit = UnrealWay(its.Moves, axis) == 1, lowerTranslation = -reach, upperTranslation = reach,
         targetTranslation = UnrealSlides(its, axis).Position ? UnrealJointNumber(UnrealAxis(its.PositionTarget, axis)) : 0 };
 }
@@ -784,6 +802,12 @@ struct UnrealTimers
         calls = true;
         return true;
     }
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 
 

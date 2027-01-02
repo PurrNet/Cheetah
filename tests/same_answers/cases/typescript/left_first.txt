@@ -1,0 +1,243 @@
+What an assignment writes to, and had, is read before what is on the right of it runs: `this.marks[this.n] = { ...this.next() }.a`, `this.n += this.next()?.gold ?? 0`.
+
+### LeftFirstIndex
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n % 3] = { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstIndexAdded
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n % 3] += { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstAdded
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.n += { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstSet
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.n = { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstTakenTimes
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.n -= { ...this.two(1), ...this.two(2) }.a; this.n *= this.maybe(3)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstConstant
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[1] = { ...this.two(1), ...this.two(2) }.a; this.marks[1] += { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstFromConst
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        const i = this.n; this.marks[i] = { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstItemPart
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.ps[this.n]!.a = { ...this.two(1), ...this.two(2) }.b;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstItem
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.ps[this.n]! = { ...this.two(1), ...this.two(2) };
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstItemMade
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.ps[this.n] = { ...this.two(1), b: this.next() };
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstAsked
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n] = this.maybe(1)?.a ?? 7; this.marks[this.n] = this.maybe(2)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstAskedAdded
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n] += this.maybe(1)?.a ?? 7; this.marks[this.n] += this.maybe(2)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstNumberAsked
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.n += this.maybe(2)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstSorted
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n] = this.list().sort((a, b) => a - b)[0]!;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstReversed
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n] = this.list().reverse()[0]!; this.marks[this.n] += this.list().reverse()[0]!;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstText
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.name += this.maybe(2)?.a ?? 7; this.name += `${this.maybe(1)?.a}`;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstIndexOfPart
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.duo.a - 3] = { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstFromEnd
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.marks.length - 1 - this.n] = this.maybe(2)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstPart
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.at = { ...this.two(1), ...this.two(2) }; this.at.a = { ...this.two(1), ...this.two(2) }.b; this.at.b += { ...this.two(1), ...this.two(2) }.b;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstVariable
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        let t = 5; t += this.maybe(2)?.a ?? 7; t -= { ...this.two(1), ...this.two(2) }.a; this.out.push(`${t}`); this.marks[t - 5] = this.maybe(2)?.a ?? 7;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstOther
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.r = this; this.r.marks[this.n] = this.maybe(2)?.a ?? 7; this.r.n += this.maybe(2)?.a ?? 7; this.r.marks[this.r.n - 3] = { ...this.two(1), ...this.two(2) }.a; this.r.n -= { ...this.two(1), ...this.two(2) }.a;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}
+
+### LeftFirstBothRead
+type ItPair = { a: i32; b: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; marks: i32[] = [0, 0, 0, 0, 0]; duo: ItPair = { a: 4, b: 5 }; at: ItPair = { a: 0, b: 0 }; m: Map<i32, i32> = new Map(); ps: ItPair[] = [{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]; name = "z"; r: It | null = null; rows: i32[] = [9, 8, 7];
+    two(k: i32): ItPair { this.n += 1; return { a: k, b: k + 1 }; } next(): i32 { this.n += 1; return this.n; } maybe(k: i32): ItPair | null { this.n += 1; return k > 1 ? this.ps[1]! : null; } swap(): i32 { this.rows = [5, 5, 5]; this.n += 1; return 6; }
+    list(): i32[] { this.n += 1; return [3, 1, 2]; }
+    @on(Events.Spawned) run() {
+        this.marks[this.n] = this.list().sort((a, b) => b - a)[this.n]!; this.n += this.list().reverse()[1]!; this.n -= [...this.list()].sort((a, b) => a - b)[0]!;
+        this.out.push(`${this.marks.join()} ${this.n} ${this.at.a} ${this.at.b} ${[...this.m.keys()].join()} ${this.ps.map(p => `${p.a}${p.b}`).join()} ${this.name} ${this.rows.join()}`); }
+}

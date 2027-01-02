@@ -22,6 +22,15 @@ component ABarrier
     int Steps = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
 // On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
 // place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
 // box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
@@ -542,6 +551,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -655,7 +666,8 @@ event(UnrealAnswers told) UnrealAnswerRest(UnrealShapes more, mut World world)
 // ...with how big it is: a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z
 component UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; }
 
-// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
+// On each of its shapes: whose it is, how it is now (and 4 where queries never ask of it, 8 where it never stops anything), and
+// how it answers and what it weighs with all of it on
 // ...and where on it: its place and its turn there, at a scale of 1, and the scale on its Actor it was sized by
 component UnrealPiece { long Which; int enabled = 3; long mask; float density; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }
 
@@ -671,8 +683,8 @@ void UnrealSwitch(mut World world, Entity shape, bool off, float density)
 // One shape as its component is now
 void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
 {
-    bool asked = its.enabled % 2 != 0;
-    bool solid = its.enabled >= 2;
+    bool asked = its.enabled % 2 != 0 && its.enabled / 4 % 2 == 0;
+    bool solid = its.enabled / 2 % 2 != 0 && its.enabled < 8;
     mut long stops = its.mask & 0x3FFFFFFFL;
     mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;
     if (!asked) sees = 0;
@@ -680,14 +692,14 @@ void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
     long kinds = solid ? 0 : stops & 231L; // Asked for by those kinds' channels, and stopping none (UnrealAnswersTo)
     if (!solid) stops = stops & ~231L;
     long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
-    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
+    UnrealSwitch(world, shape, !asked && !solid, solid ? its.density : 0);
     world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
 }
 
 void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)
 {
-    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;
-    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }
+    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled % 4 == enabled) return;
+    world.Edit<UnrealPiece>(shape, its) { its.enabled = its.enabled / 4 * 4 + enabled; }
     UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
 }
 
@@ -853,6 +865,12 @@ string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={
 string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
 string UnrealText(int2 v) { return $"X={v.x} Y={v.y}"; }
 string UnrealText(int3 v) { return $"X={v.x} Y={v.y} Z={v.z}"; }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+
 string UnrealAgentNamed(Navigation.AgentType agent)
 {
     string name = agent.name.ToLower();

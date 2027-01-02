@@ -17,15 +17,18 @@ singleton Tally
     int[6] numbers;   // ...and each player's now, by its place (PlayerID(0) is the first player)
     int present;      // The players in the match, a bit for each place
     List<int> weight; // Makes the world several datagrams long on any network
+    int taps;         // How often a player's space went down
 }
 
 input Keys
 {
     bool space;
+    bool tapped;
 
     Sample(Devices devices)
     {
         space = devices.keyboard.space.pressed;
+        tapped = devices.keyboard.space.down;
     }
 }
 
@@ -77,6 +80,7 @@ system Costly()
 system Hold(Keys keys, Seat seat, mut Tally tally)
 {
     if (keys.space) tally.held += seat.counts;
+    if (keys.tapped) tally.taps += 1;
 }
 
 system Walk(Keys keys, mut Walker walker)
@@ -88,6 +92,7 @@ system Walk(Keys keys, mut Walker walker)
 command(int by) Bump(mut Tally tally, PlayerID sender)
 {
     tally.bumps += by;
+    Send(Bumped { by = by });
     if (by == 1000000) Scene.Finish(); // The match is over, for everyone
 }
 
@@ -115,6 +120,13 @@ view Show(Tally tally)
 }
 
 view Walking(Walker walker) { Walked(walker.drawn, walker.plain); }
+
+event Bumped { int by; }
+
+local event(Bumped bumped) Heard()
+{
+    Debug.Log($"bumped {bumped.by}");
+}
 
 // Why this machine's match ended, as the game hears it: the test reads it where the other program shows what a game says
 local event(Disconnected gone) Gone()

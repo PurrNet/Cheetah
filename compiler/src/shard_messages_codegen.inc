@@ -93,14 +93,7 @@ static void gen_shard_told_moves(gen *g)
               "    purr_shard_push_ref(l, purr_shard_key(e));\n    purr_shard_push(l, (int64_t)from);\n    purr_shard_push(l, (int64_t)number);\n}\n\n"
               "PURR_HELPER void purr_shard_note_tree(purr_world *w, const purr_entity root, const uint32_t from, const uint32_t number, const bool early)\n{\n");
     if (g->prog->hierarchy[0]) {
-        sb_put(o, "    purr_entity e = root;\n    uint64_t left = (uint64_t)purr_entity_slots_used(&w->entities) + 1u;\n"
-                  "    while (!purr_entity_is_null(e) && left--) {\n"
-                  "        purr_shard_note_told(w, e, from, number, early);\n"
-                  "        purr_hierarchy_node node = purr_hierarchy_get(w, e);\n"
-                  "        if (!purr_entity_is_null(node.first)) { e = node.first; continue; }\n"
-                  "        while (!purr_entity_equal(e, root) && purr_entity_is_null(node.next)) {\n"
-                  "            e = node.parent;\n            node = purr_hierarchy_get(w, e);\n        }\n"
-                  "        e = purr_entity_equal(e, root) ? (purr_entity){0} : node.next;\n    }\n}\n\n");
+        sb_put(o, PURR_SHARD_EACH_OF_TREE " purr_shard_note_told(w, e, from, number, early);\n}\n\n");
     } else {
         sb_put(o, "    purr_shard_note_told(w, root, from, number, early);\n}\n\n");
     }
@@ -153,10 +146,12 @@ static void gen_shard_outbox(gen *g)
               "    purr_write_bytes(&record, message->data, message->size);\n"
               "    if (record.overflow) purr_out_of_memory();\n"
               "    purr_shard_bytes_append(&w->purr_shard_state.outbox, record.data, record.size, PURR_IN_MATCH);\n"
-              "    free(record.data);\n    free(message->data);\n    *message = (purr_writer){0};\n}\n\n"
-              // Acknowledged messages go
-              "PURR_HELPER void purr_shard_acknowledged(purr_world *w, const uint32_t through)\n{\n"
-              "    purr_shard_state *s = &w->purr_shard_state;\n"
+              "    free(record.data);\n    free(message->data);\n    *message = (purr_writer){0};\n}\n\n");
+    // A receipt on a kept prediction only retires messages. It cannot settle a later broadcast.
+    const bool trim = tells && predicts_near(g);
+    sb_printf(o, "PURR_HELPER void purr_shard_%s(purr_world *w, const uint32_t through)\n{\n",
+              trim ? "trim" : "acknowledged");
+    sb_put(o, "    purr_shard_state *s = &w->purr_shard_state;\n"
               "    uint32_t size;\n    bool copied;\n"
               "    const uint8_t *flat = purr_shard_bytes_flat(s->outbox, &size, &copied);\n"
               "    purr_writer keep = {.grows = true};\n"
@@ -172,6 +167,8 @@ static void gen_shard_outbox(gen *g)
               "    purr_shard_bytes_set(&s->outbox, keep.data, keep.size, PURR_IN_MATCH);\n"
               "    free(keep.data);\n"
               "    if ((int32_t)through > s->acked) s->acked = (int32_t)through;\n");
+    if (trim) sb_put(o, "}\n\nPURR_HELPER void purr_shard_acknowledged(purr_world *w, const uint32_t through)\n{\n"
+                        "    purr_shard_trim(w, through);\n");
     // Every shard has what this one told them, and what they had sent before they did is ahead of this: nobody needs it kept
     if (tells) {
         sb_put(o, "    if (purr_shard_told_settled(w, (uint32_t)purr_shard_self(w), through)) {\n"
@@ -214,7 +211,20 @@ static void gen_shard_pins(gen *g)
               "PURR_HELPER void purr_shard_requested_now(purr_world *w, const purr_shard_ref key)\n{\n"
               "    purr_shard_push_ref(&w->purr_shard_state.asked, key);\n"
               "    purr_shard_push(&w->purr_shard_state.asked, (int64_t)(uint32_t)w->Time.tick);\n}\n\n");
-
+    if (!g->prog->hierarchy[0]) return;
+    sb_put(o, "// The top of each tree this shard keeps for now: it borrowed it, or code of its own that waits needs something in it\n"
+              "PURR_HELPER purr_entity *purr_shard_kept(const purr_world *w, uint32_t *count)\n{\n"
+              "    const purr_list pins = w->purr_shard_state.pins, held = w->purr_shard_state.held;\n"
+              "    const int32_t pinned = purr_list_count(pins) / 2, all = pinned + purr_list_count(held);\n"
+              "    *count = 0;\n    if (!all) return NULL;\n"
+              "    purr_entity *tops = malloc((size_t)all * sizeof *tops);\n    if (!tops) purr_out_of_memory();\n"
+              "    for (int32_t i = 0; i < all; i++) {\n"
+              "        if (i < pinned && purr_shard_long(pins, i * 2 + 1) <= (int64_t)w->Time.tick) continue;\n"
+              "        const purr_shard_ref key = i < pinned ? purr_shard_ref_at(pins, i * 2) : purr_shard_ref_at(held, i - pinned);\n"
+              "        if (!key.singleton) tops[(*count)++] = purr_shard_top(w, key.entity);\n    }\n"
+              "    return tops;\n}\n\n"
+              "PURR_HELPER bool purr_shard_kept_has(const purr_entity *kept, const uint32_t count, const purr_entity top)\n{\n"
+              "    for (uint32_t i = 0; i < count; i++) {\n        if (purr_entity_equal(kept[i], top)) return true;\n    }\n    return false;\n}\n\n");
 }
 
 // Singletons: each the root's, read everywhere as copies, lent to be changed
@@ -405,6 +415,7 @@ static void gen_shard_moves(gen *g)
     sb_printf(o, "PURR_HELPER void purr_shard_send_tree(purr_world *w, const purr_entity root, const int32_t to, const uint8_t flags)\n{\n"
               "    purr_writer m = purr_shard_begin(w, PURR_SHARD_ARRIVE, true);\n"
               "    purr_write_u8(&m, flags);\n    purr_write_u32(&m, (uint32_t)purr_shard_self(w));\n"
+              "    purr_write_u32(&m, (uint32_t)w->Time.tick); // It ran every one before\n"
               "    purr_shard_put_tree(&m, w, root);\n"
               "    purr_shard_send_tasks(&m, w, root); // Its tasks go on where it goes\n"
               "%s"
@@ -420,25 +431,26 @@ static void gen_shard_moves(gen *g)
               "        purr_shard_post(w, PURR_SHARD_TO_SHARD, (uint32_t)to, (purr_entity){0}, &m);\n"
               "        w->purr_shard_state.singletons = (int64_t)((uint64_t)w->purr_shard_state.singletons & ~((uint64_t)1 << (key.singleton - 1u)));\n"
               "        return;\n    }\n"
-              "    purr_shard_send_tree(w, e, to, PURR_SHARD_BORROWED);\n}\n\n"
+              "    purr_shard_send_tree(w, %s, to, PURR_SHARD_BORROWED);\n}\n\n"
               // An entity with no position, to the shard that owns the entity
               // it goes with, whichever that is now: it goes from here
               "PURR_HELPER void purr_shard_send_tree_with(purr_world *w, const purr_entity root, const purr_entity anchor)\n{\n"
               "    purr_writer m = purr_shard_begin(w, PURR_SHARD_ARRIVE, true);\n"
               "    purr_write_u8(&m, 0u);\n    purr_write_u32(&m, (uint32_t)purr_shard_self(w));\n"
+              "    purr_write_u32(&m, (uint32_t)w->Time.tick);\n"
               "    purr_shard_put_tree(&m, w, root);\n"
               "    purr_shard_send_tasks(&m, w, root);\n"
               "%s"
               "    purr_shard_post(w, PURR_SHARD_TO_OWNER, 0u, anchor, &m);\n"
               "    w->purr_shard_state.moves++;\n"
               "    purr_shard_remove_tree(w, root, true);\n}\n\n"
-              "\n", heard, heard);
+              "\n", heard, prog->hierarchy[0] ? "purr_shard_top(w, e)" : "e", heard);
     // Entities kept together: each [Together] field joins the entity that has
     // it and the one it names, and an entity with no position joins the first
     // entity it names. Each group goes where its lead is: the member with a
     // position, then the lowest handle, so every shard that sees the group
     // picks the same one
-    sb_put(o, "typedef struct purr_shard_tie {\n    purr_shard_ref key;\n    purr_entity e;\n    uint32_t up, lead;\n    bool placed;\n} purr_shard_tie;\n\n"
+    sb_printf(o, "typedef struct purr_shard_tie {\n    purr_shard_ref key;\n    purr_entity e;\n    uint32_t up, lead;\n    bool placed;\n} purr_shard_tie;\n\n"
               "typedef struct purr_shard_ties {\n    purr_shard_tie *at;\n    uint32_t count, room, *slots, slot_count;\n} purr_shard_ties;\n\n"
               "PURR_HELPER uint32_t purr_shard_tie_slot(const purr_shard_ref key, const uint32_t slot_count)\n{\n"
               "    return (uint32_t)(purr_entity_hash(key.singleton, key.entity)) & (slot_count - 1u);\n}\n\n"
@@ -473,7 +485,8 @@ static void gen_shard_moves(gen *g)
               "    while (l->at[i].up != i) {\n        l->at[i].up = l->at[l->at[i].up].up;\n        i = l->at[i].up;\n    }\n"
               "    return i;\n}\n\n"
               // The lower handle tops a group, so its lead starts as the lowest
-              "PURR_HELPER void purr_shard_tie_join(purr_shard_ties *l, const purr_world *w, const purr_entity a, const purr_entity b)\n{\n"
+              "PURR_HELPER void purr_shard_tie_join(purr_shard_ties *l, const purr_world *w, %spurr_entity a, %spurr_entity b)\n{\n"
+              "%s"
               "    if (purr_entity_is_null(b) || purr_entity_equal(a, b) || !purr_entity_alive(&w->entities, b)) return;\n"
               "    uint32_t x = purr_shard_tie_top(l, purr_shard_tie_add(l, w, a));\n"
               "    uint32_t y = purr_shard_tie_top(l, purr_shard_tie_add(l, w, b));\n"
@@ -484,7 +497,9 @@ static void gen_shard_moves(gen *g)
               "PURR_HELPER purr_entity purr_shard_tie_lead(purr_shard_ties *l, const purr_entity e)\n{\n"
               "    const uint32_t at = purr_shard_tie_find(l, e);\n"
               "    if (at == UINT32_MAX) return (purr_entity){0};\n"
-              "    return l->at[l->at[purr_shard_tie_top(l, at)].lead].e;\n}\n\n");
+              "    return l->at[l->at[purr_shard_tie_top(l, at)].lead].e;\n}\n\n",
+              prog->hierarchy[0] ? "" : "const ", prog->hierarchy[0] ? "" : "const ",
+              prog->hierarchy[0] ? "    a = purr_shard_top(w, a); // A tree goes whole\n    b = purr_shard_top(w, b);\n" : "");
     // The first entity an entity with no position names (only one alive here, with `here`)
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a) || shard_placed(g, a)) continue;
@@ -551,6 +566,7 @@ static void gen_shard_moves(gen *g)
               "    uint32_t count = 0, room = 0;\n    purr_entity *going = NULL, *with = NULL;\n    int32_t *to = NULL;\n"
               // What stays with a lead that's here: it goes along if the lead goes now
               "    uint32_t staying = 0, staying_room = 0;\n    purr_entity *stays = NULL, *led_by = NULL;\n");
+    if (prog->hierarchy[0]) sb_put(o, "    uint32_t kept_count;\n    purr_entity *const kept = purr_shard_kept(w, &kept_count);\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
@@ -558,10 +574,14 @@ static void gen_shard_moves(gen *g)
         sb_printf(o, "        if (%s) continue; // A ghost: another shard's\n", presence_cell(g, "w", a, prog->shard_ghost->index, "row", false));
         sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
         sb_put(o, "        double p[3];\n"
-                  "        const bool placed = purr_shard_where(w, e, p);\n"
-                  "        if (purr_shard_pinned(w, purr_shard_key(e))) continue;\n"
-                  "        if (purr_shard_find(s->held, purr_shard_key(e), 1) >= 0) continue; // Code that waits here needs it\n");
-        if (prog->hierarchy[0]) sb_put(o, "        if (!placed && !purr_entity_is_null(purr_parent_of(w, e))) continue; // It goes with its root\n");
+                  "        const bool placed = purr_shard_where(w, e, p);\n");
+        if (prog->hierarchy[0]) {
+            sb_put(o, "        if (!placed && !purr_entity_is_null(purr_parent_of(w, e))) continue; // It goes with its root\n"
+                      "        if (purr_shard_kept_has(kept, kept_count, e)) continue; // Borrowed, or code that waits here needs it\n");
+        } else {
+            sb_put(o, "        if (purr_shard_pinned(w, purr_shard_key(e))) continue;\n"
+                      "        if (purr_shard_find(s->held, purr_shard_key(e), 1) >= 0) continue; // Code that waits here needs it\n");
+        }
         sb_put(o, "        int32_t there = -1;\n        purr_entity anchor = {0};\n        bool led = false;\n"
                   "        const purr_entity lead = purr_shard_tie_lead(&links, e);\n"
                   "        if (!purr_entity_is_null(lead) && !purr_entity_equal(lead, e)) {\n"
@@ -616,6 +636,7 @@ static void gen_shard_moves(gen *g)
               "            going[count] = stays[k];\n            with[count] = with[i];\n            to[count++] = to[i];\n"
               "            break;\n        }\n    }\n"
               "    free(stays);\n    free(led_by);\n");
+    if (prog->hierarchy[0]) sb_put(o, "    free(kept);\n");
     // A group this shard leads and stays with: what it has on other shards comes here
     sb_put(o, "    for (uint32_t i = 0; i < links.count; i++) {\n"
               "        const purr_entity e = links.at[i].e, lead = purr_shard_tie_lead(&links, e);\n"
@@ -701,14 +722,7 @@ static void gen_shard_events(gen *g)
     sb_put(o, "    default: break;\n    }\n}\n\n"
               "PURR_HELPER void purr_shard_dying_tree(purr_world *w, const purr_entity root, const bool dying)\n{\n");
     if (prog->hierarchy[0]) {
-        sb_put(o, "    purr_entity e = root;\n    uint64_t left = (uint64_t)purr_entity_slots_used(&w->entities) + 1u;\n"
-                  "    while (!purr_entity_is_null(e) && left--) {\n"
-                  "        purr_shard_dying_one(w, e, dying);\n"
-                  "        purr_hierarchy_node n = purr_hierarchy_get(w, e);\n"
-                  "        if (!purr_entity_is_null(n.first)) { e = n.first; continue; }\n"
-                  "        while (!purr_entity_equal(e, root) && purr_entity_is_null(n.next)) {\n"
-                  "            e = n.parent;\n            n = purr_hierarchy_get(w, e);\n        }\n"
-                  "        e = purr_entity_equal(e, root) ? (purr_entity){0} : n.next;\n    }\n}\n\n");
+        sb_put(o, PURR_SHARD_EACH_OF_TREE " purr_shard_dying_one(w, e, dying);\n}\n\n");
     } else {
         sb_put(o, "    purr_shard_dying_one(w, root, dying);\n}\n\n");
     }

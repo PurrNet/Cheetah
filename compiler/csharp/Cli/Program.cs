@@ -177,6 +177,17 @@ static partial class Program
             bool first = shard == 1;
             testing = true;
             int failed = 0, run = 0;
+            // A chain of methods longer than .NET's stack, and many learned late (SettlingTest.cs)
+            if (first)
+            {
+                var settled = SettlingProblems(References());
+                run++;
+                Console.WriteLine((settled.Count == 0 ? "ok     " : "FAILED ") + "settling");
+                foreach (var problem in settled)
+                    Console.Error.WriteLine("  " + problem);
+                if (settled.Count > 0)
+                    failed++;
+            }
             // Unity's Transform, member by member: each is mapped to Purr's or refused with its reason
             if (first)
             {
@@ -203,7 +214,7 @@ static partial class Program
             // The order a project's files are read in: by path, the same on every machine (OrderTest.cs)
             if (first)
             {
-                var order = OrderTest.Problems();
+                var order = OrderTest.Problems(References());
                 run++;
                 Console.WriteLine((order.Count == 0 ? "ok     " : "FAILED ") + "file-order");
                 foreach (var problem in order)
@@ -632,6 +643,12 @@ static partial class Program
                 expectPurrc = args[++i];
                 continue;
             }
+            // For measuring (Lowerer.Sharing.cs): the copies the C# makes are written, and what is refused is written too
+            if (args[i] == "--say-copies")
+            {
+                Lowerer.SayCopies = true;
+                continue;
+            }
             if (args[i] == "-o" && i + 1 < args.Length)
                 output = args[++i];
             else if (args[i] == "--expect" && i + 1 < args.Length)
@@ -740,7 +757,7 @@ static partial class Program
             return CheckErrors(trees, result.Diagnostics, home);
         foreach (var diagnostic in result.Diagnostics.Where(d => !d.IsHint))
             Say(diagnostic);
-        if (result.Failed)
+        if (result.Failed && !(Lowerer.SayCopies && output != null))
             return 1;
         // A hint says what the code costs and lowers it as it is: a test names the ones it expects. One that says a
         // method is kept on one thread is held to purrc's schedule where there is one (HeldToSchedule)
@@ -791,6 +808,8 @@ static partial class Program
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
             File.WriteAllText(output, result.Purr);
+            if (result.Failed)
+                return 1;
             // An assembly with no identity has no facts, as Unity's compile leaves none
             if (identities != null)
                 File.WriteAllText(Path.ChangeExtension(output, ".identities.json"), identities);
@@ -1161,10 +1180,17 @@ static partial class Program
         }
         // A folder's Input Manager, whose names the C# reads (Lowerer.Identity.Axes); a Unity project's is the build's
         // ...and a Godot project's Input Map, whose actions it reads
-        if (godotHost)
-            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources), plainParents: plainParents, keptAngles: godotAngles);
         string inputManager = !inProject && root != null ? Path.Combine(root, "ProjectSettings", "InputManager.asset") : null;
-        return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
+        LoweringResult lower(Compilation game) => godotHost
+            ? Lowerer.Lower(game, root, inProject, GodotProjectFile.Text(sources), plainParents: plainParents, keptAngles: godotAngles)
+            : Lowerer.Lower(game, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
+        var result = lower(compilation);
+        if (testing && SettledLikeWhole(result, () => lower(lowered)) is string other)
+        {
+            Console.Error.WriteLine("purr-cs: " + other);
+            return null;
+        }
+        return result;
     }
 
     // The addon's own PurrCar, a simulated class like the game's, for a game whose C# names it or whose scenes have one:
@@ -1253,7 +1279,7 @@ static partial class Program
                 return false;
             }
             references.Add(MetadataReference.CreateFromImage(image.ToArray()));
-            if (!compiled)
+            if (!compiled || !GameCode.MayHold(other)) // What purr writes of the .purr files (PurrNet.Cheetah.Game) holds no game code
                 continue;
             var its = Lowerer.Lower(other, Path.GetFullPath(folder));
             if (its.Failed)
@@ -1298,6 +1324,7 @@ static partial class Program
         for (int i = 2; i < args.Length; i++)
             if (args[i] == "--purrc" && i + 1 < args.Length)
                 compiler = args[++i];
+        testing = true;
         int failed = 0, run = 0;
         foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.Ordinal))
         {

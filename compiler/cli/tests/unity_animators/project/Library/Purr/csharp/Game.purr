@@ -4,3 +4,6 @@ event Stepped { }
 component Hits { int count; }
 
 event(HitboxOn) Open(mut Hits hits) { hits.count++; }
+
+enum Stance { Open, Low }
+component Brawler { int power; bool blocking; Stance stance; float3 aim; }

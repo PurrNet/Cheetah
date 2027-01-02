@@ -29,7 +29,8 @@ namespace PurrNet.Cheetah.CSharp
                     LocalFunctionStatement(lf);
                     return true;
                 case ForEachVariableStatementSyntax fv:
-                    ForEachDeconstructed(fv, depth);
+                    if (!LoopOverOld(fv, depth)) // (Lowerer.Collections.cs)
+                        ForEachDeconstructed(fv, depth);
                     return true;
                 case LocalDeclarationStatementSyntax d when d.Declaration.Type is RefTypeSyntax:
                     RefLocals(d, depth);

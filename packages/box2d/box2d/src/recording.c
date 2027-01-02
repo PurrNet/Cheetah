@@ -247,6 +247,7 @@ void b2RecW_MATERIAL( b2RecBuffer* buf, b2SurfaceMaterial v )
 	b2RecW_F32( buf, v.tangentSpeed );
 	b2RecW_U64( buf, v.userMaterialId );
 	b2RecW_U32( buf, v.customColor );
+	b2RecW_U32( buf, v.mixing );
 }
 
 void b2RecW_MASSDATA( b2RecBuffer* buf, b2MassData v )

@@ -30,9 +30,8 @@
 
 #if defined(_WIN32)
 __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
-#elif !defined(__wasm__)
-#include <time.h>
 #endif
+#include <time.h>
 
 #define SPACE 36u // In purr_keyboard's order
 
@@ -45,6 +44,9 @@ static bool entered, holding, reloaded; // `reloaded`: other code of the game ru
 static double waited;
 static double register_said = -1.0; // When the step `register` said the build, by `waited`
 static double frame_takes;
+static double tick_takes; // `busy`: how many ms each tick it runs takes
+static double drums;      // `drums`: space goes down or up each time so many ms are over
+static double drummed;
 static uint32_t disconnects;
 static uint32_t port;    // `port`: of a relay on this machine that wants no ticket, for a route with no balancer
 static char route[512]; // `route`: what says where another program's rooms are, after the name (purr_embed_consensus_room)
@@ -56,6 +58,7 @@ static bool in_editor;  // `as:editor`: the program is an editor its game is mad
 static uint32_t voice;  // `talks`: the type of packet it says and hears, from that step on
 static uint32_t said;
 static int heard_said;
+static int ran_ahead, ran_apart, ran_wrong; // Frames the runner the filter says no to was drawn behind the other, and ahead of it
 static int there = -1; // How long Session.region is, as the game's view read it: below 0 with a library's (consensus_rebuild.mjs)
 
 void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
@@ -73,6 +76,13 @@ void Seen(const int t, const int p, const int h, const int b, const int l, const
 void There(const int region)
 {
     there = region;
+}
+
+void Ran(const int ahead, const int left)
+{
+    ran_ahead = ahead;
+    ran_apart += left < ahead;
+    ran_wrong += left > ahead;
 }
 
 int Bumping(void)
@@ -274,6 +284,11 @@ static bool over(const char *name, const char *value, const bool began, const pu
         disconnects = s->disconnects; // Its own isn't one to report
         return s->state == PURR_SESSION_OFFLINE && !began;
     }
+    if (strcmp(name, "stops") == 0) { // The program's own network is stopped, as a game stops Unity's NetworkManager
+        purr_embed_network network;
+        purr_embed_network_of(embed, &network);
+        return purr_embed_network_failed(embed, network.serial, PURR_DISCONNECT_LEFT, "");
+    }
     if (strcmp(name, "late") == 0) { // How it joins a match under way, as purr_embed_late_join takes it
         purr_embed_late_join(embed, atoi(value));
         return true;
@@ -364,6 +379,12 @@ static bool over(const char *name, const char *value, const bool began, const pu
     }
     if (strcmp(name, "players") == 0) return players == atoi(value);
     if (strcmp(name, "ticks") == 0) return ticks >= atoi(value);
+    if (strcmp(name, "runs") == 0) { // So many frames where what the game's filter leaves out was behind what it predicts
+        if (began) ran_apart = ran_wrong = 0;
+        if (ran_apart < atoi(value)) return false;
+        printf("ran %d steps, %d frames the wrong way\n", ran_ahead, ran_wrong);
+        return true;
+    }
     if (strcmp(name, "hold") == 0) return holding = true;
     if (strcmp(name, "release") == 0) return !(holding = false);
     if (strcmp(name, "held") == 0) return held >= atoi(value);
@@ -399,6 +420,8 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "resume") == 0) return purr_embed_pause(embed, false);
     if (strcmp(name, "wait") == 0) return waited * 1000.0 >= atof(value);
     if (strcmp(name, "frames") == 0) return (frame_takes = atof(value)) >= 0.0; // Every frame takes so many ms, as while a level loads
+    if (strcmp(name, "busy") == 0) return (tick_takes = atof(value)) >= 0.0;
+    if (strcmp(name, "drums") == 0) return (drums = atof(value)) >= 0.0;
     if (strcmp(name, "until") == 0) { // The file is there: whoever runs the test says when
         FILE *there = fopen(value, "rb");
         if (there) fclose(there);
@@ -514,10 +537,44 @@ static void name_room(void)
         printf("roster %x %x by %u\n", (unsigned)who[0], (unsigned)who[1], (unsigned)way);
 }
 
+#ifndef CONSENSUS_REBUILD
+static purr_game busy_game; // The test's, whose ticks take as long as `busy` says
+
+static void take(const double ms)
+{
+    for (const uint64_t from = purr_time_now_ns(); (double)(purr_time_now_ns() - from) < ms * 1e6;) {}
+}
+
+static void busy_tick(void *world, const purr_jobs *jobs)
+{
+    purr_host_game_api.game->tick(world, jobs);
+    take(tick_takes);
+}
+
+static void busy_events(void *world, const purr_jobs *jobs, purr_event_log *log)
+{
+    purr_host_game_api.game->tick_events(world, jobs, log);
+    take(tick_takes);
+}
+#endif
+
+static double clock_ms(void) // As Date.now() in the test has it
+{
+    struct timespec now;
+    timespec_get(&now, TIME_UTC);
+    return (double)now.tv_sec * 1e3 + (double)now.tv_nsec * 1e-6;
+}
+
 static int frame(void *user, const float seconds)
 {
     (void)user;
     purr_embed_input input = {0};
+    const bool drum = drums > 0.0 && (drummed += seconds * 1000.0) > drums;
+    if (drum) {
+        holding = !holding;
+        drummed = 0.0;
+    }
+    const double began = clock_ms();
     if (holding) input.keys[SPACE / 8u] |= (uint8_t)(1u << SPACE % 8u);
     // A thread of the match's own (Separate Thread, purr_embed_frame_begin), where the test asks for it
     static int asks = -1, beside, here;
@@ -529,6 +586,7 @@ static int frame(void *user, const float seconds)
         purr_embed_frame(embed, seconds, &input, 640.0f, 360.0f);
         here++;
     }
+    if (drum && tick_takes > 0.0) printf("drum %.0f %.0f\n", began, clock_ms());
     name_room();
     say_log();
     say_told();
@@ -609,6 +667,10 @@ int main(int argc, char **argv)
     static purr_host_game game;
     game = purr_host_game_api;
     game.embed = &built;
+    busy_game = *game.game;
+    busy_game.tick = busy_tick;
+    if (busy_game.tick_events) busy_game.tick_events = busy_events;
+    game.game = &busy_game;
     embed = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = own, .argv = argv, .start_held = starts_in != NULL, .editor = in_editor});
 #endif
     if (!embed) {

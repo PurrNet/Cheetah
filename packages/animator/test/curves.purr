@@ -1,0 +1,186 @@
+// What clips set of the match beside bones (packages/animator/curves.purr): curves_test.c plays states and looks at what a
+// system of the game's, as a build writes one, puts on a hitbox.
+
+using Animator;
+
+scene Main;
+
+// On from 0.25 to 0.5 s, its size 2 from there on, its stance 3, its power going from 0 to 10, its bonus 7
+data Clip Jab
+{
+    length = 1, hash = 1,
+    curves = [Curve { hash = 1, firstKey = 0, keys = 3 }, Curve { hash = 2, firstKey = 3, keys = 2 }, Curve { hash = 3, firstKey = 5, keys = 1 },
+        Curve { hash = 4, firstKey = 6, keys = 2 }, Curve { hash = 5, firstKey = 8, keys = 1 }],
+    keys = [Key { time = 0, value = 0, holds = true }, Key { time = 0.25, value = 1, holds = true }, Key { time = 0.5, value = 0, holds = true },
+        Key { time = 0, value = 1, holds = true }, Key { time = 0.25, value = 2, holds = true },
+        Key { time = 0, value = 3, holds = true },
+        Key { time = 0, value = 0 }, Key { time = 1, value = 10 },
+        Key { time = 0, value = 7, holds = true }]
+}
+// Nothing of it
+data Clip Idle { length = 1, loop = true, hash = 2 }
+// Every second half of its half second it's on, and it has no more
+data Clip Spin
+{
+    length = 0.5, loop = true, hash = 3,
+    curves = [Curve { hash = 1, firstKey = 0, keys = 2 }],
+    keys = [Key { time = 0, value = 0, holds = true }, Key { time = 0.25, value = 1, holds = true }]
+}
+
+data Controller Writes
+{
+    layers = [Layer { machine = 0 }, Layer { weight = 0, machine = 1 }, Layer { weight = 0, machine = 2, blending = LayerBlending.Additive }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 3 }, Machine { defaultState = 5 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { motion = 2 }, State { machine = 1, motion = 0 }, State { machine = 1, motion = 1 }, State { machine = 2, motion = 1 },
+        State { }, State { machine = 1 }], // ...with nothing in them
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Spin }],
+    clipCurves = [ClipCurve { hash = 1, set = 0, mixes = Mixes.Any }, ClipCurve { hash = 2, set = 1 }, ClipCurve { hash = 3, set = 2, mixes = Mixes.Most },
+        ClipCurve { hash = 4, set = 1 }, ClipCurve { hash = 5, set = 1, mixes = Mixes.Whole }],
+    looks = [LookSet { clip = Clip.Jab, set = 0 }, LookSet { clip = Clip.Spin, set = 0 }, LookSet { clip = Clip.Jab, set = 1 }, LookSet { clip = Clip.Jab, set = 2, swaps = true }],
+    lookSets = 0,
+    curveSets = 3,
+    mixesLooks = true
+}
+
+// With Write Defaults off
+data Controller Leaves
+{
+    layers = [Layer { machine = 0 }, Layer { weight = 0, machine = 1 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 5 }],
+    states = [State { motion = 0, leaves = true }, State { motion = 1, leaves = true }, State { motion = 2, leaves = true }, State { motion = 0 }, State { leaves = true },
+        State { machine = 1, leaves = true }, State { machine = 1, motion = 1, leaves = true }, State { machine = 1, motion = 0, leaves = true }, State { motion = 3, leaves = true }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Spin },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, firstChild = 0, children = 2 }],
+    parameters = [Parameter { value = 0.25 }],
+    children = [Child { motion = 0 }, Child { motion = 1, position = float2(1, 0) }],
+    clipCurves = [ClipCurve { hash = 1, set = 0, mixes = Mixes.Any }, ClipCurve { hash = 2, set = 1 }, ClipCurve { hash = 3, set = 2, mixes = Mixes.Most },
+        ClipCurve { hash = 4, set = 1 }, ClipCurve { hash = 5, set = 1, mixes = Mixes.Whole }],
+    looks = [LookSet { clip = Clip.Jab, set = 0 }, LookSet { clip = Clip.Spin, set = 0 }, LookSet { clip = Clip.Jab, set = 1 }, LookSet { clip = Clip.Jab, set = 2, swaps = true }],
+    lookSets = 0,
+    curveSets = 3,
+    curvesKeep = true,
+    mixesLooks = true
+}
+
+// A turn past the whole one, and one on its other side
+data Clip Turn { length = 1, loop = true, hash = 4, curves = [Curve { hash = 6, firstKey = 0, keys = 2 }], keys = [Key { time = 0, value = 6 }, Key { time = 1, value = 6.5 }] }
+data Clip Back { length = 1, loop = true, hash = 5, curves = [Curve { hash = 6, firstKey = 0, keys = 1 }], keys = [Key { time = 0, value = 0.3, holds = true }] }
+
+// What plays says what it is, as in Godot
+data Controller Plays
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { motion = 2 }, State { motion = 3 }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Turn }, MotionNode { clip = Clip.Back }],
+    clipCurves = [ClipCurve { hash = 1, mixes = Mixes.Half }, ClipCurve { hash = 2 }, ClipCurve { hash = 3, mixes = Mixes.Whole }, ClipCurve { hash = 4 },
+        ClipCurve { hash = 5, mixes = Mixes.Whole }, ClipCurve { hash = 6, mixes = Mixes.Angle }, ClipCurve { hash = 1, mixes = Mixes.Keys }],
+    curveSets = 0
+}
+
+// ...and what none has goes back
+data Controller Forced
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { motion = 2 }, State { motion = 3 }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Turn }, MotionNode { clip = Clip.Back }],
+    clipCurves = [ClipCurve { hash = 1, mixes = Mixes.Half }, ClipCurve { hash = 2 }, ClipCurve { hash = 3, mixes = Mixes.Whole }, ClipCurve { hash = 4 },
+        ClipCurve { hash = 5, mixes = Mixes.Whole }, ClipCurve { hash = 6, mixes = Mixes.Angle }, ClipCurve { hash = 1, mixes = Mixes.Keys }],
+    curveSets = 0,
+    deterministic = true
+}
+
+enum Stance { None, Low, Middle, High }
+
+// Under each animated one, saved on, with a size of 1, a stance of 1, a power of 4 and a bonus of 2
+component Hitbox
+{
+    bool on = true;
+    float size = 1;
+    Stance stance = Stance.Low;
+    float power = 4;
+    int bonus = 2;
+    float angle = 9;
+    int keyed = 9;
+    int times; // it was put there
+}
+
+component Who { int index; }
+
+// What the test looks at after a tick
+struct Looked { bool on; float size; int stance; float power; int bonus; float angle; int keyed; int times; }
+singleton Seen { Looked writes; Looked leaves; Looked plays; Looked forced; }
+
+singleton Asked { int who; int state; float fade; int layer; float weight; }
+
+event(EarlySpawned) Setup(with Main, mut Asked asked)
+{
+    asked.state = -1;
+    Put(0, Spawn(Who { }, Animated { controller = Controller.Writes }));
+    Put(1, Spawn(Who { index = 1 }, Animated { controller = Controller.Leaves }));
+    Put(2, Spawn(Who { index = 2 }, Animated { controller = Controller.Plays }));
+    Put(3, Spawn(Who { index = 3 }, Animated { controller = Controller.Forced }));
+}
+
+void Put(int index, Entity animated)
+{
+    Spawn(Who { index = index }, Hitbox { }, SetByClips { animated = animated, sets = [SetByClip { curve = 0, thing = 0, rest = 1 }, SetByClip { curve = 1, thing = 1, rest = 1 },
+        SetByClip { curve = 2, thing = 2, rest = 1 }, SetByClip { curve = 3, thing = 3, rest = 4 }, SetByClip { curve = 4, thing = 4, rest = 2 }] });
+}
+
+[Before(AnimatorStages.Step)]
+system Ask(mut Asked asked, mut Animated a, Who who)
+{
+    if (who.index != asked.who) return;
+    if (asked.layer > 0) SetLayerWeight(a, asked.layer, asked.weight);
+    if (asked.state < 0) return;
+    if (asked.fade > 0) CrossFade(a, asked.state, asked.fade, true, -1, 0);
+    else Play(a, asked.state, -1, 0);
+    asked.state = -1;
+}
+
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken)]
+system SetHitbox(mut SetByClips by, mut Hitbox hitbox, Who who, World world)
+{
+    if (who.index > 1 || !world.TryGet<Animated>(by.animated, out var a)) return;
+    for (var i = 0; i < by.sets.count; i++)
+    {
+        var one = by.sets[i];
+        var value = CurveOf(a, one.curve, one.rest, by.sets[i].moved);
+        if (one.thing == 0) hitbox.on = value > 0;
+        if (one.thing == 1) hitbox.size = value;
+        if (one.thing == 2) hitbox.stance = Stance(int(value));
+        if (one.thing == 3) hitbox.power = value;
+        if (one.thing == 4) hitbox.bonus = int(value);
+    }
+}
+
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken)]
+system SetPlayed(SetByClips by, mut Hitbox hitbox, Who who, World world)
+{
+    if (who.index < 2 || !world.TryGet<Animated>(by.animated, out var a)) return;
+    for (var i = 0; i < 7; i++)
+    {
+        mut float value = 0;
+        if (!PlayedCurve(a, i, value)) continue;
+        if (i == 0) hitbox.on = value > 0;
+        if (i == 1) hitbox.size = value;
+        if (i == 2) hitbox.stance = Stance(int(value));
+        if (i == 3) hitbox.power = value;
+        if (i == 4) hitbox.bonus = int(value);
+        if (i == 5) hitbox.angle = value;
+        if (i == 6) hitbox.keyed = int(value);
+        if (i == 6) hitbox.times += 1;
+    }
+}
+
+[After(SetHitbox), After(SetPlayed)]
+system See(Hitbox h, Who who, mut Seen seen)
+{
+    var shown = Looked { on = h.on, size = h.size, stance = int(h.stance), power = h.power, bonus = h.bonus, angle = h.angle, keyed = h.keyed, times = h.times };
+    if (who.index == 0) seen.writes = shown;
+    else if (who.index == 1) seen.leaves = shown;
+    else if (who.index == 2) seen.plays = shown;
+    else seen.forced = shown;
+}

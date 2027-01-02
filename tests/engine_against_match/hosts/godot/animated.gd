@@ -113,11 +113,25 @@ func _transitions() -> void:
 	_scenario("part_left", 2.0, "A clip that moves the root, and then one that moves the tip alone: where the root goes.")
 	on.dancer({"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 0, 1, true)}, on.machine({"First": "First", "Second": "Second"}, [["Start", "First"], ["First", "Second", AT_END]]))
 	on.watch_tip("place")
+	_scenario("part_left_kept", 2.0, "A clip that moves the root, and then one that moves the tip alone, in a tree whose Deterministic is off: where the root stays.")
+	_kept({"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 0, 1, true)}, AT_END)
+	_scenario("parts_kept", 2.0, "Two clips that move the same bones, with a fade between them, in a tree whose Deterministic is off.")
+	var both := {"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 3, 5)}
+	on.slide_too(both.First, {0.0: 0.0, 0.5: 1.0}, true)
+	on.slide_too(both.Second, {0.0: 2.0, 1.0: 1.0}, true)
+	_kept(both, AT_END.merged({"xfade_time": 0.3}))
+
+
+# Two states in a tree that leaves a bone as it was where a clip doesn't move it
+func _kept(clips: Dictionary, goes: Dictionary) -> void:
+	var node: Node = on.dancer(clips, on.machine({"First": "First", "Second": "Second"}, [["Start", "First"], ["First", "Second", goes]]))
+	(node.get_node("AnimationTree") as AnimationTree).deterministic = false
+	on.watch_tip("place")
 
 
 func _blends() -> void:
 	for blend: Array in [["interpolated", AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED], ["discrete", AnimationNodeBlendSpace1D.BLEND_MODE_DISCRETE], ["carry", AnimationNodeBlendSpace1D.BLEND_MODE_DISCRETE_CARRY]]:
-		_scenario("blend_1d_%s" % blend[0], 2.0, "A BlendSpace1D of three clips, its Blend Mode %s, by a parameter that goes from 0 to 1." % (blend[0] as String).capitalize())
+		_scenario("blend_1d_%s" % blend[0], 2.0, "A BlendSpace1D of three clips, its Blend Mode %s, by a parameter that goes from 0 to 1." % (blend[0] as String).capitalize(), 2.0 if blend[0] == "interpolated" else 1.0)
 		var line := AnimationNodeBlendSpace1D.new()
 		line.blend_mode = blend[1]
 		for point: Array in [["Idle", 0.0], ["Walk", 0.4], ["Run", 1.0]]:
@@ -131,17 +145,27 @@ func _blends() -> void:
 		synced.add_blend_point(on.plays(point[0]), point[1])
 	on.dancer({"Idle": on.slide(1.0, ROUND, 0, 0), "Walk": on.slide(1.0, ROUND, 1, 2), "Run": on.slide(1.0, ROUND, 4, 6)}, on.machine({"Move": synced}, [["Start", "Move"]]),
 		"dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
-	_scenario("blend_1d_lengths", 2.0, "A BlendSpace1D of a clip of a second and one of half a second.")
+	_scenario("blend_1d_lengths", 2.0, "A BlendSpace1D of a clip of a second and one of half a second, each a bit off so that no loop ends on a tick.")
 	var two := AnimationNodeBlendSpace1D.new()
 	two.add_blend_point(on.plays("Walk"), 0.0)
 	two.add_blend_point(on.plays("Run"), 1.0)
-	on.dancer({"Walk": on.slide(1.0, ROUND, 0, 1), "Run": on.slide(0.5, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
+	on.dancer({"Walk": on.slide(0.97, ROUND, 0, 1), "Run": on.slide(0.52, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
+	if "sync_mode" in two:   # (from Godot 4.7 on)
+		_scenario("blend_1d_lengths_in_step", 2.0, "The same with its Sync Mode at Cyclic Mutable.")
+		two = two.duplicate()
+		two.set("sync_mode", 2)
+		on.dancer({"Walk": on.slide(1.0, ROUND, 0, 1), "Run": on.slide(0.5, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
 	_scenario("blend_2d", 2.0, "A BlendSpace2D of four clips by two parameters.")
 	var plane := AnimationNodeBlendSpace2D.new()
 	for point: Array in [["A", Vector2(0, 0)], ["B", Vector2(1, 0)], ["C", Vector2(0, 1)], ["D", Vector2(1, 1)]]:
 		plane.add_blend_point(on.plays(point[0]), point[1])
 	on.dancer({"A": on.slide(1.0, ROUND, 0, 0), "B": on.slide(1.0, ROUND, 1, 2), "C": on.slide(1.0, ROUND, 4, 5), "D": on.slide(1.0, ROUND, 8, 8)}, on.machine({"Move": plane}, [["Start", "Move"]]),
 		"dancer_strafes", {"rate": 0.5}, {"blend_parameters": {"Move": "speed,side"}})
+	_scenario("one_tree_of_two", 1.5, "Two of one name whose AnimationTrees share a state machine, each with a clip of its own by the name it plays.")
+	var shared: AnimationNodeStateMachine = on.machine({"Move": "Move"}, [["Start", "Move"]])
+	on.dancer({"Move": on.slide(1.0, ROUND, 0, 1, true)}, shared, "dancer", {}, {}, on.add(ClassDB.instantiate(on.root.get_class()), "Left"))
+	on.watch_tip("place", "Left/Dancer")
+	on.dancer({"Move": on.slide(1.0, ROUND, 2, 4)}, shared)
 	_scenario("no_state_machine", 1.0, "An AnimationTree whose root is a blend tree.")
 	var tree := AnimationNodeBlendTree.new()
 	tree.add_node("Move", on.plays("Move"))

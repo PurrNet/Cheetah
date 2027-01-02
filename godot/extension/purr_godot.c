@@ -130,7 +130,7 @@ static struct {
     GDExtensionInterfaceClassdbGetMethodBind method_bind;
     GDExtensionPtrConstructor new_transform2;
     GDExtensionMethodBindPtr object_set, node_parent, node3_global, node3_set_global, node3_set_local, node2_global,
-        node2_set_global, node2_set_local, node2_scale;
+        node2_set_global, node2_set_local, node2_scale, bone_count, bone_position, bone_rotation, bone_scale;
     // Signals emitted from here (_next_events)
     GDExtensionInterfaceObjectMethodBindCall bind_call;
     GDExtensionMethodBindPtr emit_signal, has_signal, has_user_signal, has_meta, get_meta;
@@ -538,6 +538,7 @@ typedef struct purr_simulation {
     uint32_t t_animated_local;
     const purr_view_field *f_anim_pose;
     const purr_view_field *f_anim_bones;
+    const purr_view_field *f_anim_hash, *f_anim_clips; // What its clips are found by, where the match tells them
     const purr_view_field *f_anim_controller; // Which controller the pose and the names are of
     controller_bones *anim_bones;             // The bones' names of each controller met under this schema
     uint32_t anim_bones_count, anim_bones_cap;
@@ -556,7 +557,7 @@ typedef struct purr_simulation {
     i32_vec v_gone;
     bool pack_fields;
     i32_vec field_words, event_words;
-    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents, v_has, v_lost;
+    i32_vec v_b3_s, v_b2_s, v_tr_s, v_wheel_s, v_kept_s, v_own, v_parents, v_has, v_lost, v_clips;
     f32_vec v_b3_v, v_b2_v, v_tr_v, v_wheel_v, v_kept_v;
 
     // Nodes placed and written here (_show_here): each slot's, and this frame's rows until their turn
@@ -943,6 +944,15 @@ static void m_frame(purr_simulation *self, const void *const *args, void *ret)
     const double next = process.api.frame(self->embed, (float)seconds, &self->input, (float)width, (float)height);
     input_read(&self->input);
     set_float(ret, next);
+}
+
+// The first half of the frame() that comes next, given the same (purr_embed_frame_first): true where what's in network_out()
+// goes out before it
+static void m_frame_first(purr_simulation *self, const void *const *args, void *ret)
+{
+    set_bool(ret, running(self, "frame_first()")
+        && process.api.frame_first(self->embed, (float)variant_float(args[0]), &self->input, (float)variant_float(args[1]),
+                                   (float)variant_float(args[2])));
 }
 
 // frame() on the simulation's own thread (purr_embed_frame_begin). What's read of the match stays the last frame's until
@@ -1446,6 +1456,7 @@ static void cache_schema_types(purr_simulation *self)
     self->t_animated_local = UINT32_MAX;
     self->f_anim_pose = NULL;
     self->f_anim_bones = NULL;
+    self->f_anim_hash = self->f_anim_clips = NULL;
     self->f_anim_controller = NULL;
     if ((t = purr_view_schema_find_type(self->schema, "Animator.Animated")) != NULL && t->local_type >= 0) {
         const purr_view_type *lt = purr_view_schema_type(self->schema, (uint32_t)t->local_type);
@@ -1454,6 +1465,8 @@ static void cache_schema_types(purr_simulation *self)
             for (uint32_t fi = 0; fi < lt->field_count; fi++) {
                 if (strcmp(lt->fields[fi].name, "pose") == 0) self->f_anim_pose = &lt->fields[fi];
                 else if (strcmp(lt->fields[fi].name, "boneNames") == 0) self->f_anim_bones = &lt->fields[fi];
+                else if (strcmp(lt->fields[fi].name, "shownHash") == 0) self->f_anim_hash = &lt->fields[fi];
+                else if (strcmp(lt->fields[fi].name, "shownClips") == 0) self->f_anim_clips = &lt->fields[fi];
                 else if (strcmp(lt->fields[fi].name, "shownController") == 0) self->f_anim_controller = &lt->fields[fi];
             }
         }
@@ -1550,6 +1563,7 @@ static void free_view_scratch(purr_simulation *self)
     free(self->v_wheel_s.data);
     free(self->v_wheel_v.data);
     free(self->v_kept_s.data);
+    free(self->v_clips.data);
     free(self->v_kept_v.data);
     free(self->v_own.data);
     free(self->v_has.data);
@@ -4161,7 +4175,50 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
     return true;
 }
 
-// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 30-element Array of
+// The clips an animator shows, of one whose controller has them told: its slot, its controller's hash and how many, then
+// each as animator.purr's ShownClip, which has five numbers
+static void emit_anim_clips(purr_simulation *self, const purr_view_packet *cpkt, const int32_t slot, const uint8_t *val, const uint32_t stride)
+{
+    int32_t hash = 0;
+    purr_view_list clips = {0};
+    if (!self->f_anim_hash || !self->f_anim_clips || !purr_view_read_bytes_(val, stride, self->f_anim_hash->offset, &hash, sizeof hash) || !hash
+        || !purr_view_read_field_list(cpkt, val, stride, self->f_anim_clips, &clips) || (clips.count && clips.element_size != 20u)) return;
+    i32_vec_push(&self->v_clips, slot);
+    i32_vec_push(&self->v_clips, hash);
+    i32_vec_push(&self->v_clips, (int32_t)clips.count);
+    for (uint32_t i = 0; i < clips.count; i++) {
+        int32_t clip[5];
+        memcpy(clip, purr_view_list_at(&clips, i), sizeof clip);
+        for (size_t k = 0; k < 5; k++) i32_vec_push(&self->v_clips, clip[k]);
+    }
+}
+
+// Puts a Skeleton3D's bones in a pose: `bones`, each of its numbers in the skeleton (-1 for one it hasn't), `pose`, ten
+// numbers each. False where this Godot has other methods for it, and the runner does it
+static void m_pose_skeleton(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)self;
+    const GDExtensionObjectPtr skeleton = gd.object_of(gd.object_id_of(args[0]));
+    const bool can = gd.bone_count && gd.bone_position && gd.bone_rotation && gd.bone_scale;
+    gd_packed *bones = gd.internal_ints((GDExtensionVariantPtr)args[1]), *pose = gd.internal_floats((GDExtensionVariantPtr)args[2]);
+    if (can && skeleton && bones && pose) {
+        int64_t count = packed_size(gd.int32s_size, bones), has = 0;
+        if (packed_size(gd.floats_size, pose) < count * 10) count = packed_size(gd.floats_size, pose) / 10;
+        gd.ptrcall(gd.bone_count, skeleton, NULL, &has);
+        const int32_t *to = count > 0 ? gd.int32s_at_const(bones, 0) : NULL;
+        const float *at = count > 0 ? gd.floats_at_const(pose, 0) : NULL;
+        for (int64_t i = 0; i < count; i++, at += 10) {
+            const int64_t bone = to[i];
+            if (bone < 0 || bone >= has) continue;
+            gd.ptrcall(gd.bone_position, skeleton, (const GDExtensionConstTypePtr[]){&bone, at}, NULL);
+            gd.ptrcall(gd.bone_rotation, skeleton, (const GDExtensionConstTypePtr[]){&bone, at + 3}, NULL);
+            gd.ptrcall(gd.bone_scale, skeleton, (const GDExtensionConstTypePtr[]){&bone, at + 7}, NULL);
+        }
+    }
+    set_bool(ret, can);
+}
+
+// Opens the frame's view packet, asks the shared layer what changed (purr/embed_shown.h), and returns a 31-element Array of
 // only that (nil in slots that had no changes, avoiding empty container allocations in steady state):
 //   [0] ok, [1] has_packet, [2] tick, [3] verified_tick, [4] alpha, [5] in_match, [6] player, [7] quit,
 //   [8] gone_slots (PackedInt32Array|null), [9] spawned (PackedInt64Array stride 8|null),
@@ -4180,7 +4237,8 @@ static bool emit_anim_row(purr_simulation *self, const purr_view_packet *cpkt, c
 //   [27] kept_slots (PackedInt32Array|null), [28] kept_vals (PackedFloat32Array stride 11|null: where a node is on the bone
 //        it's kept on, its position, rotation and scale, and 1 where code put it there),
 //   [29] removed (Array stride 3|null: [class, slots whose entity hasn't it now, slots whose entity has it, or has it again],
-//        of the classes _watch_removed was given)
+//        of the classes _watch_removed was given),
+//   [30] anim_clips (PackedByteArray|null: the clips animators show, as emit_anim_clips has them)
 // With _show_here on, [10] to [15] and the changed fields the extension keeps are nil: _place and _write_fields have them.
 static void m_view_step(purr_simulation *self, const void *const *args, void *ret)
 {
@@ -4189,7 +4247,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->own_fields_new = false;
     gd_ref out;
     gd.new_array(&out, NULL);
-    array_resize_to(&out, 30);
+    array_resize_to(&out, 31);
 
     if (!self->embed) {
         gd_variant v;
@@ -4285,6 +4343,7 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     self->v_tr_s.count = 0; self->v_tr_v.count = 0;
     self->v_wheel_s.count = 0; self->v_wheel_v.count = 0;
     self->v_kept_s.count = 0; self->v_kept_v.count = 0;
+    self->v_clips.count = 0;
     self->v_own.count = 0;
     self->v_parents.count = 0;
 
@@ -4368,8 +4427,10 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
     if (self->t_animated_local != UINT32_MAX) {
         purr_shown_values rows;
         purr_shown_values_of(self->showing, self->t_animated_local, &rows);
-        for (uint32_t i = 0; i < rows.count; i++)
+        for (uint32_t i = 0; i < rows.count; i++) {
+            emit_anim_clips(self, cpkt, (int32_t)rows.slots[i], rows.values[i], rows.stride);
             if (!emit_anim_row(self, cpkt, (int32_t)rows.slots[i], rows.values[i], rows.stride, &poses_out)) break;
+        }
     }
 
     // Events, from the embed's own packet. One that goes has its slot still, which its Destroyed is heard by.
@@ -4462,6 +4523,9 @@ static void m_view_step(purr_simulation *self, const void *const *args, void *re
         gd_variant vs, vv;
         set_int32s(&vs, self->v_kept_s.data, self->v_kept_s.count); array_put(&out, 27, &vs);
         set_floats(&vv, self->v_kept_v.data, self->v_kept_v.count); array_put(&out, 28, &vv);
+    }
+    if (self->v_clips.count > 0) {
+        gd_variant v; set_bytes(&v, (const uint8_t *)self->v_clips.data, self->v_clips.count * 4u); array_put(&out, 30, &v);
     }
 
     gd.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](ret, &out);
@@ -6123,6 +6187,7 @@ static const method methods[] = {
     {"is_running", m_is_running, T(BOOL), 0, {0}, {0}},
     {"last_error", m_last_error, T(STRING), 0, {0}, {0}},
     {"frame", m_frame, T(FLOAT), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
+    {"frame_first", m_frame_first, T(BOOL), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
     {"frame_begin", m_frame_begin, T(BOOL), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
     {"frame_ready", m_frame_ready, T(BOOL), 1, {T(BOOL)}, {"wait"}},
     {"status", m_status, T(DICTIONARY), 0, {0}, {0}},
@@ -6164,6 +6229,7 @@ static const method methods[] = {
      {"nodes", "components", "leaving", "tops", "into"}},
     {"_found_slots", m_found_slots, T(PACKED_INT32_ARRAY), 3, {T(ARRAY), T(ARRAY), T(ARRAY)}, {"nodes", "components", "tops"}},
     {"_of_class", m_of_class, T(ARRAY), 2, {T(ARRAY), T(OBJECT)}, {"nodes", "type"}},
+    {"_pose_skeleton", m_pose_skeleton, T(BOOL), 3, {T(OBJECT), T(PACKED_INT32_ARRAY), T(PACKED_FLOAT32_ARRAY)}, {"skeleton", "bones", "pose"}},
     {"dev_console", m_console, T(STRING), 2, {T(STRING), T(INT)}, {"line", "mode"}},
     {"schema", m_schema, T(STRING), 0, {0}, {0}},
     {"take_log", m_take_log, T(ARRAY), 0, {0}, {0}},
@@ -6457,6 +6523,10 @@ static void find_node_methods(void)
         {"Object", "get_script", 1214101251, &gd.get_script},
         {"Node", "get_index", 894402480, &gd.node_index},
         {"Node", "get_child_count", 894402480, &gd.node_child_count},
+        {"Skeleton3D", "get_bone_count", 3905245786, &gd.bone_count},
+        {"Skeleton3D", "set_bone_pose_position", 1530502735, &gd.bone_position},
+        {"Skeleton3D", "set_bone_pose_rotation", 2823819782, &gd.bone_rotation},
+        {"Skeleton3D", "set_bone_pose_scale", 1530502735, &gd.bone_scale},
     };
     for (size_t i = 0; i < sizeof found / sizeof *found; i++) {
         gd_ref type = string_name(found[i].type), name = string_name(found[i].name);

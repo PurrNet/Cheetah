@@ -1,0 +1,86 @@
+// Constants that code makes, with objects in them: another constant's, one of their own twice, or one that only its places
+// share. The match runs that code as it starts, so each is the object it is in the language the game is written in.
+
+struct Gem { int power; }
+
+struct Pair
+{
+    Gem left;
+    Gem right;
+}
+
+const Gem RUBY = Gem { power = 3 };
+const List<Gem> CASE = Doubled(RUBY); // One gem twice, and it's RUBY's
+const List<Gem> TWINS = Twins(5);     // One gem twice, its own
+const Pair PAIR = Paired();           // Of what CASE and TWINS have
+const List<int> PRIMES = Primes(20);  // No object in it, but it's one itself
+const int COUNT = Primes(20).count;   // Nothing of it is one
+
+List<Gem> Doubled(Gem of) { return [of, of]; }
+
+List<Gem> Twins(int power)
+{
+    var one = Gem { power = power };
+    return [one, one];
+}
+
+Pair Paired() { return Pair { left = CASE[1], right = TWINS[0] }; }
+
+List<int> Primes(int below)
+{
+    mut List<int> found = [];
+    for (int n = 2; n < below; n++)
+    {
+        mut bool prime = true;
+        foreach (var of in found) if (n % of == 0) prime = false;
+        if (prime) found.Add(n);
+    }
+    return found;
+}
+
+singleton Bag
+{
+    Gem ruby;
+    Gem twin;
+    List<Gem> gems;
+    Pair pair;
+    List<int> primes;
+}
+
+singleton Seen { int ruby; int first; int second; int twins; int left; int right; int primes; int count; }
+
+[Tick]
+system Fill(mut Bag bag, Time time)
+{
+    if (time.tick != 1) return;
+    bag.ruby = RUBY;
+    bag.twin = TWINS[1];
+    bag.gems = CASE;
+    bag.pair = PAIR;
+    bag.primes = PRIMES;
+}
+
+[Tick]
+system Change(mut Bag bag, Time time)
+{
+    if (time.tick != 3) return;
+    bag.ruby.power = 30;
+    bag.twin.power += 1;
+    bag.primes.Add(23);
+}
+
+[Tick]
+system See(mut Seen seen)
+{
+    seen.ruby = RUBY.power;
+    seen.first = CASE[0].power;
+    seen.second = CASE[1].power;
+    seen.twins = TWINS[0].power * 10 + TWINS[1].power;
+    seen.left = PAIR.left.power;
+    seen.right = PAIR.right.power;
+    seen.primes = PRIMES.count;
+    seen.count = COUNT;
+}
+
+scene Main;
+// plain values:

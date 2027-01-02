@@ -75,6 +75,8 @@ void unity_assets_set_meshes(const bool required)
     meshes.required = required;
 }
 
+static project *meshes_project(void) { return meshes.p; }
+
 static void meshes_begin(project *p)
 {
     meshes.p = p;
@@ -402,12 +404,11 @@ static void mesh_unsaid(const emitter *e, const node *n)
         free(why.s);
         free(named.s);
         if (reason != MESH_CARRIED) continue;
-        const physics_material m = physics_material_of(e, o);
+        const physics_material m = physics_material_of(e->p, o);
         if (m.missing) {
             physics_warn(e, n, "a MeshCollider whose Physics Material isn't in the project",
                          "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
         }
-        physics_combines(e, n, o, PHYSICS_MESH, &m);
     }
     free((void *)all);
 }
@@ -443,18 +444,20 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         if (physics_clean((float)at[0]) != 0 || physics_clean((float)at[1]) != 0 || physics_clean((float)at[2]) != 0)
             physics_put_vector(&values, "moveOffset", at);
     }
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     if (mesh_convex(o)) {
         if (mass && solid && !physics_switchable(n) && physics_weightless(o)) physics_put(&values, "density", 0); // As Unity's
         if (physics_number(o, "m_IsTrigger", 0) != 0) puts_(&values, ", sensor = true");
+        if (clip_shapes_off(n)) puts_(&values, ", off = true");
         indent(&e->out, depth);
         putf(&e->out, "Box3D.HullCollider { %s };\n", values.s);
         free(values.s);
         part_at(e, n, body, "HullCollider", &placed, NULL, depth); // (unity_moved.inc)
         return;
     }
+    if (clip_shapes_off(n)) puts_(&values, ", off = true");
     indent(&e->out, depth);
     putf(&e->out, "Box3D.MeshCollider { %s };\n", values.s);
     if (e->scene) {
@@ -462,6 +465,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         grow((void **)&meshes.cooked, &meshes.cooked_capacity, meshes.cooked_count, sizeof *meshes.cooked);
         const char *cut = strstr(values.s, ", friction");
         if (!cut) cut = strstr(values.s, ", bounce");
+        if (!cut) cut = strstr(values.s, ", off");
         text key = {0};
         put(&key, values.s, cut ? (size_t)(cut - values.s) : values.n);
         meshes.cooked[meshes.cooked_count++] = (mesh_cooked){e->file->local, key.s, mesh_bytes(x)};
@@ -665,12 +669,11 @@ static void terrain_unsaid(const emitter *e, const node *n)
         free(why.s);
         free(named.s);
         if (reason != TERRAIN_CARRIED) continue;
-        const physics_material m = physics_material_of(e, o);
+        const physics_material m = physics_material_of(e->p, o);
         if (m.missing) {
             physics_warn(e, n, "a TerrainCollider whose Physics Material isn't in the project",
                          "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
         }
-        physics_combines(e, n, o, PHYSICS_TERRAIN, &m);
     }
     free((void *)all);
 }
@@ -688,11 +691,11 @@ static void terrain_shape(emitter *e, const node *n, const owned *o, const int d
     puts_(&values, "baked = UnityEngine.Meshes.");
     terrain_asset_name(x, &values);
     const size_t named = values.n;
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     indent(&e->out, depth);
-    putf(&e->out, "Box3D.HeightFieldCollider { %s };\n", values.s);
+    putf(&e->out, "Box3D.HeightFieldCollider { %s%s };\n", values.s, clip_shapes_off(n) ? ", off = true" : "");
     if (e->scene) {
         // Cooked once whatever its place: Box3D keeps one terrain for every shape that has the same
         grow((void **)&meshes.cooked, &meshes.cooked_capacity, meshes.cooked_count, sizeof *meshes.cooked);

@@ -37,17 +37,8 @@ games/belt/carries: differs: Unreal's own: a box that falls flat bounces off an 
 collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces off an edge, and so lands once more in the match
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
-bodies/slides/half: differs: the page is silent of it: the friction of two is the root of their product, and not their average
-bodies/bounces/by_average: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_average: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/bounces/by_min: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_min: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/bounces/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_max: differs: the page says so: no Friction or Restitution Combine Mode
 bodies/weighs/by_default: differs: the page says so: no Raise Mass To Power
-bodies/center/spins: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
-collisions/shapes/compound_in_the_air: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
+collisions/shapes/compound_in_the_air: differs: a hammer's spin wanders from the axis it was given, and Unreal's does not
 bodies/center/tips_over: differs: a box whose center of mass is out over its edge tips over more slowly
 bodies/pushed/tumbles: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
 bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
@@ -83,7 +74,6 @@ characters/pushes/a_crate_of_500: differs: it shoves a crate of 10 or of 500 kg 
 characters/pushes/lands_on_another: differs: it stands on another's head, which Unreal throws it off
 
 # Collisions
-collisions/shapes/compound_as_it_begins: differs: GetMass and GetCenterOfMass give 0 in the first tick
 collisions/profiles/OverlapAll: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapAllDynamic: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapOnlyPawn: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
@@ -100,7 +90,7 @@ collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCo
 collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
-collisions/zones/over_scenery: differs: hears scenery whose Generate Overlap Events is off
+collisions/zones/goes_deaf_still: differs: the page says so: events turned on again tell of what is inside in that tick, in Unreal once one of the two moves
 collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
 
 # Constraints
@@ -137,6 +127,7 @@ animation/states/inertialized: differs: inertialized transitions are other than 
 animation/states/long_blends: differs: a transition that begins before the last one is over is mixed otherwise
 animation/states/notify_in_a_blend: differs: a transition that begins before the last one is over is mixed otherwise
 animation/notifies/backwards: differs: a notify isn't told of an animation that plays backwards
+animation/timed/once: differs: a notify isn't told of an animation that plays backwards
 animation/notifies/several: differs: of an animation at ten times its speed, some notifies are left out
 
 # Blueprints

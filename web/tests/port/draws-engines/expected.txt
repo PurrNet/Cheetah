@@ -1,0 +1,117 @@
+src/fish.ts: ported
+--- src/fish.ts
++++ src/fish.ts (ported)
+@@ -1,6 +1,7 @@
++import { simulate, Simulated, View } from '@purrnet/cheetah';
+ import type { AnimatedSprite, Container, Sprite, Text, Ticker } from 'pixi.js';
+ 
+-export class Fish {
++export class Fish extends Simulated {
+     size = 1;
+     private tired = 0;
+     declare view: Container;
+@@ -8,16 +9,20 @@
+     declare swims: AnimatedSprite;
+     declare name: Text;
+ 
+-    update(ticker: Ticker) {
++    @simulate update(ticker: Ticker) {
+         this.tired += ticker.deltaMS / 1000;
+         this.view.x += this.size;
+-        this.eye.y = Math.sin(this.tired);
+-        this.eye.tint = 0xff0000;
+-        this.swims.animationSpeed = this.size;
+-        this.name.text = `${this.size}`;
++        View(() => {
++            this.eye.y = Math.sin(this.tired);
++            this.eye.tint = 0xff0000;
++            this.swims.animationSpeed = this.size;
++            this.name.text = `${this.size}`;
++        });
+         if (this.tired > 3) {
+-            this.swims.stop();
+-            this.view.alpha = 0.5;
++            View(() => {
++                this.swims.stop();
++                this.view.alpha = 0.5;
++            });
+             this.tired = 0;
+         }
+     }
+src/runner.ts: ported
+--- src/runner.ts
++++ src/runner.ts (ported)
+@@ -1,6 +1,7 @@
++import { Match, simulate, Simulated, View } from '@purrnet/cheetah';
+ import Phaser from 'phaser';
+ 
+-export class Runner {
++export class Runner extends Simulated {
+     hp = 3;
+     private speed = 0;
+     declare sprite: Phaser.GameObjects.Sprite;
+@@ -9,19 +10,26 @@
+     declare scene: Phaser.Scene;
+     declare dust: Phaser.GameObjects.Particles.ParticleEmitter;
+ 
+-    update(time: number, delta: number) {
++    @simulate update() {
++        const delta = Match.deltaTime * 1000;
+         this.speed += delta / 1000;
+-        this.sprite.setFlipX(this.speed < 0).setTint(0xff0000);
+-        this.sprite.anims.play('run', true);
++        View(() => {
++            this.sprite.setFlipX(this.speed < 0).setTint(0xff0000);
++            this.sprite.anims.play('run', true);
++        });
+         this.sprite.x += this.speed;
+         this.bar.setScale(this.hp / 3, 1);
+-        if (this.sprite.flipX) this.sprite.anims.timeScale = 2;
+-        this.label.setText(`${this.hp}`);
++        View(() => {
++            if (this.sprite.flipX) this.sprite.anims.timeScale = 2;
++            this.label.setText(`${this.hp}`);
++        });
+         if (this.speed > 2) {
+             this.speed = 0;
+-            this.dust.explode(5);
+-            this.scene.cameras.main.shake(100);
+-            this.scene.sound.play('stop');
++            View(() => {
++                this.dust.explode(5);
++                this.scene.cameras.main.shake(100);
++                this.scene.sound.play('stop');
++            });
+         }
+         // A tween moves it, which may be the game's
+         this.scene.tweens.add({ targets: this.sprite, alpha: 0 });
+
+Done:
+  src/fish.ts:4: simulated: Fish
+  src/fish.ts:12: tick: update
+  src/fish.ts:15: wrapped: `this.eye.y = Math.sin(this.tired)` and the 3 lines after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/fish.ts:22: wrapped: `this.swims.stop()` and the line after it in `View(() => { ... })`: It only draws.
+  src/runner.ts:4: simulated: Runner
+  src/runner.ts:13: tick: update: delta was in milliseconds
+  src/runner.ts:16: wrapped: `this.sprite.setFlipX(this.speed < 0).setTint(0xff0000)` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/runner.ts:22: wrapped: `if (this.sprite.flipX) this.sprite.anims.timeScale = 2` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/runner.ts:28: wrapped: `this.dust.explode(5)` and the 2 lines after it in `View(() => { ... })`: It only draws.
+
+Stays as it is:
+  src/runner.ts:39: Main is a Phaser Scene, so it stays the page's.
+
+Check these:
+  src/fish.ts:14: These lines run once a tick now. Check their speed.
+  src/runner.ts:20: These lines run once a tick now. Check their speed.
+
+Left for you (7 things):
+  src/fish.ts:12: PTS0001: Ticker isn't supported in simulated code. Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.
+  src/fish.ts:14: PTS0002: update can't use view, it's this machine's. Use it in a @view.
+  src/runner.ts:20: PTS0002: update can't use sprite, it's this machine's. Use it in a @view.
+  src/runner.ts:21: PTS0002: update can't use bar, it's this machine's. Use it in a @view.
+  src/runner.ts:35: PTS0002: update can't use scene, it's this machine's. Use it in a @view.
+  src/runner.ts:40: The page can't make a Runner. Make it in a @simulate, @on or @command method.
+  src/runner.ts:43: The match calls Runner.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

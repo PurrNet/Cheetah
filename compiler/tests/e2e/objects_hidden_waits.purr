@@ -1,0 +1,279 @@
+// What a player is told of a wait that keeps an object, in a match that hides things (objects_hidden_waits_test.c): the
+// wait, as any other, where what the player sees has the object too, and nothing of it where only hidden places do.
+// Player 0 sees everything. Player 1 doesn't see `chest`'s Vault, nor `buried`.
+settings { maxPlayers = 2; }
+
+shared struct Item
+{
+    int hp;
+    string name;
+    List<Item> parts;
+    string Label() { return name; }
+    void Hit(int by) { hp -= by; }
+}
+struct Worn { Item item; int by; }
+
+component Pack
+{
+    Item item;
+    List<Item> more;
+    int seen;
+    Task<Item> making;
+    string Name() { return item.name; }
+}
+component Vault { Item item; }
+
+singleton Pieces { Entity open; Entity chest; Entity buried; VisibilityGroup keepers; VisibilityGroup diggers; }
+singleton Board { List<Item> items; int total; }
+
+singleton Say { int ask; int again; }
+enum Ask { Nothing, Wear, Let, Guard, Own, All, Deep, Pair, Maybe, Make, Take, Dig, Bury, Hit, Swap, Other, Fresh, Share, Read, Called, Sneak, Sneaks }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Pieces pieces, mut Board board)
+{
+    pieces.keepers = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    pieces.diggers = Visibility.CreateGroup(Audience.Only(PlayerID(0)));
+    pieces.open = Spawn(Pack { item = Item { hp = 100, name = "sword" }, more = [Item { hp = 10, name = "a" }, Item { hp = 20, name = "b" }] }, Visibility);
+    pieces.chest = Spawn(Pack { item = Item { hp = 200, name = "box" } }, Vault { item = Item { hp = 300, name = "HIDDEN-VAULT" } }, Visibility);
+    pieces.buried = Spawn(Pack { item = Item { hp = 400, name = "BURIED" } }, Visibility { group = pieces.diggers });
+    board.items.Add(Item { hp = 50, name = "board" });
+}
+event(EarlySpawned) Lock(with Vault, mut Visibility visibility, Pieces pieces) { visibility.Set<Vault>(pieces.keepers); }
+
+// It goes on with the object it had, whatever the Pack has by then
+async void Wear(mut Pack pack, int steps)
+{
+    mut var item = pack.item;
+    for (mut var i = 0; i < steps; i++)
+    {
+        await Wait.Ticks(2);
+        item.hp -= 1;
+        pack.seen = item.hp;
+    }
+}
+
+// ...one that only some see
+async void Guard(mut Pack pack, Vault vault)
+{
+    mut var item = vault.item;
+    for (mut var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(2);
+        item.hp -= 1;
+        pack.seen += 1;
+    }
+}
+
+// ...one it made, which nothing else has before it's done
+async void Own(mut Pack pack)
+{
+    mut var item = Item { hp = 1, name = "OWN-MADE" };
+    for (mut var i = 0; i < 3; i++)
+    {
+        await Wait.Ticks(2);
+        item.hp += i;
+    }
+    pack.more.Add(item);
+}
+
+// ...one it made, which the Pack has from the start
+async void Fresh(mut Pack pack)
+{
+    mut var item = Item { hp = 1000, name = "fresh" };
+    pack.more.Add(item);
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        item.hp += i;
+    }
+}
+
+// ...a list of them, and each in its turn
+async void All(mut Pack pack)
+{
+    mut List<Item> all = [];
+    foreach (var one in pack.more) all.Add(one);
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        for (mut var k = 0; k < all.count; k++) all[k].hp += 1;
+        pack.seen += all.count;
+    }
+}
+
+// ...in a wait inside the wait
+async int Worse(Item given, int by)
+{
+    mut var item = given;
+    await Wait.Ticks(2);
+    item.hp -= by;
+    await Wait.Ticks(2);
+    item.hp -= by;
+    return item.hp;
+}
+async void Deep(mut Pack pack)
+{
+    pack.seen = await Worse(pack.item, 3);
+    pack.seen += await Worse(pack.item, 4);
+}
+
+// ...in a plain value, and one that can be none
+async void Pair(mut Pack pack)
+{
+    mut var worn = Worn { item = pack.item, by = 2 };
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        worn.item.hp -= worn.by;
+    }
+}
+async void Maybe(mut Pack pack, bool some)
+{
+    mut Item? item = some ? pack.item : null;
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        if (item is Item held)
+        {
+            mut var kept = held;
+            kept.hp -= 5;
+        }
+        pack.seen += 1;
+    }
+}
+
+// ...and what a kept task gave
+async Item Make(mut Pack pack)
+{
+    mut var made = pack.item;
+    await Wait.Ticks(3);
+    made.hp += 7;
+    return made;
+}
+async void Take(mut Pack pack)
+{
+    mut var got = await pack.making;
+    await Wait.Ticks(2);
+    got.hp += 1000;
+    pack.seen = got.hp;
+}
+
+// The same object in two entities, one of them buried
+async void Share(mut Pack pack)
+{
+    mut var item = pack.item;
+    await Wait.Ticks(2);
+    item.hp -= 1;
+    await Wait.Ticks(6);
+    item.hp -= 1;
+}
+
+// What it read out of an object its entity has
+async void Read(mut Pack pack)
+{
+    var hp = pack.item.hp;
+    var name = pack.more[0].name + pack.Name();
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        pack.seen += hp + name.length;
+    }
+}
+
+// ...one that it changes by its methods
+async void Called(mut Pack pack)
+{
+    mut var item = pack.item;
+    for (mut var i = 0; i < 4; i++)
+    {
+        await Wait.Ticks(2);
+        item.Hit(3);
+    }
+}
+
+// What only the Vault's owner may know is put in an object the wait made, and the wait reads it there
+async void Sneak(mut Pack pack, Entity me)
+{
+    mut var item = Item { hp = 1, name = "nothing" };
+    me.Send(Hide { item = item });
+    await Wait.Ticks(2);
+    var name = item.name;
+    await Wait.Ticks(4);
+    pack.seen += name.length;
+}
+async void Sneaks(mut Pack pack, Entity me)
+{
+    mut var item = Item { hp = 1, name = "nothing" };
+    me.Send(Hide { item = item });
+    await Wait.Ticks(2);
+    var name = item.Label();
+    await Wait.Ticks(4);
+    pack.seen += name.length;
+}
+event Hide { Item item; }
+event(Hide e) Hidden(mut Vault vault) { vault.item = e.item; }
+system Fill(mut Vault vault) { if (vault.item.name == "nothing") vault.item.name = "HIDDEN-NAME"; }
+
+system Act(mut Say say, Pieces pieces, mut Board board)
+{
+    var ask = say.ask;
+    say.ask = 0;
+    if (ask == int(Ask.Dig)) Visibility.Set(pieces.diggers, Audience.All);
+    if (ask == int(Ask.Bury)) Visibility.Set(pieces.diggers, Audience.Only(PlayerID(0)));
+    board.total = board.total * 3 % 1000 + board.items[0].hp;
+    say.again = ask;
+}
+
+system Do(mut Pack pack, Say say, Pieces pieces)
+{
+    var open = this == pieces.open;
+    var buried = this == pieces.buried;
+    if (say.again == int(Ask.Wear) && open) Wear(pack, 6);
+    if (say.again == int(Ask.Wear) && buried) Wear(pack, 6);
+    if (say.again == int(Ask.Let) && open) pack.item = Item { hp = 500, name = "another" };
+    if (say.again == int(Ask.Own) && open) Own(pack);
+    if (say.again == int(Ask.Fresh) && open) Fresh(pack);
+    if (say.again == int(Ask.All) && open) All(pack);
+    if (say.again == int(Ask.Deep) && open) Deep(pack);
+    if (say.again == int(Ask.Pair) && open) Pair(pack);
+    if (say.again == int(Ask.Maybe)) Maybe(pack, open);
+    if (say.again == int(Ask.Make) && open) pack.making = Make(pack);
+    if (say.again == int(Ask.Take) && open)
+    {
+        pack.making = Make(pack);
+        Take(pack);
+    }
+    if (say.again == int(Ask.Hit)) pack.item.hp -= 30;
+    if (say.again == int(Ask.Swap) && open && pack.more.count > 1)
+    {
+        mut var first = pack.more[0];
+        pack.more.RemoveAt(0);
+        pack.more.Add(first);
+        if (pack.more.count > 6) pack.more.RemoveAt(0);
+    }
+    if (say.again == int(Ask.Share) && open) Share(pack);
+    if (say.again == int(Ask.Read) && open) Read(pack);
+    if (say.again == int(Ask.Called) && open) Called(pack);
+    if (say.again == int(Ask.Sneak) && this == pieces.chest) Sneak(pack, this);
+    if (say.again == int(Ask.Sneaks) && this == pieces.chest) Sneaks(pack, this);
+}
+
+// An object everyone sees is the Vault's as well, and the Vault's own the buried one's
+system Other(Say say, Pieces pieces, mut Vault vault, query (Pack pack) packs)
+{
+    if (say.again != int(Ask.Other)) return;
+    foreach (var row in packs)
+    {
+        if (row.entity == pieces.buried) pieces.buried.Send(Given { item = vault.item });
+    }
+    foreach (var row in packs)
+    {
+        if (row.entity == pieces.open) vault.item = row.pack.item;
+    }
+}
+event Given { Item item; }
+event(Given e) Give(mut Pack pack) { pack.item = e.item; }
+
+system DoVault(mut Pack pack, Vault vault, Say say) { if (say.again == int(Ask.Guard)) Guard(pack, vault); }

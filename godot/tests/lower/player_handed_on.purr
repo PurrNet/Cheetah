@@ -1,0 +1,59 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Relay
+{
+    PlayerID twelfth;
+    PlayerID eleventh;
+    PlayerID tenth;
+    PlayerID ninth;
+    PlayerID eighth;
+    PlayerID seventh;
+    PlayerID sixth;
+    PlayerID fifth;
+    PlayerID fourth;
+    PlayerID third;
+    PlayerID second;
+    PlayerID first;
+}
+
+[Tick]
+system Relay__run(mut Relay relay)
+{
+    relay.twelfth = relay.eleventh;
+    relay.eleventh = relay.tenth;
+    relay.tenth = relay.ninth;
+    relay.ninth = relay.eighth;
+    relay.eighth = relay.seventh;
+    relay.seventh = relay.sixth;
+    relay.sixth = relay.fifth;
+    relay.fifth = relay.fourth;
+    relay.fourth = relay.third;
+    relay.third = relay.second;
+    relay.second = relay.first;
+}
+
+[Each]
+event(PlayerJoined e) Relay__on_joined(mut Relay relay)
+{
+    relay.first = e.player;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

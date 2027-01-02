@@ -114,7 +114,7 @@ view Getters_Show(mut Tower tower, World world)
     tower.glow = tower.shots * 2 + (world.Has<Tower>(tower.partner) ? world.Get<Tower>(tower.partner).shots * 2 : 0) + (tower.glow > 0.0 ? 1.0 : 0.0);
 }
 
-bool Getters_HasTarget(Tower tower, World world)
+bool Getters_HasTarget(purr_ref Tower tower, World world)
 {
     return world.Has<Enemy>(tower.target);
 }

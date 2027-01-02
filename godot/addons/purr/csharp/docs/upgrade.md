@@ -67,6 +67,31 @@ To do it by hand, close Godot, delete `addons/purr` and `addons/purrnet`, and co
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 
+## From 0.60 and older
+
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
+**A 2D body whose node you turn off and on** now goes on at the speed it had, as in Godot, and no longer starts still. To stop
+it, set its `linear_velocity` and `angular_velocity` (`LinearVelocity` and `AngularVelocity` in C#) to zero.
+
+**An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
+in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
+**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
+second `AnimationPlayer` or the script that played it.
+
+**A blend space's animations** now go on as its **Sync Mode** says, as in Godot, where the match always kept them in step. To
+keep that, set Sync Mode to **Cyclic Mutable**. In Godot 4.5 and 4.6, turn **Sync** on and make the animations the same length.
+**Blend Mode** now counts too.
+
+**An `AnimationTree`'s saved parameters** (a blend position, a condition) are now what the match starts with, where it started
+with 0 and off. Set them in the Inspector to what your game begins with.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -80,12 +105,32 @@ send it to an object there instead, or check the distance in the handler. What r
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Two bodies that touch** now mix their materials as in Godot: the lower **Friction** counts, their **Bounce** adds up, and
+**Rough** and **Absorbent** work. A 3D body with no material has a friction of 1, where it had 0.6. So bodies slide and bounce
+differently: set the Friction and Bounce you want on both. A match saved or recorded before the update goes on by the old
+rule.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.
 
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
+
+**Constant Linear** and **Constant Angular Velocity** of a static or animatable body, and a tile's **Linear Velocity**, now work:
+what's on it is carried, as in Godot. If your code pushed what's on a belt to make up for it, take that out, or it goes twice
+as fast.
+
+**A `Skeleton3D`'s Motion Scale**, a bone that's off and **Show Rest Only** now count in the match, as in Godot. A hitbox on a
+bone goes where you see the bone, and root motion goes as far.
+
+**A `TileMapLayer` that's off** no longer has a body in the match.
+
+**The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
+With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
+
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**,
+and of an animation that sets one, such as a hitbox's `disabled`. Nothing plays differently.
 
 **A node's `Rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
 node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within

@@ -1,0 +1,24 @@
+
+Stays as it is:
+  src/scene.ts:4: Farm is a Phaser Scene, so it stays the page's.
+
+Left for you (18 things):
+  src/scene.ts:9: Only Coin's own code moves its body in the match, so Coin stays whole. Do this in a method of Coin.
+  src/things.ts:12: The match's body has no setDragX, so Sled stays whole. Slow body.velocity down each tick.
+  src/things.ts:21: The match's body has no setMaxVelocity, so Gem stays whole. Limit body.velocity each tick.
+  src/things.ts:29: The match's body has no setGravityY, so Leaf stays whole. Add to body.velocity each tick.
+  src/things.ts:35: The match's body has no setAngularVelocity, so Wheel stays whole. Add to this.rotation each tick.
+  src/things.ts:43: The match's body has no pushable, so Cart stays whole. Take this line out.
+  src/things.ts:53: The match's body has no accelerateToObject, so Wolf stays whole. Add to body.velocity each tick.
+  src/things.ts:62: The match's body has no velocity.lerp, so Kite stays whole. Set body.velocity in one line.
+  src/things.ts:71: This line sets body.velocity as a whole, so Dart stays whole. Set its x and its y.
+  src/things.ts:79: The match's body has no velocity.clone, so Echo stays whole. Read velocity.x and velocity.y.
+  src/things.ts:87: The match's body has no deltaX, so Snail stays whole. Work it out from this.x, this.y and body.velocity.
+  src/things.ts:95: setCircle is called outside the constructor, so Balloon stays whole. Call it in the constructor.
+  src/things.ts:103: immovable is set outside the constructor, so Gate stays whole. Set it in the constructor.
+  src/things.ts:112: Nothing says what disableBody does here, so Ghost stays whole. Hand it true or false.
+  src/things.ts:122: setVelocityX gives nothing back in the match, so Mouse stays whole. Call it in a line of its own.
+  src/things.ts:130: Bird uses its body outside a method, so it stays whole. Use it in a method.
+  src/things.ts:139: Frog calls leap outside a method, so it stays whole. Call it in a method.
+  src/things.ts:155: The match makes the body after the constructor, so Wide stays whole. Do this in its first update.
+(code 4)

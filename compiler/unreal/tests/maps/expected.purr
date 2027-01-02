@@ -167,11 +167,11 @@ void ABag_Find() given (mut ABag self)
 void ABag_Loop() given (mut ABag self)
 {
     mut string Order = "";
-    foreach (var purrPair1 in self.Scores)
+    foreach (purr_ref var purrPair1 in self.Scores)
     {
         Order += $"{purrPair1.key}={purrPair1.value} ";
     }
-    foreach (var purrPair2 in self.Scores)
+    foreach (purr_ref var purrPair2 in self.Scores)
     {
         self.Scores[purrPair2.key] += 1;
         if (self.Scores[purrPair2.key] > 50)
@@ -180,15 +180,15 @@ void ABag_Loop() given (mut ABag self)
         }
         Order += $"{self.Scores[purrPair2.key]}" + " ";
     }
-    foreach (var purrPair3 in self.Scores)
+    foreach (purr_ref var purrPair3 in self.Scores)
     {
         self.Scores[purrPair3.key] *= 2;
     }
-    foreach (var purrPair4 in self.Scores)
+    foreach (purr_ref var purrPair4 in self.Scores)
     {
         Order += $"{purrPair4.value}" + " ";
     }
-    foreach (var purrPair5 in self.Stats)
+    foreach (purr_ref var purrPair5 in self.Stats)
     {
         { mut FBagStats purrItem6 = self.Stats[purrPair5.key]; purrItem6.Title += "!"; self.Stats[purrPair5.key] = purrItem6; }
     }
@@ -269,7 +269,7 @@ void ABag_Reach() given (mut ABag self, Entity purrMe, mut World purrWorld, quer
     }
     purrWorld.Edit<ABag>(self.Other, purrOther) { purrOther.Scores.Remove("bo"); }
     Entity purrAt4 = self.Other;
-    foreach (var purrPair5 in purrWorld.Get<ABag>(purrAt4).Stats)
+    foreach (purr_ref var purrPair5 in purrWorld.Get<ABag>(purrAt4).Stats)
     {
         purrWorld.Edit<ABag>(purrAt4, purrOther) { purrOther.Stats[purrPair5.key].Wins += 1; }
     }
@@ -305,10 +305,10 @@ void ABag_Nest() given (mut ABag self)
     Debug.Log($"kept {self.Rows[0].Wins} {self.Rows[0].Rounds[0]} {self.Rows[0].Rounds[1]} {self.Rows[0].Title}");
 }
 
-int ABag_Total(Map<string, int> Of)
+int ABag_Total(purr_ref Map<string, int> Of)
 {
     mut int All = 0;
-    foreach (var purrPair1 in Of)
+    foreach (purr_ref var purrPair1 in Of)
     {
         All += purrPair1.value;
     }

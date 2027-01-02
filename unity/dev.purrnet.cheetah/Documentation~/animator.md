@@ -61,8 +61,20 @@ the others. It goes with the animation. It can be a part of the character's `Pur
 have one of its own that is kinematic (**Is Kinematic**, or **Body Type: Kinematic** in 2D). A dynamic one is moved by
 physics and not by the bone, and the build says so.
 
-A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
-curves that swap sprites.
+**To turn a hitbox on for part of a swing**, record it in the clip, as you would without Cheetah: turn its object on and off,
+or its collider's **Enabled**. A clip can change the collider's size, center or offset and **Is Trigger** too. It has to be on for
+at least one tick to hit anything, and the build tells you where it isn't.
+
+**A clip can set fields of your simulated class**: numbers, bools, enums, vectors and colors. Read them in a
+`[Simulate, After(Stages.Animation)]` method to get this tick's value.
+
+**What else a clip changes** shows on every machine as Unity's Animator shows it: sprites, colours, materials, lights, blend
+shapes, a renderer that goes off. Simulated code can't read it.
+
+A 2D character works the same way, with a Generic avatar.
+
+The match ignores **Write Defaults** turned off for what moves bones, **IK Pass**, a state's behaviours and a clip's
+**Additive Reference Pose**. The build warns you where a controller has one.
 
 ## Driving it from simulated code
 
@@ -329,8 +341,8 @@ public class Climber : SimulatedIdentity
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

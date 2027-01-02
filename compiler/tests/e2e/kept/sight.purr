@@ -1,0 +1,62 @@
+// Things not every player may see: what isn't sent to a machine, far or near, comes and goes on it as who sees it changes,
+// and a field some never see changes what they do near everyone
+
+component Ghost { [Position] float2 at; float2 way; VisibilityGroup group; int until; int walked; [Native] long tainted; }
+component Secret { int value; }
+component Post { [Position] float2 at; int rung; [Native] long tainted; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    for (var i = 0; i < 10; i++)
+    {
+        var group = Visibility.CreateGroup(i % 3 == 0 ? Audience.All : i % 3 == 1 ? Audience.None : Audience.Only(PlayerID(i % 4)));
+        mut var visibility = Visibility { group = group };
+        visibility.Set<Secret>(Audience.Only(PlayerID(i % 4)));
+        Spawn(Ghost { at = Anywhere(random, 38), group = group, until = 20 + random.NextInt(60) }, Secret { value = i }, visibility);
+    }
+    for (var i = 0; i < 6; i++) Spawn(Post { at = Anywhere(random, 38) });
+}
+
+system Mark(mut Post post, query (Ghost g, with Far) ghosts, query (Ghost g) all, Time time)
+{
+    foreach (var row in ghosts) if (Within(row.g.at, post.at, 2)) post.tainted = time.tick + 1;
+    foreach (var row in all) if (row.g.tainted != 0 && Within(row.g.at, post.at, 2)) post.tainted = time.tick + 1;
+}
+
+// Hidden or shown again, to one player or another, wherever it is
+[After(Drive)]
+system Show(mut Ghost ghost)
+{
+    ghost.until -= 1;
+    if (ghost.until > 0) return;
+    ghost.until = 30 + Random.NextInt(90);
+    var to = Random.NextInt(6);
+    Visibility.Set(ghost.group, to == 5 ? Audience.None : to == 4 ? Audience.All : Audience.Only(PlayerID(to)));
+    ghost.way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.15;
+}
+
+[After(Show)]
+system Haunt(mut Ghost ghost)
+{
+    ghost.at = float2(Closer(ghost.at.x + ghost.way.x), Closer(ghost.at.y + ghost.way.y));
+    ghost.walked += 1;
+}
+
+system Learn(mut Secret secret, with Ghost) { secret.value += 1; }
+
+[After(Haunt)]
+system Ring(mut Post post, query (Ghost g) ghosts)
+{
+    foreach (var row in ghosts) if (Math.LengthSq(row.g.at - post.at) < 4) post.rung += 1;
+}
+
+view LookGhosts(query (Ghost it) all, mut Looked looked) { foreach (var row in all) { looked.rows += 1; looked.sum += Told(row.it.at); } }
+view LookPosts(Post it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of). The first matches a ghost only
+// on the machine that may see its secret
+predict Knows(Secret secret, PlayerID player, with Ghost) { return secret.value / 25 % 2 == 0; }
+predict Rings(Post post, PlayerID player) { return post.rung / 8 % 2 == 0; }
+#endif

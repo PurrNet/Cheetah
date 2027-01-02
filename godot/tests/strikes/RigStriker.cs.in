@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// striker.gd in C#: has fields that its animations set, goes from one to the other and back, and looks at its fist from above
+public partial class RigStriker : SimulatedIdentity
+{
+    public enum Stances { Open, Guarded, Low }
+
+    public float Power = 1;
+    public int Combo = 1;
+    public bool Blocking;
+    public Stances Stance;
+    public Vector3 Aim = new(1, 2, 3);
+    public Vector2 Spot = new(1, 2);
+    public Color Tint = new(0.2f, 0.4f, 0.6f);
+    public int Ticks;
+    public float Top = -1;
+
+    [Simulate]
+    void Step(PurrAnimator anim)
+    {
+        Ticks++;
+        if (Ticks == 60) anim.Play("guard");
+        if (Ticks == 130) anim.Play("jab");
+        var from = GlobalPosition + new Vector3(2, 8, 0);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + new Vector3(0, -8.4f, 0)));
+        Top = hit.Count > 0 ? hit["position"].AsVector3().Y - GlobalPosition.Y : -1;
+    }
+}

@@ -34,12 +34,12 @@ component ATankCrew
 {
 }
 
-Color FLinearColor_CopyWithNewOpacity(Color self, float Opacity)
+Color FLinearColor_CopyWithNewOpacity(purr_ref Color self, float Opacity)
 {
     return Color(self.r, self.g, self.b, Opacity);
 }
 
-FColor FLinearColor_QuantizeRound(Color self)
+FColor FLinearColor_QuantizeRound(purr_ref Color self)
 {
     byte purrGiven1 = FColor_QuantizeUNormFloatTo8(self.r);
     byte purrGiven2 = FColor_QuantizeUNormFloatTo8(self.g);
@@ -48,7 +48,7 @@ FColor FLinearColor_QuantizeRound(Color self)
     return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
 }
 
-FColor FLinearColor_ToFColorSRGB(Color self)
+FColor FLinearColor_ToFColorSRGB(purr_ref Color self)
 {
     byte purrGiven1 = FColor_PurrGamma(self.r);
     byte purrGiven2 = FColor_PurrGamma(self.g);
@@ -57,7 +57,7 @@ FColor FLinearColor_ToFColorSRGB(Color self)
     return FColor { B = purrGiven3, G = purrGiven2, R = purrGiven1, A = purrGiven4 };
 }
 
-FColor FLinearColor_ToFColor(Color self, bool bSRGB)
+FColor FLinearColor_ToFColor(purr_ref Color self, bool bSRGB)
 {
     return bSRGB ? FLinearColor_ToFColorSRGB(self) : FLinearColor_QuantizeRound(self);
 }
@@ -68,7 +68,7 @@ float FLinearColor_Clamp01NansTo0(float Value)
     return (Low < 1) ? Low : 1.0;
 }
 
-string FLinearColor_ToString(Color self)
+string FLinearColor_ToString(purr_ref Color self)
 {
     return $"(R={double(self.r):F6},G={double(self.g):F6},B={double(self.b):F6},A={double(self.a):F6})";
 }
@@ -78,7 +78,7 @@ byte FColor_QuantizeUNormFloatTo8(float Value)
     return byte(0.5 + FLinearColor_Clamp01NansTo0(Value) * 255.0);
 }
 
-string FColor_ToHex(FColor self)
+string FColor_ToHex(purr_ref FColor self)
 {
     return $"{UnrealPadZeros($"{int(self.R):X}", 2)}{UnrealPadZeros($"{int(self.G):X}", 2)}{UnrealPadZeros($"{int(self.B):X}", 2)}{UnrealPadZeros($"{int(self.A):X}", 2)}";
 }

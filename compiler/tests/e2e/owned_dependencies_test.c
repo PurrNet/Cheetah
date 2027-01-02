@@ -58,7 +58,7 @@ PURR_TEST(owned_prediction_without_owned_entities_keeps_globals_confirmed)
 {
     purr_world world = {0}, copy = {0}, loaded = {0};
     purr_world_init(&world, 1.0f / 60.0f);
-    PURR_CHECK(purr_game_api.predict_far(&world, purr_player_from_index(0)));
+    PURR_CHECK(purr_game_api.predict_far(&world, purr_player_from_index(0), NULL));
     purr_world_copy(&copy, &world);
     purr_world_tick(&copy);
     PURR_CHECK(copy.Source.value == 0 && copy.Unrelated.calls == 0);
@@ -67,9 +67,9 @@ PURR_TEST(owned_prediction_without_owned_entities_keeps_globals_confirmed)
     PURR_REQUIRE(bytes);
     PURR_CHECK(purr_world_pack(&copy, bytes, size) == size);
     PURR_CHECK(purr_world_unpack(&loaded, bytes, size));
-    PURR_CHECK(!loaded.purr_owned_predicting);
-    for (unsigned i = 0; i < sizeof loaded.purr_owned_selected / sizeof loaded.purr_owned_selected[0]; i++)
-        PURR_CHECK(!loaded.purr_owned_selected[i]);
+    PURR_CHECK(!loaded.purr_predicting);
+    for (unsigned i = 0; i < sizeof loaded.purr_selected / sizeof loaded.purr_selected[0]; i++)
+        PURR_CHECK(!loaded.purr_selected[i]);
     PURR_CHECK(purr_world_hash(&copy) == purr_world_hash(&loaded));
     purr_world_tick(&loaded); // No prediction marker: normal confirmed execution.
     PURR_CHECK(loaded.Source.value == 1 && loaded.Unrelated.calls == 1);

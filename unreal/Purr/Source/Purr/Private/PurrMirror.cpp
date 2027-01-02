@@ -728,6 +728,10 @@ void FPurrMirror::LearnSwitches(TConstArrayView<FString> Lines)
 			SwitchType = PURR_UNREAL_NONE; // With nothing to show
 		}
 	}
+	if (SwitchType == PURR_UNREAL_NONE || !Api->field(Match, SwitchType, "Overlaps", &SwitchOverlaps) || SwitchOverlaps.size != sizeof(uint8))
+	{
+		SwitchOverlaps = {};
+	}
 	PlaceType = Lines.Contains(TEXT("shifts")) ? Api->type(Match, "USceneComponent") : PURR_UNREAL_NONE;
 	if (PlaceType != PURR_UNREAL_NONE && !(Api->field(Match, PlaceType, "Which", &PlaceWhich) && Api->field(Match, PlaceType, "At", &PlaceAt) && Api->field(Match, PlaceType, "Turn", &PlaceTurn)
 		&& Api->field(Match, PlaceType, "Scale", &PlaceScale) && Api->field(Match, PlaceType, "Kept", &PlaceKept) && PlaceWhich.size == sizeof(uint64) && PlaceAt.size == sizeof(FVector3f)
@@ -742,6 +746,10 @@ void FPurrMirror::ReadSwitch(FTrackedSwitch& To, const uint8* From) const
 	if (GetDefault<UPurrSettings>()->bUnrealCollision)
 	{
 		FMemory::Memcpy(&To.Enabled, From + SwitchEnabled.offset, sizeof To.Enabled);
+		if (SwitchOverlaps.size)
+		{
+			To.Overlaps = From[SwitchOverlaps.offset] != 0;
+		}
 	}
 	if (SwitchSize.size)
 	{
@@ -839,6 +847,10 @@ bool FPurrMirror::FTrackedSwitch::Show()
 	if (Meets && Enabled >= 0 && Meets->BodyInstance.GetCollisionEnabled(false) != Enabled)
 	{
 		Meets->SetCollisionEnabled(ECollisionEnabled::Type(Enabled));
+	}
+	if (Meets && Overlaps && Meets->GetGenerateOverlapEvents() != *Overlaps)
+	{
+		Meets->SetGenerateOverlapEvents(*Overlaps);
 	}
 	if (Size)
 	{
@@ -2368,11 +2380,7 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 	};
 	Links.Show(InApi, InMatch, StandsFor, [this](int32 Number) { const TStrongObjectPtr<UClass>* Is = Areas.Find(Number); return Is ? Is->Get() : nullptr; });
 	TArray<FPurrAnimators::FShows> Plays;
-	Animators.Read(InApi, InMatch, [&](uint32 Row) -> ASimulatedActor*
-	{
-		purr_unreal_entity Its;
-		return Api->entity(InMatch, Row, &Its) ? Find({ Its.birth, Its.lineage }) : nullptr;
-	}, Plays);
+	Animators.Read(InApi, InMatch, [this](uint64 Birth, uint64 Lineage) { return Find({ Birth, Lineage }); }, Plays);
 	struct FOn // What an Actor is on, by its slot, and its place there. None: it's in the level
 	{
 		uint32 Slot = PURR_UNREAL_NONE;

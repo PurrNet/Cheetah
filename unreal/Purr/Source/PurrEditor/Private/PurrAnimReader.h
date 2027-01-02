@@ -26,6 +26,7 @@ public:
 
 private:
 	using FClause = FPurrAnimGraph::FClause;
+	using FMixed = FPurrAnimGraph::FMixed;
 	using FClauses = TArray<FClause>; // Any of them. None is never, and an empty one always
 
 	// What a graph has where the match takes a number: a variable, how far a state has played, or the number
@@ -46,6 +47,9 @@ private:
 		int32 Group = INDEX_NONE; // Its sync group
 		FPurrAnimGraph::ELeads Leads = FPurrAnimGraph::ELeads::ByWeight;
 		bool bJoinsLate = false;
+		FPurrAnimGraph::EWay Way = FPurrAnimGraph::EWay::Straight; // ...to an evaluator's time
+		double StartsFrom = -1;
+		bool bWaits = false; // ...and where that time was as it was left, once it was
 	};
 	// The sync markers sequences are matched by, in a loop's order, and how far through the round each is. A round is as many
 	// Turns of the loop with the most markers as it takes until all of them are at their first again together
@@ -92,6 +96,7 @@ private:
 	FClauses Holds(FValue A, FValue B, FPurrAnimGraph::EMode Mode, const UEdGraphNode* At);
 	FClauses RuleIn(const UEdGraph* Graph);
 	FClauses And(const FClauses& A, const FClauses& B, const UEdGraphNode* At);
+	bool Unasked(const UAnimStateNodeBase* State) const;
 	FValue Measured(const UEdGraphNode* Getter);
 	int32 Ease(EAlphaBlendOption By, const UCurveFloat* Custom);
 
@@ -107,12 +112,13 @@ private:
 	// PurrAnimGraph.cpp: poses
 	const UAnimGraphNode_Base* Peel(const UEdGraphPin* Pose, bool bSays, bool* bCached = nullptr); // What makes it, past the nodes the match has no part in
 	const UEdGraphPin* InputOf(const UAnimGraphNode_Base* Node, const TCHAR* Name) const;
-	void Stack(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below);
-	void Blend(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below, const TArray<float>& Mask, const FAlpha& Weight, bool bOnMesh, const UEdGraphNode* At);
-	void Add(const UAnimGraphNode_Base* Differences, FPurrAnimGraph::EBlending Blending, const UAnimGraphNode_Base* By);
+	FMixed Stack(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below);
+	void Blend(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below, const TArray<float>& Mask, const FAlpha& Weight, bool bOnMesh, const UEdGraphNode* At, FMixed& Over);
+	void Add(const UAnimGraphNode_Base* Differences, FPurrAnimGraph::EBlending Blending, const UAnimGraphNode_Base* By, FMixed& Over);
+	void Join(FMixed& Over, FMixed Its, int32 First, const TArray<float>& Mask, const FAlpha& Weight) const;
 	void Weigh(int32 First, const TArray<float>& Mask, const FAlpha& Weight, const UEdGraphNode* At);
 	bool IsBlankSomewhere(int32 Machine) const; // Whether a state of it shows what's under its layer
-	void Source(const UAnimGraphNode_Base* Node, const UAnimGraphNode_Base* Below);
+	FMixed Source(const UAnimGraphNode_Base* Node, const UAnimGraphNode_Base* Below);
 	const UEdGraphPin* PoseUnder(const UAnimGraphNode_Base* Machine, const UAnimGraphNode_Base* Below); // That its states show, or put differences on
 	int32 AddLayer(const FString& Name);
 	void AddBase(); // The reference pose, where nothing is under what goes over it
@@ -145,6 +151,7 @@ private:
 	void Hear(const FPurrAnimGraph::FPlace& Place, const FAnimNotifyEvent& Event, bool bEntered, const UEdGraphNode* Node);
 	void Unsent(const FAnimNotifyEvent& Event, const UEdGraphNode* Node);
 	void SayPassed();
+	void SayIgnored();
 
 	const UAnimBlueprint* Blueprint; // Whose variables they are
 	const UAnimBlueprint* Drawn = nullptr; // ...and whose graphs, it or a parent of it
@@ -163,6 +170,7 @@ private:
 	TArray<FGroup> Groups;
 	TArray<FRound> Rounds; // Those the match has sequences of
 	TArray<const UAnimGraphNode_Base*> Passed; // What the match plays the pose past
+	TArray<const UEdGraphNode*> Met; // All it read: nodes, the results of states and ways between them
 	TSet<const UObject*> Said;
 	TArray<const UObject*> Reading; // Against a pose that's cached in itself
 };

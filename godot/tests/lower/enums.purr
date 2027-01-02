@@ -70,3 +70,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 [Embed] local event(Changed<ZoneTracker.state> heard) PurrEmbed_Changed_ZoneTracker_state_ZoneTracker(with ZoneTracker) { }
+
+// plain values: 

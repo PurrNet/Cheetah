@@ -39,39 +39,39 @@ system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Phy
         layers.mask = layers.mask & ~0x2;
         Godot.SetFilter(filter, layers.layer, layers.mask, false);
     }
-    bool down_found = Godot.RayPast(physics, body.position, body.position + float2(0, 1) * 200.0, out var down, default, false, Box2D.QueryFilter { category = -1, mask = 0x5 });
-    if (down_found)
+    bool down__found = Godot.RayPast(physics, body.position, body.position + float2(0, 1) * 200.0, out var down, default, false, Box2D.QueryFilter { category = -1, mask = 0x5 });
+    if (down__found)
     {
         rocket.ground = down.point.y;
         rocket.seen = down.entity;
     }
-    float2 query_from = body.position;
-    float2 query_to = body.position + float2(64.0, 0.0);
-    bool ahead_found = Godot.RayPast(physics, query_from, query_to, out var ahead, body, true, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
-    if (ahead_found && ahead.normal.x < -0.5)
+    float2 query__from = body.position;
+    float2 query__to = body.position + float2(64.0, 0.0);
+    bool ahead__found = Godot.RayPast(physics, query__from, query__to, out var ahead, body, true, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    if (ahead__found && ahead.normal.x < -0.5)
     {
         rocket.seen = ahead.entity;
     }
-    mut float ball_radius = 10.0;
-    ball_radius = 48.0;
+    mut float ball__radius = 10.0;
+    ball__radius = 48.0;
     float2 around__at = body.position;
     float around__rot = body.angle;
-    physics.Overlap(Box2D.Circle { radius = ball_radius }, around__at, around__rot, out mut var crowd, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    physics.Overlap(Box2D.Circle { radius = ball__radius }, around__at, around__rot, out mut var crowd, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
     crowd.Remove(this);
     foreach (var other in crowd)
     {
         rocket.near += 1;
     }
     float2 fall__at = body.position;
-    bool moved_hit = physics.Cast(Box2D.Box { size = float2(20.0, 20.0) }, fall__at, 0.0, fall__at + float2(0, 1) * 100.0, out var moved_cast, body, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
-    float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
-    rocket.drop = moved_fraction * 100.0;
-    float pill_radius = 10.0;
-    mut float pill_height = 30.0;
-    pill_height = 40.0;
+    bool moved__hit = physics.Cast(Box2D.Box { size = float2(20.0, 20.0) }, fall__at, 0.0, fall__at + float2(0, 1) * 100.0, out var moved__cast, body, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    float moved__fraction = moved__hit ? moved__cast.fraction : 1.0;
+    rocket.drop = moved__fraction * 100.0;
+    float pill__radius = 10.0;
+    mut float pill__height = 30.0;
+    pill__height = 40.0;
     float2 tall__at = body.position;
     float tall__rot = body.angle;
-    physics.Overlap(Box2D.Capsule { a = float2(0.0, -Math.Max(pill_height * 0.5 - pill_radius, 0.0)), b = float2(0.0, Math.Max(pill_height * 0.5 - pill_radius, 0.0)), radius = pill_radius }, tall__at, tall__rot, out mut var stack, false, Box2D.QueryFilter { category = -1, mask = 0x2 });
+    physics.Overlap(Box2D.Capsule { a = float2(0.0, -Math.Max(pill__height * 0.5 - pill__radius, 0.0)), b = float2(0.0, Math.Max(pill__height * 0.5 - pill__radius, 0.0)), radius = pill__radius }, tall__at, tall__rot, out mut var stack, false, Box2D.QueryFilter { category = -1, mask = 0x2 });
     if ((stack.count > 0))
     {
         rocket.near += 1;
@@ -101,6 +101,9 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
     physics.gravity = float2(0.0, 980.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box2D.Mix.Minimum;
+    physics.bounceMix = Box2D.Mix.Added;
+    physics.keepsSpeed = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;
@@ -115,3 +118,5 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

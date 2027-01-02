@@ -19,9 +19,6 @@ namespace PurrNet.Cheetah.CSharp
         // ...which is only read as that is kept
         ExpressionSyntax chainReads;
 
-        // How many errors there are: a hint, which there may be of the same line, is none
-        int Refusals => diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id));
-
         // The assignment whose value `e` is given, where the two are lines of their own
         static AssignmentExpressionSyntax ChainedIn(ExpressionSyntax e) =>
             e is AssignmentExpressionSyntax a && !a.IsKind(SyntaxKind.CoalesceAssignmentExpression) ? AssignmentIn(a.Right) : null;
@@ -259,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
         // The numbers and vectors `e` is made of, as written: itself, where it is one
         IEnumerable<ExpressionSyntax> ValuesIn(SyntaxNode e)
         {
-            if (e is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax _ } set)
+            if (e is AssignmentExpressionSyntax set && SetsMember(set))
                 return ValuesIn(set.Right);
             if (e is ExpressionSyntax value && model.GetTypeInfo(value).Type is ITypeSymbol { IsValueType: true } type
                 && (type.SpecialType != SpecialType.None || GodotValueTypes.ContainsKey(type.Name) && IsGodot(type as INamedTypeSymbol) && !IsGodotTransform(type) && type.Name != "Basis"))
@@ -367,13 +364,13 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether an assignment is one of a chain's, which is written as a line of its own: `b = 0` of `a = b = 0;`
-        static bool IsChainLine(AssignmentExpressionSyntax a)
+        bool IsChainLine(AssignmentExpressionSyntax a)
         {
             if (a.IsKind(SyntaxKind.CoalesceAssignmentExpression) || a.Left is TupleExpressionSyntax || a.Left is DeclarationExpressionSyntax)
                 return false;
             var at = Unwrapped(a);
             if (at.Parent is AssignmentExpressionSyntax outer)
-                return outer.Right == at && ChainedIn(outer) == a && outer.Parent is not InitializerExpressionSyntax && (IsChainLine(outer) || !IsAssignmentValue(outer));
+                return outer.Right == at && ChainedIn(outer) == a && !SetsMember(outer) && (IsChainLine(outer) || !IsAssignmentValue(outer));
             return at.Parent is EqualsValueClauseSyntax given && given.Parent is VariableDeclaratorSyntax one && one.Parent is VariableDeclarationSyntax declared
                 && declared.Variables.Count == 1 && declared.Parent is LocalDeclarationStatementSyntax;
         }
@@ -386,17 +383,23 @@ namespace PurrNet.Cheetah.CSharp
             return at;
         }
 
+        // `new Row { score = s }`, `row with { score = s }`: a member of what is made. In `new[] { a = 1 }` and in a map's
+        // `{ 1, a = 2 }` an assignment is one of the values, as anywhere else
+        static bool SetsMember(SyntaxNode set) => set is AssignmentExpressionSyntax && set.Parent is InitializerExpressionSyntax made
+            && (made.IsKind(SyntaxKind.ObjectInitializerExpression) || made.IsKind(SyntaxKind.WithInitializerExpression));
+
         // An assignment whose value something takes in the middle of a line: `while ((n = Next()) > 0)`, `F(x = 3)`. That's
         // anywhere but where it is a line of its own, or gives a new object its members
-        static bool IsAssignmentValue(AssignmentExpressionSyntax a)
+        bool IsAssignmentValue(AssignmentExpressionSyntax a)
         {
             if (IsChainLine(a))
                 return false;
             var at = Unwrapped(a);
             return at.Parent switch
             {
-                InitializerExpressionSyntax _ => at != a,
-                AnonymousFunctionExpressionSyntax _ => false,
+                InitializerExpressionSyntax _ => at != a || !SetsMember(a),
+                // (A chain's lambda, in its loop: Lowerer.Linq.cs)
+                AnonymousFunctionExpressionSyntax lambda => lambda.Parent is ArgumentSyntax && ModelOf(lambda).GetSymbolInfo(lambda).Symbol is IMethodSymbol { ReturnsVoid: false },
                 ExpressionStatementSyntax _ => false,
                 ForStatementSyntax f => f.Condition == at,
                 ArrowExpressionClauseSyntax arrow => arrow.Parent switch

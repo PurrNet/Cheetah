@@ -114,6 +114,7 @@ has no minus sign: `-0.001` with two decimals is `0.00`.
 ## Number formats
 
 You write it as in C#: `$"..."`, `string.Format`, `ToString("F2")`, `+` and a `StringBuilder`.
+A method can append to a `StringBuilder` it is given: its caller has the text too, as in C#.
 
 | Format | Writes | Example |
 |---|---|---|
@@ -231,9 +232,12 @@ writes `5e-8`. `trim` takes off spaces, tabs and line ends, and leaves the rarer
 no-break space, `\u00a0`).
 
 What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `charAt`,
-`text[i]`, `for (const c of text)`, `replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's
-number in Unicode). `names.join(", ")` makes one text of a list's texts, numbers or booleans. Another method
-(`toUpperCase`, `split`, `padStart`) is refused (`PTS0002`): call it in a `@view`.
+`text[i]`, `for (const c of text)`, `split`, `replaceAll`, `repeat`, `padStart`, `padEnd`, `trim`, `+`, and `<`, `<=`,
+`>`, `>=` (ordinal, by each character's number in Unicode). `names.join(", ")` makes one text of a list's texts, numbers
+or booleans. Another method (`toUpperCase`, `replace`) is refused (`PTS0002`): call it in a `@view`.
+
+`split` takes a text, and not a `RegExp` or a limit: `line.split(",").slice(0, 2)`. `split("")` gives each character, as
+`for ... of` does.
 :::
 
 :::unreal

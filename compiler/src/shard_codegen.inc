@@ -221,17 +221,19 @@ static void collect_shard_codecs(gen *g)
 {
     const program *prog = g->prog;
     if (!sharded(g)) return;
+    static const char who[] = "another server of the match";
     for (int i = 0; i < prog->components.count; i++) {
         const decl *d = prog->components.items[i];
-        if (!d->is_local) client_codec_type(&g->value_codec, (type){TY_COMPONENT, (decl *)d});
+        if (!d->is_local) sent_codec(g, (type){TY_COMPONENT, (decl *)d}, who);
     }
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
-        if (shard_shares(prog, d)) client_codec_type(&g->value_codec, (type){TY_SINGLETON, (decl *)d});
+        if (shard_shares(prog, d)) sent_codec(g, (type){TY_SINGLETON, (decl *)d}, who);
+        else if (d->native_state) refuse_fields(d, who); // Its other fields are the root's, sent as their bytes
     }
     for (int i = 0; i < prog->events.count; i++) {
         const decl *d = prog->events.items[i];
-        if (!d->is_local && is_queued(prog, d)) client_codec_type(&g->value_codec, (type){TY_EVENT, (decl *)d});
+        if (!d->is_local && is_queued(prog, d)) sent_codec(g, (type){TY_EVENT, (decl *)d}, who);
     }
 }
 
@@ -267,17 +269,19 @@ static void gen_shard_prelude(gen *g)
 }
 
 // What views draw (purr_frame_shards): the frame's own world and each other
-// shard's this machine follows, each entity once. A world that owns it draws
-// it. One that none of them owns (yet: what moves between two is a copy in
-// both for a moment) is drawn from the first that has a copy, the frame's own
-// first.
+// shard's this machine follows, each entity once (purr_view_by). A world that
+// owns it draws it. One that two of them own (what moved between two, where
+// this machine heard it from one server only) is drawn from the one whose
+// confirmed world is the later, as that one knows where it is now. One that
+// none of them owns (yet: it can be a copy in both for a moment) is drawn from
+// the first that has a copy, the frame's own first.
 static void gen_shard_views(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     bool confirmed = false;
     for (int i = 0; i < prog->views.count && !confirmed; i++) confirmed = prog->views.items[i]->takes_verified;
-    confirmed |= predicts_near(g); // A far entity's are there too (gen_far_drawn)
+    const bool confirmed_heap = confirmed || predicts_near(g); // A far entity's are there too (gen_far_drawn)
     // Grids copied out of other worlds for views to read (gen_scratch_value), in the local state's heap until the frame ends
     sb_put(o, "typedef struct purr_view_grid {\n    purr_grid grid;\n    const purr_grid_shape *shape;\n} purr_view_grid;\n"
               "static purr_view_grid *purr_view_grids;\nstatic uint32_t purr_view_grid_count;\nstatic uint32_t purr_view_grid_room;\n\n"
@@ -297,12 +301,19 @@ static void gen_shard_views(gen *g)
               "static purr_view_worlds purr_view_more[PURR_SESSION_VIEWS];\n"
               "static uint32_t purr_view_more_count;\n"
               "static purr_view_worlds purr_view_home;\n"
-              "static int32_t purr_view_drawing = -1;\n\n"
+              "static int32_t purr_view_drawing = -1;\n"
+              "#define PURR_VIEW_NONE INT32_MIN\n"
+              "// What two of the worlds drawn own, and which of them draws it: the one whose confirmed world is the later. One\n"
+              "// shard's server has handed it to the other, and this machine has heard that from one of them only. In the order of\n"
+              "// their keys, as shown and as confirmed\n"
+              "typedef struct purr_view_two {\n    purr_entity entity;\n    int32_t by;\n} purr_view_two;\n"
+              "static purr_view_two *purr_view_twos[2];\nstatic uint32_t purr_view_two_count[2];\nstatic uint32_t purr_view_two_room[2];\n\n"
               "void purr_frame_shards(const purr_view_worlds *more, uint32_t count)\n{\n"
               "    if (!more) count = 0u;\n"
               "    if (count > PURR_SESSION_VIEWS) count = PURR_SESSION_VIEWS;\n"
               "    for (uint32_t i = 0; i < count; i++) purr_view_more[i] = more[i];\n"
-              "    purr_view_more_count = count;\n}\n\n"
+              "    purr_view_more_count = count;\n"
+              "    purr_view_two_count[0] = purr_view_two_count[1] = 0u; // Until the frame's own world is known (purr_view_find_twos)\n}\n\n"
               "PURR_SHARD_FN const purr_view_worlds *purr_view_of(const int32_t k)\n{\n"
               "    return k < 0 ? &purr_view_home : &purr_view_more[k];\n}\n\n"
               // What views read of a world: its heap, and what it owns
@@ -312,34 +323,79 @@ static void gen_shard_views(gen *g)
               "    purr_view_drawing = k;\n"
               "    purr_shard_use(w, w ? purr_shard_owns_world : NULL, w ? purr_shard_moves_world : NULL);\n"
               "    purr_text_use(w ? (purr_heaps *)(uintptr_t)&w->heap : NULL, &local->heap);\n");
-    if (confirmed) {
+    if (confirmed_heap) {
         sb_put(o, "    const purr_world *verified = v->verified;\n"
                   "    purr_text_use_verified(verified ? &verified->heap : w ? &w->heap : NULL);\n");
     }
     sb_put(o, "}\n\n"
+              // Of the kind views read: as shown, or as confirmed
+              "PURR_SHARD_FN const purr_world *purr_view_at(const int32_t k, const bool sure)\n{\n"
+              "    const purr_view_worlds *v = purr_view_of(k);\n"
+              "    return sure && v->verified ? v->verified : v->current;\n}\n\n"
+              "PURR_SHARD_FN bool purr_view_own(const void *w, const purr_location at)\n{\n"
+              "    return !purr_has_purr_ghost_at(w, at);\n}\n\n"
+              "PURR_SHARD_FN int purr_view_two_order(const void *a, const void *b)\n{\n"
+              "    return purr_entity_compare(((const purr_view_two *)a)->entity, ((const purr_view_two *)b)->entity);\n}\n\n"
+              "// Once the worlds a frame draws are known\n"
+              "PURR_SHARD_FN void purr_view_find_twos(const bool sure)\n{\n"
+              "    purr_view_two_count[sure] = 0u;\n"
+              "    if (!purr_view_more_count) return;\n"
+              "    const purr_entities *tables[PURR_SESSION_VIEWS + 1u];\n    const void *worlds[PURR_SESSION_VIEWS + 1u];\n"
+              "    int32_t at[PURR_SESSION_VIEWS + 1u];\n    uint32_t count = 0u;\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *w = purr_view_at(k, sure);\n        if (!w) continue;\n"
+              "        tables[count] = &w->entities;\n        worlds[count] = w;\n        at[count++] = k;\n    }\n"
+              "    const uint64_t mark = purr_scratch_mark();\n    purr_entity *found;\n"
+              "    const uint32_t n = purr_entities_owned_twice(tables, worlds, count, purr_view_own, &found);\n"
+              "    if (n > purr_view_two_room[sure]) {\n"
+              "        purr_view_two_room[sure] = n * 2u;\n"
+              "        purr_view_twos[sure] = realloc(purr_view_twos[sure], purr_view_two_room[sure] * sizeof(purr_view_two));\n"
+              "        if (!purr_view_twos[sure]) purr_out_of_memory();\n    }\n"
+              "    for (uint32_t i = 0; i < n; i++) {\n"
+              "        int32_t by = PURR_VIEW_NONE;\n        uint32_t latest = 0u;\n"
+              "        for (uint32_t k = 0; k < count; k++) {\n"
+              "            if (!purr_entity_alive(tables[k], found[i]) || purr_has_purr_ghost(worlds[k], found[i])) continue;\n"
+              "            const uint32_t tick = (uint32_t)purr_view_at(at[k], true)->Time.tick; // (The match's clock, which the shards share)\n"
+              "            if (by != PURR_VIEW_NONE && (int32_t)(tick - latest) <= 0) continue;\n"
+              "            by = at[k];\n            latest = tick;\n        }\n"
+              "        purr_view_twos[sure][i] = (purr_view_two){found[i], by};\n    }\n"
+              "    if (n > 1u) qsort(purr_view_twos[sure], n, sizeof(purr_view_two), purr_view_two_order);\n"
+              "    purr_view_two_count[sure] = n;\n    purr_scratch_reset(mark);\n}\n\n"
+              "PURR_SHARD_FN void purr_view_begin(void)\n{\n    purr_view_find_twos(false);\n");
+    if (confirmed) sb_put(o, "    purr_view_find_twos(true);\n");
+    sb_put(o, "}\n\n"
+              "PURR_SHARD_FN int32_t purr_view_two_by(const purr_entity e, const bool sure)\n{\n"
+              "    for (uint32_t from = 0u, to = purr_view_two_count[sure]; from < to;) {\n"
+              "        const uint32_t i = from + (to - from) / 2u;\n"
+              "        const int order = purr_entity_compare(purr_view_twos[sure][i].entity, e);\n"
+              "        if (!order) return purr_view_twos[sure][i].by;\n"
+              "        if (order < 0) from = i + 1u;\n        else to = i;\n    }\n"
+              "    return PURR_VIEW_NONE;\n}\n\n"
+              "// Which world drawn draws an entity: the one that owns it, or the first with a copy. PURR_VIEW_NONE where none has it\n"
+              "PURR_SHARD_FN int32_t purr_view_by(const purr_entity e, const bool sure)\n{\n"
+              "    const int32_t two = purr_view_two_by(e, sure);\n    if (two != PURR_VIEW_NONE) return two;\n"
+              "    int32_t copy = PURR_VIEW_NONE;\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *w = purr_view_at(k, sure);\n"
+              "        if (!w || !purr_entity_alive(&w->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(w, e)) return k;\n"
+              "        if (copy == PURR_VIEW_NONE) copy = k;\n    }\n"
+              "    return copy;\n}\n\n"
+              "// Whether another world than the one drawn now, which `w` is of (or of its confirmed ones), draws an entity `w` has\n"
               "PURR_HELPER bool purr_view_hides(const purr_world *w, const purr_entity e)\n{\n"
-              "    if (!purr_view_more_count || !purr_has_purr_ghost(w, e)) return false;\n"
-              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) { // A world drawn that owns it\n"
-              "        const purr_world *other = purr_view_of(k)->current;\n"
-              "        if (other && other != w && purr_entity_alive(&other->entities, e) && !purr_has_purr_ghost(other, e)) return true;\n"
-              "    }\n"
-              "    for (int32_t k = -1; k < purr_view_drawing; k++) { // ...or the first with a copy\n"
-              "        const purr_world *before = purr_view_of(k)->current;\n"
-              "        if (before && purr_entity_alive(&before->entities, e)) return true;\n    }\n"
-              "    return false;\n}\n\n");
-    // What a view reads of an entity by its handle: the world drawn that owns
-    // it, or the one the view runs on when that has a copy, or the first that has one
+              "    if (!purr_view_more_count) return false;\n"
+              "    const bool sure = w != purr_view_of(purr_view_drawing)->current;\n"
+              "    if (purr_has_purr_ghost(w, e)) return purr_view_by(e, sure) != purr_view_drawing;\n"
+              "    if (!purr_view_two_count[sure]) return false;\n"
+              "    const int32_t two = purr_view_two_by(e, sure);\n"
+              "    return two != PURR_VIEW_NONE && two != purr_view_drawing;\n}\n\n");
+    // What a view reads of an entity by its handle: the world that draws it
     sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_world_of(const purr_world *w, const purr_entity e)\n{\n"
               "    if (!purr_view_more_count || !w) return w;\n"
-              "    const purr_world *copy = NULL;\n"
-              "    if (purr_entity_alive(&w->entities, e)) {\n"
-              "        if (!purr_has_purr_ghost(w, e)) return w;\n        copy = w;\n    }\n"
-              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
-              "        const purr_world *other = purr_view_of(k)->current;\n"
-              "        if (!other || other == w || !purr_entity_alive(&other->entities, e)) continue;\n"
-              "        if (!purr_has_purr_ghost(other, e)) return other;\n"
-              "        if (!copy) copy = other;\n    }\n"
-              "    return copy ? copy : w;\n}\n\n");
+              "    const bool sure = w != purr_view_of(purr_view_drawing)->current;\n"
+              "    if (!purr_view_two_count[sure] && purr_entity_alive(&w->entities, e) && !purr_has_purr_ghost(w, e)) return w;\n"
+              "    const int32_t by = purr_view_by(e, sure);\n"
+              "    return by == PURR_VIEW_NONE ? w : purr_view_at(by, sure);\n}\n\n");
     // Where an entity was a tick ago, for one the world drawn owns and had as a copy then: in the world it came from,
     // which had it itself or has the copy it left there. This one's own copy is as old as the server's last word of it
     sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_before(const purr_world *w, const purr_world *now, const purr_entity e)\n{\n"
@@ -407,39 +463,36 @@ static void gen_shard_views(gen *g)
                   "    const purr_world *at = purr_view_world_of(w, e);\n"
                   "    return purr_entity_exists(&at->entities, e, at->purr_identity_clock);\n}\n\n");
     }
-    // ...and of its place in the hierarchy
+    // ...and of its place in the hierarchy, whose links are on the heap of the world they are read from
     if (prog->hierarchy[0]) {
-        static const char *const reads[] = {"parent_of", "local_to_world", "parent_to_world"};
-        static const char *const types[] = {"purr_entity", "purr_float4x4", "purr_float4x4"};
-        for (int i = 0; i < 3; i++) {
-            sb_printf(o, "PURR_SHARD_FN %s purr_view_%s(const purr_world *w, const purr_entity e)\n{\n"
-                         "    return purr_%s(purr_view_world_of(w, e), e);\n}\n\n", types[i], reads[i], reads[i]);
-        }
-        if (prog->turns_asked[0]) {
-            sb_put(o, "PURR_SHARD_FN purr_quaternion purr_view_parent_turn(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_parent_turn(purr_view_world_of(w, e), e);\n}\n\n"
-                      "PURR_SHARD_FN purr_float3 purr_view_parent_flips(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_parent_flips(purr_view_world_of(w, e), e);\n}\n\n");
-        }
-        // ...and of where a point beside it is (Transform.position)
-        sb_put(o, "PURR_SHARD_FN purr_float3 purr_view_parent_point(const purr_world *w, const purr_entity e, const purr_float3 point)\n{\n"
-                  "    return purr_parent_point(purr_view_world_of(w, e), e, point);\n}\n\n");
-        // ...and of what is under it, where the code asks (hierarchy_codegen.inc, gen_children): its children are in
-        // the world it is in, as an entity in a hierarchy lives with its root
-        if (prog->children_asked[0]) {
-            static const char *const under[] = {"first_child", "next_sibling"};
-            for (int i = 0; i < 2; i++) {
-                sb_printf(o, "PURR_SHARD_FN purr_entity purr_view_%s(const purr_world *w, const purr_entity e)\n{\n"
-                             "    return purr_%s(purr_view_world_of(w, e), e);\n}\n\n", under[i], under[i]);
-            }
-            sb_put(o, "PURR_SHARD_FN int32_t purr_view_child_count(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_child_count(purr_view_world_of(w, e), e);\n}\n\n"
-                      "PURR_SHARD_FN purr_entity purr_view_child_at(const purr_world *w, const purr_entity e, const int32_t index)\n{\n"
-                      "    return purr_child_at(purr_view_world_of(w, e), e, index);\n}\n\n");
-            if (prog->under_asked[0]) {
-                sb_put(o, "PURR_SHARD_FN purr_entity purr_view_next_under(const purr_world *w, const purr_entity root, const purr_entity e, const bool down)\n{\n"
-                          "    return purr_next_under(purr_view_world_of(w, e), root, e, down);\n}\n\n");
-            }
+        // (Of what is under it too, where the code asks (hierarchy_codegen.inc, gen_children): its children are in the
+        // world it is in, as an entity in a hierarchy lives with its root)
+        const bool turns = prog->turns_asked[0], children = prog->children_asked[0], under = children && prog->under_asked[0];
+        const struct {
+            bool asked;
+            const char *type, *name, *params, *args;
+        } reads[] = {
+            {true, "purr_entity", "parent_of", "const purr_entity e", "e"},
+            {true, "purr_float4x4", "local_to_world", "const purr_entity e", "e"},
+            {true, "purr_float4x4", "parent_to_world", "const purr_entity e", "e"},
+            {turns, "purr_quaternion", "parent_turn", "const purr_entity e", "e"},
+            {turns, "purr_float3", "parent_flips", "const purr_entity e", "e"},
+            {true, "purr_float3", "parent_point", "const purr_entity e, const purr_float3 point", "e, point"}, // Where a point beside it is (Transform.position)
+            {children, "purr_entity", "first_child", "const purr_entity e", "e"},
+            {children, "purr_entity", "next_sibling", "const purr_entity e", "e"},
+            {children, "int32_t", "child_count", "const purr_entity e", "e"},
+            {children, "purr_entity", "child_at", "const purr_entity e, const int32_t index", "e, index"},
+            {under, "purr_entity", "next_under", "const purr_entity root, const purr_entity e, const bool down", "root, e, down"},
+        };
+        for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
+            if (!reads[i].asked) continue;
+            sb_printf(o, "PURR_SHARD_FN %s purr_view_%s(const purr_world *w, %s)\n{\n"
+                         "    const purr_world *const at = purr_view_world_of(w, e);\n"
+                         "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                         "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&at->heap;\n"
+                         "    const %s found = purr_%s(at, %s);\n"
+                         "    purr_world_heaps[PURR_IN_MATCH] = match;\n    return found;\n}\n\n",
+                      reads[i].type, reads[i].name, reads[i].params, reads[i].type, reads[i].name, reads[i].args);
         }
     }
 }
@@ -874,12 +927,90 @@ static void shard_hidden_fields(gen *g, const decl *d, const bool put, const int
 // An entity as a record: its size, its handle, archetype and snaps, its scene,
 // each of its components (a sparse one after whether it's there), and its
 // place in a hierarchy. A tree is its root's records and its descendants'.
+// A tree into the world, as another shard has it, in a game where entities go under others. Each entity is in one tree:
+// those of this one come out of the trees they were in here, and what was under one of them here and isn't any more goes
+// (where it went to says so itself: as a tree of its own, or in another). One this shard owns, in a ghost of a tree,
+// stays as it is here with what's under it: it came here since.
+static void gen_shard_take_tree(sb *o, const char *head)
+{
+    sb_put(o, "typedef struct purr_shard_member {\n    purr_entity e;\n    purr_hierarchy_node node;\n"
+              "    uint32_t under, last; // Its parent and its last child, as 1 and where they are in the tree; 0 for none\n"
+              "    bool mine;\n} purr_shard_member;\n\n");
+    sb_put(o, head);
+    sb_put(o, "    purr_shard_member few[8] = {0}, *const m = count > 8u ? calloc(count, sizeof *m) : few;\n    if (!m) purr_out_of_memory();\n"
+              "    // Who is in it, and under whom\n"
+              "    purr_reader peek = *in;\n    bool same = true; // Each is here, linked as it is there: its values are all there is to take\n"
+              "    for (uint32_t i = 0; i < count; i++) {\n"
+              "        const uint32_t size = purr_read_u32(&peek);\n        const uint8_t *record = purr_read_bytes(&peek, size);\n"
+              "        if (!record || size < 16u + PURR_SHARD_LINKS) { if (m != few) free(m); return false; }\n"
+              "        purr_reader key = {record, 16u, 0, false}, links = {record + size - PURR_SHARD_LINKS, PURR_SHARD_LINKS, 0, false};\n"
+              "        m[i].e.birth = purr_read_u64(&key);\n        m[i].e.lineage = purr_read_u64(&key);\n"
+              "        purr_hierarchy_node n;\n        purr_entity *const each[4] = {&n.parent, &n.first, &n.next, &n.previous};\n"
+              "        for (uint32_t k = 0; k < 4u; k++) { each[k]->birth = purr_read_u64(&links); each[k]->lineage = purr_read_u64(&links); }\n"
+              "        uint32_t under = i; // Under the one before it, or under one that one is under\n"
+              "        while (under && !purr_entity_equal(m[under - 1u].e, n.parent)) under = m[under - 1u].under;\n"
+              "        if (purr_entity_is_null(m[i].e) || (i && !under)) { if (m != few) free(m); return false; }\n"
+              "        m[i].under = under;\n"
+              "        const bool here = purr_entity_alive(&w->entities, m[i].e)\n"
+              "            && purr_entity_location(&w->entities, m[i].e).archetype != PURR_ARCHETYPE_NONE;\n"
+              "        m[i].mine = ghost && ((under && m[under - 1u].mine) || (here && !purr_has_purr_ghost(w, m[i].e)));\n"
+              "        if (same) {\n            const purr_hierarchy_node was = purr_hierarchy_get(w, m[i].e);\n"
+              "            same = here && !m[i].mine && !memcmp(&was, &n, sizeof n);\n        }\n    }\n"
+              "    if (root) *root = m[0].e;\n"
+              "    if (!same) {\n"
+              "        for (uint32_t i = 0; i < count; i++) {\n"
+              "            if (!m[i].mine) purr_hierarchy_unlink(w, m[i].e);\n        }\n"
+              "        for (uint32_t i = 0; i < count; i++) { // What's still under one of them is in this tree no more\n"
+              "            while (!m[i].mine) {\n"
+              "                const purr_entity left = purr_hierarchy_get(w, m[i].e).first;\n"
+              "                if (purr_entity_is_null(left)) break;\n"
+              "                purr_hierarchy_unlink(w, left);\n"
+              "                if (purr_entity_alive(&w->entities, left) && purr_has_purr_ghost(w, left)) purr_shard_remove_tree(w, left, true);\n"
+              "            }\n        }\n    }\n"
+              "    bool took = true;\n"
+              "    for (uint32_t i = 0; i < count && took; i++) {\n"
+              "        if (m[i].mine) took = purr_read_bytes(in, purr_read_u32(in)) != NULL;\n"
+              "        else took = purr_shard_take_one(w, in, ghost, source);\n    }\n"
+              "    for (uint32_t i = 0; i < count && took && !same; i++) {\n"
+              "        if (m[i].mine || !m[i].under) continue;\n"
+              "        purr_shard_member *const up = &m[m[i].under - 1u];\n"
+              "        m[i].node.parent = up->e;\n"
+              "        if (up->last) {\n            m[i].node.previous = m[up->last - 1u].e;\n            m[up->last - 1u].node.next = m[i].e;\n"
+              "        } else up->node.first = m[i].e;\n"
+              "        up->last = i + 1u;\n    }\n"
+              "    for (uint32_t i = 0; i < count && took && !same; i++) {\n"
+              "        if (!m[i].mine) purr_hierarchy_put(w, m[i].e, m[i].node);\n    }\n"
+              "    if (m != few) free(m);\n    return took;\n}\n\n");
+}
+
+// The C over each entity of `root`'s tree, `e`, in a game where entities go under others
+#define PURR_SHARD_EACH_OF_TREE "    uint64_t left = purr_shard_tree_links(w);\n" \
+    "    for (purr_entity e = root; !purr_entity_is_null(e); e = purr_shard_tree_next(w, e, root, &left))"
+
 static void gen_shard_records(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const client_codec *codec = &g->value_codec;
     const int ghost = prog->shard_ghost->index;
+    if (prog->hierarchy[0]) {
+        sb_put(o, "// The top of the tree an entity is in, which is the entity itself when it's under nothing: a tree is one shard's, whole\n"
+                  "PURR_HELPER purr_entity purr_shard_top(const purr_world *w, purr_entity e)\n{\n"
+                  "    for (uint64_t left = purr_entity_slots_used(&w->entities); left--;) {\n"
+                  "        const purr_entity up = purr_parent_of(w, e);\n        if (purr_entity_is_null(up)) break;\n        e = up;\n    }\n"
+                  "    return e;\n}\n\n"
+                  "// What comes after `e` in the tree of `root`, each ahead of what's under it, or null after the last. It follows\n"
+                  "// `left` links at most (purr_shard_tree_links), so it ends whatever the links say\n"
+                  "PURR_HELPER purr_entity purr_shard_tree_next(const purr_world *w, purr_entity e, const purr_entity root, uint64_t *left)\n{\n"
+                  "    purr_hierarchy_node n = purr_hierarchy_get(w, e);\n"
+                  "    if (!purr_entity_is_null(n.first)) return (*left)-- ? n.first : (purr_entity){0};\n"
+                  "    while (!purr_entity_equal(e, root) && purr_entity_is_null(n.next)) {\n"
+                  "        if (purr_entity_is_null(n.parent) || !*left) return (purr_entity){0};\n"
+                  "        --*left;\n        e = n.parent;\n        n = purr_hierarchy_get(w, e);\n    }\n"
+                  "    return purr_entity_equal(e, root) || !*left || !(*left)-- ? (purr_entity){0} : n.next;\n}\n\n"
+                  "PURR_HELPER uint64_t purr_shard_tree_links(const purr_world *w) { return (uint64_t)purr_entity_slots_used(&w->entities) * 2u; }\n\n");
+    }
+    if (prog->hierarchy[0]) sb_put(o, "#define PURR_SHARD_LINKS 64u // What an entity is linked to in its tree, a record's last bytes\n\n");
     sb_put(o, "PURR_HELPER void purr_shard_patch(purr_writer *out, const uint32_t at, const uint32_t value)\n{\n"
               "    if (out->overflow || at + 4u > out->size) return;\n"
               "    for (uint32_t k = 0; k < 4u; k++) out->data[at + k] = (uint8_t)(value >> (8u * k));\n}\n\n");
@@ -921,7 +1052,7 @@ static void gen_shard_records(gen *g)
         sb_put(o, "        break;\n    }\n");
     }
     sb_put(o, "    default: break;\n    }\n");
-    if (prog->hierarchy[0]) {
+    if (prog->hierarchy[0]) { // Last, for purr_shard_take_tree to find
         sb_put(o, "    const purr_hierarchy_node node = purr_hierarchy_get(w, e);\n"
                   "    const purr_entity links[4] = {node.parent, node.first, node.next, node.previous};\n"
                   "    for (uint32_t k = 0; k < 4u; k++) { purr_write_u64(out, links[k].birth); purr_write_u64(out, links[k].lineage); }\n");
@@ -932,14 +1063,7 @@ static void gen_shard_records(gen *g)
     sb_put(o, "PURR_HELPER void purr_shard_put_tree(purr_writer *out, const purr_world *w, const purr_entity root)\n{\n"
               "    const uint32_t at = out->size;\n    purr_write_u32(out, 0u);\n    uint32_t count = 0;\n");
     if (prog->hierarchy[0]) {
-        sb_put(o, "    purr_entity e = root;\n    uint64_t left = (uint64_t)purr_entity_slots_used(&w->entities) + 1u;\n"
-                  "    while (!purr_entity_is_null(e) && left--) {\n"
-                  "        purr_shard_put_one(out, w, e);\n        count++;\n"
-                  "        purr_hierarchy_node n = purr_hierarchy_get(w, e);\n"
-                  "        if (!purr_entity_is_null(n.first)) { e = n.first; continue; }\n"
-                  "        while (!purr_entity_equal(e, root) && purr_entity_is_null(n.next)) {\n"
-                  "            e = n.parent;\n            n = purr_hierarchy_get(w, e);\n        }\n"
-                  "        e = purr_entity_equal(e, root) ? (purr_entity){0} : n.next;\n    }\n");
+        sb_put(o, PURR_SHARD_EACH_OF_TREE " {\n        purr_shard_put_one(out, w, e);\n        count++;\n    }\n");
     } else {
         sb_put(o, "    purr_shard_put_one(out, w, root);\n    count++;\n");
     }
@@ -983,7 +1107,8 @@ static void gen_shard_records(gen *g)
     // Taking a record into the world: the entity here as another shard has it,
     // a ghost of `source` or this shard's own. False for bytes that aren't one,
     // changing nothing. One this shard owns isn't overwritten by a ghost of it.
-    sb_put(o, "PURR_HELPER bool purr_shard_take_one(purr_world *w, purr_reader *in, const bool ghost, const int32_t source)\n{\n"
+    sb_put(o, "PURR_HELPER void purr_shard_mark_one(purr_world *w, purr_entity e, bool ghost, int32_t source);\n\n"
+              "PURR_HELPER bool purr_shard_take_one(purr_world *w, purr_reader *in, const bool ghost, const int32_t source)\n{\n"
               "    const uint32_t size = purr_read_u32(in);\n"
               "    if (in->failed || size > in->size - in->at) return false;\n"
               "    purr_reader r = {in->data + in->at, size, 0, false};\n    in->at += size;\n"
@@ -1003,6 +1128,7 @@ static void gen_shard_records(gen *g)
         }
         // Read every value first, so bytes that aren't a record change nothing
         sb release = {0};
+        bool predicted = false;
         for (int c = 0; c < prog->components.count; c++) {
             if (!arch_stores(g, a, c) || c == ghost) continue;
             const decl *d = prog->components.items[c];
@@ -1011,16 +1137,23 @@ static void gen_shard_records(gen *g)
             if (comp_sparse(g, c)) sb_printf(o, "        p%d = purr_read_u8(&r);\n        if (p%d > 1u) r.failed = true;\n", c, c);
             sb_printf(o, "        if (p%d && !r.failed && !purr_client_get%d(&r, &v%d, PURR_IN_MATCH, 0, &budget)) r.failed = true;\n", c, id, c);
             shard_hidden_fields(g, d, false, c);
+            // What isn't predicted is this world's to say, whatever the one it came from has
+            if (d == prog->predict_far) {
+                sb_printf(o, "        const bool far = purr_has_purr_far(w, e), stood = p%d && !far && purr_entity_location(&w->entities, e).archetype != PURR_ARCHETYPE_NONE;\n"
+                             "        p%d = far;\n", c, c);
+                predicted = true;
+            }
             for (int k = 0; k < d->fields.count; k++) { // What meant something on the shard it came from alone
                 if (d->fields.items[k].native) sb_printf(o, "        v%d.%s = 0;\n", c, field_cname(&d->fields.items[k]));
             }
             if (decl_has_text(d)) sb_printf(&release, " purr_release_%s(&v%d, PURR_IN_MATCH);", type_cname(d), c);
         }
         if (prog->hierarchy[0]) {
-            sb_put(o, "        purr_hierarchy_node node;\n        purr_entity *const links[4] = {&node.parent, &node.first, &node.next, &node.previous};\n"
-                      "        for (uint32_t k = 0; k < 4u; k++) { links[k]->birth = purr_read_u64(&r); links[k]->lineage = purr_read_u64(&r); }\n");
+            sb_put(o, "        purr_read_bytes(&r, PURR_SHARD_LINKS); // Its tree's (purr_shard_take_tree)\n");
         }
         sb_printf(o, "        if (r.failed || r.at != r.size) {%s return false; }\n", release.data ? release.data : "");
+        // It stood still in that shard's predicted ticks, and went on in this one's
+        if (predicted) sb_printf(o, "        if (stood) {%s purr_shard_mark_one(w, e, ghost, source); return true; }\n", release.data ? release.data : "");
         // Its slot: this entity here already, or made it (another in it goes first)
         sb_printf(o, "        purr_location loc = purr_entity_location(&w->entities, e);\n"
                      "        if (loc.archetype != PURR_ARCHETYPE_NONE && loc.archetype != %du) {\n"
@@ -1050,21 +1183,24 @@ static void gen_shard_records(gen *g)
         }
         sb_printf(o, "        %s = ghost ? 1u : 0u;\n        purr_ghost gv = {ghost ? source : 0};\n        %s;\n",
                   presence_cell(g, "w", a, ghost, "row", true), comp_put(g, "w", a, ghost, "row", "gv"));
-        if (prog->hierarchy[0]) sb_put(o, "        purr_hierarchy_put(w, e, node);\n");
         sb_put(o, "        purr_entity_set_snaps(&w->entities, e, snaps);\n        return true;\n    }\n");
     }
     sb_put(o, "    default: return false;\n    }\n}\n\n");
 
-    sb_put(o, "PURR_HELPER bool purr_shard_take_tree(purr_world *w, purr_reader *in, const bool ghost, const int32_t source,\n"
-              "                                      purr_entity *root)\n{\n"
-              "    const uint32_t count = purr_read_u32(in);\n"
-              "    if (in->failed || !count || count > (in->size - in->at) / 20u) return false;\n"
-              "    for (uint32_t i = 0; i < count; i++) {\n"
-              "        if (i == 0 && root) { // Its handle, ahead of reading it\n"
-              "            purr_reader peek = *in;\n            purr_read_u32(&peek);\n"
-              "            root->birth = purr_read_u64(&peek);\n            root->lineage = purr_read_u64(&peek);\n        }\n"
-              "        if (!purr_shard_take_one(w, in, ghost, source)) return false;\n    }\n"
-              "    return true;\n}\n\n");
+    const char *const tree_head = "PURR_HELPER bool purr_shard_take_tree(purr_world *w, purr_reader *in, const bool ghost, const int32_t source,\n"
+                                  "                                      purr_entity *root)\n{\n"
+                                  "    const uint32_t count = purr_read_u32(in);\n"
+                                  "    if (in->failed || !count || count > (in->size - in->at) / 20u) return false;\n";
+    if (prog->hierarchy[0]) gen_shard_take_tree(o, tree_head);
+    else {
+        sb_put(o, tree_head);
+        sb_put(o, "    for (uint32_t i = 0; i < count; i++) {\n"
+                  "        if (i == 0 && root) { // Its handle, ahead of reading it\n"
+                  "            purr_reader peek = *in;\n            purr_read_u32(&peek);\n"
+                  "            root->birth = purr_read_u64(&peek);\n            root->lineage = purr_read_u64(&peek);\n        }\n"
+                  "        if (!purr_shard_take_one(w, in, ghost, source)) return false;\n    }\n"
+                  "    return true;\n}\n\n");
+    }
     // An entity becoming a ghost of `source` (it went there, and what's near
     // here is copies), or this shard's own again
     sb_put(o, "PURR_HELPER void purr_shard_mark_one(purr_world *w, const purr_entity e, const bool ghost, const int32_t source)\n{\n"
@@ -1091,14 +1227,7 @@ static void gen_shard_records(gen *g)
     sb_put(o, "    default: break;\n    }\n}\n\n");
     sb_put(o, "PURR_HELPER void purr_shard_mark_tree(purr_world *w, const purr_entity root, const bool ghost, const int32_t source)\n{\n");
     if (prog->hierarchy[0]) {
-        sb_put(o, "    purr_entity e = root;\n    uint64_t left = (uint64_t)purr_entity_slots_used(&w->entities) + 1u;\n"
-                  "    while (!purr_entity_is_null(e) && left--) {\n"
-                  "        purr_shard_mark_one(w, e, ghost, source);\n"
-                  "        purr_hierarchy_node n = purr_hierarchy_get(w, e);\n"
-                  "        if (!purr_entity_is_null(n.first)) { e = n.first; continue; }\n"
-                  "        while (!purr_entity_equal(e, root) && purr_entity_is_null(n.next)) {\n"
-                  "            e = n.parent;\n            n = purr_hierarchy_get(w, e);\n        }\n"
-                  "        e = purr_entity_equal(e, root) ? (purr_entity){0} : n.next;\n    }\n}\n\n");
+        sb_put(o, PURR_SHARD_EACH_OF_TREE " purr_shard_mark_one(w, e, ghost, source);\n}\n\n");
     } else {
         sb_put(o, "    purr_shard_mark_one(w, root, ghost, source);\n}\n\n");
     }

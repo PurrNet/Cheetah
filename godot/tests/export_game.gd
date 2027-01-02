@@ -101,7 +101,7 @@ func _initialize() -> void:
 		else:
 			var files := Array(DirAccess.get_files_at(linux.folder))
 			files.sort()
-			for w in ["game.so", "libpurr_embed.so", "godot.json", "made-by"]:
+			for w in ["game.so", "libpurr_embed.so", "made-by"]:
 				if not w in files:
 					failures.append("the staged Linux export lacks %s: it has %s" % [w, ", ".join(files)])
 				elif w.ends_with(".so") and FileAccess.get_file_as_bytes(str(linux.folder).path_join(w)).slice(0, 4) != PackedByteArray([0x7f, 0x45, 0x4c, 0x46]):
@@ -127,10 +127,12 @@ func _initialize() -> void:
 	if staged.error != "":
 		failures.append(staged.error)
 	else:
-		var files := Array(DirAccess.get_files_at(staged.folder))
+		var files := PurrExport._beside(staged.folder)
 		files.sort()
 		var ext: String = {"Windows": "dll", "macOS": "dylib"}.get(OS.get_name(), "so")
-		var want := ["godot.json", "made-by", "schema.json", "game." + ext, ("purr_embed.%s" if ext == "dll" else "libpurr_embed.%s") % ext]
+		if not FileAccess.file_exists(str(staged.bundled_files.get("godot.json", ""))):
+			failures.append("the staged export has no godot.json for its pack")
+		var want := ["made-by", "game." + ext, ("purr_embed.%s" if ext == "dll" else "libpurr_embed.%s") % ext]
 		for w in want:
 			if not w in files:
 				failures.append("the staged export lacks %s: it has %s" % [w, ", ".join(files)])
@@ -142,6 +144,8 @@ func _initialize() -> void:
 		var apart := Array(DirAccess.get_files_at(ProjectSettings.globalize_path(PurrExport.WINDOWS_DATA)))
 		if wrong != "" or apart.any(func(f: String) -> bool: return f.ends_with(".dll")) or files.any(func(f: String) -> bool: return not f.ends_with(".dll") and not f in apart):
 			failures.append("a Windows export's files beside its libraries: %s%s, of %s" % [wrong, ", ".join(apart), ", ".join(files)])
+		# An export has it in its pack, and the player run next has none
+		DirAccess.copy_absolute(str(staged.bundled_files["godot.json"]), str(staged.folder).path_join("godot.json"))
 		if failures.is_empty():
 			print("desktop staged: %s in %s" % [", ".join(files), staged.folder])
 

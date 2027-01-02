@@ -45,19 +45,8 @@ system Answers_Places(mut Answers answers)
     int NextNext = Answers_Next();
     answers.row[at3] = NextNext;
     answers.row[at2] = NextNext;
-    {
-        var at4 = i;
-        mut var one = answers.row[at4];
-        Answers_Add(one, 5);
-        answers.row[at4] = one;
-    }
-    {
-        var at5 = Answers_Next();
-        mut var one2 = answers.row[at5];
-        var tested = Answers_Find(i, out one2);
-        answers.row[at5] = one2;
-        if (tested) i = 2;
-    }
+    Answers_Add(answers.row[i], 5);
+    if (Answers_Find(i, out answers.row[Answers_Next()])) i = 2;
     for (mut int n = 3; n-- > 0; ) answers.hp += n;
     mut List<int> local = [1, 2, 3];
     foreach (var n in local)

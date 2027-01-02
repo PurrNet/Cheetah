@@ -1,0 +1,463 @@
+// This machine's own code reads what it kept of the match's in a loop, where the match may have it no more: that's said where the
+// loop reads it, and not where it doesn't (objects_kept_loops_test.c). Each view reads it another way
+shared struct Lid { int size; }
+
+shared struct Box
+{
+    int x;
+    Lid lid;
+    List<int> list;
+
+    int Total(bool go, int rounds)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < rounds; i++) { if (go) sum += x; }
+        return sum;
+    }
+
+    int Whole(int rounds)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < rounds; i++) sum += x;
+        return sum;
+    }
+}
+
+singleton State
+{
+    int step;
+    int last;
+    Box? box;
+}
+
+component Mark
+{
+    int id;
+    local int seen;
+}
+
+component Dot { int id; }
+
+local singleton Ui
+{
+    List<int> many;
+    Box? kept;
+    bool own;    // It's one of this machine's instead
+    bool go;     // The loops read it
+    int rounds;  // ...as those do that go round this often
+    List<int> list;
+    Map<int, int> map;
+    int[2] two;
+    int[38] sums;
+    Box? none;   // There's never one
+}
+
+event(EarlySpawned) Setup(with Main, mut State state)
+{
+    for (int i = 0; i < 40; i++) Spawn(Dot { id = i + 1 });
+    state.box = Box { x = 3, lid = Lid { size = 4 }, list = [1, 2] };
+}
+
+system Go(mut State state)
+{
+    state.step += 1;
+    if (state.step == state.last) state.box = null;
+}
+
+// Every other tick, when the loops are to read it, there are three
+[After(Go)] system Marks(State state, query(with Mark) marks)
+{
+    if (state.step % 2 == 0) { for (int i = 0; i < 3; i++) Spawn(Mark { id = i + 2 }); }
+    else { foreach (var one in marks) one.entity.Destroy(); }
+}
+
+view Keep(State state, mut Ui ui)
+{
+    if (ui.own) ui.kept = Box { x = 3, lid = Lid { size = 4 }, list = [1, 2] };
+    else if (state.box is Box box) ui.kept = box;
+    if (ui.many.count == 0) { for (int i = 0; i < 40; i++) { ui.many.Add(i + 1); local Spawn(Dot { id = i + 1 }); } }
+    ui.list.Clear();
+    ui.map.Clear();
+    ui.rounds = ui.go ? 2 : 0;
+    for (int i = 0; i < 2; i++)
+    {
+        ui.two[i] = ui.go ? 1 : 0;
+        if (ui.go) { ui.list.Add(i + 1); ui.map[i] = i + 1; }
+    }
+}
+
+[After(Keep)] view Asks(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (ui.go) sum += r.x; }
+        ui.sums[0] = sum;
+    }
+}
+
+[After(Keep)] view Rounds(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < ui.rounds; i++) sum += r.x;
+        ui.sums[1] = sum;
+    }
+}
+
+[After(Keep)] view While(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        mut int left = ui.rounds;
+        while (left > 0) { left -= 1; sum += r.x; }
+        ui.sums[2] = sum;
+    }
+}
+
+[After(Keep)] view Bound(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; ui.go && i < r.x; i++) sum += 2;
+        ui.sums[3] = sum;
+    }
+}
+
+[After(Keep)] view Leaves(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (!ui.go) break; sum += r.x; }
+        ui.sums[4] = sum;
+    }
+}
+
+[After(Keep)] view Inside(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 1; i++) { for (int k = 0; k < ui.rounds; k++) sum += r.x; }
+        ui.sums[5] = sum;
+    }
+}
+
+[After(Keep)] view Around(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < ui.rounds; i++) { for (int k = 0; k < 1; k++) sum += r.x; }
+        ui.sums[6] = sum;
+    }
+}
+
+[After(Keep)] view Listed(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        foreach (var one in ui.list) sum += one * r.x;
+        ui.sums[7] = sum;
+    }
+}
+
+[After(Keep)] view Mapped(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        foreach (var one in ui.map) sum += one.value * r.x;
+        ui.sums[8] = sum;
+    }
+}
+
+[After(Keep)] view Fixed(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        foreach (var one in ui.two) { if (one > 0) sum += r.x; }
+        ui.sums[9] = sum;
+    }
+}
+
+[After(Keep)] view Lids(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (ui.go) sum += r.lid.size; }
+        ui.sums[10] = sum;
+    }
+}
+
+[After(Keep)] view Elements(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (ui.go) sum += r.list[i]; }
+        ui.sums[11] = sum;
+    }
+}
+
+[After(Keep)] view Counts(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (ui.go) sum += r.list.count; }
+        ui.sums[12] = sum;
+    }
+}
+
+int Sum(Box r, bool go)
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) { if (go) sum += r.x; }
+    return sum;
+}
+
+[After(Keep)] view Asked(mut Ui ui) { if (ui.kept is Box r) ui.sums[13] = Sum(r, ui.go); }
+
+[After(Keep)] view Methods(mut Ui ui) { if (ui.kept is Box r) ui.sums[14] = r.Total(ui.go, 2); }
+
+[After(Keep)] view Wholes(mut Ui ui) { if (ui.kept is Box r) ui.sums[15] = r.Whole(ui.rounds); }
+
+[After(Keep)] view Either(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (!ui.go || r.x == 0) sum += 1; }
+        ui.sums[16] = sum;
+    }
+}
+
+[After(Keep)] view Picks(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) sum += ui.go ? r.x : 1;
+        ui.sums[17] = sum;
+    }
+}
+
+[After(Keep)] view Kinds(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            switch (ui.go ? 1 : 0)
+            {
+                case 1: sum += r.x; break;
+                default: sum += 1; break;
+            }
+        }
+        ui.sums[18] = sum;
+    }
+}
+
+int Down(mut int left) { left -= 1; return left; }
+
+// Whether it goes round can't be asked twice
+[After(Keep)] view Asking(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        mut int left = ui.rounds + 1;
+        while (Down(left) > 0) sum += r.x;
+        ui.sums[19] = sum;
+    }
+}
+
+// Two of its fields, and one that's always read
+[After(Keep)] view Fields(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < ui.rounds; i++) { if (i > 0) sum += r.lid.size; sum += r.x; }
+        ui.sums[20] = sum;
+    }
+}
+
+[After(Keep)] view Returns(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[21] = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            if (!ui.go) return;
+            ui.sums[21] += r.x;
+        }
+    }
+}
+
+// With no loop around it
+[After(Keep)] view Both(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[22] = 0;
+        if (ui.go && r.x > 0) ui.sums[22] = 6;
+    }
+}
+
+[After(Keep)] view Rows(query(with Mark) marks, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[23] = 0;
+        foreach (var one in marks) ui.sums[23] += r.x;
+    }
+}
+
+[After(Keep)] view Finds(query(Mark mark) marks, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[24] = 0;
+        foreach (var one in marks) { if (one.mark.id == r.x) ui.sums[24] += 6; }
+    }
+}
+
+[After(Keep)] view Parts(query(mut Mark mark) marks, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        foreach (var one in marks) one.mark.seen = ui.rounds > 1 && one.mark.id > r.x ? r.x : 1;
+        ui.sums[25] = 0;
+        foreach (var one in marks) ui.sums[25] += one.mark.seen;
+    }
+}
+
+[After(Keep)] view Goes(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++) { if (ui.go) { foreach (var one in r.list) sum += one; } }
+        ui.sums[26] = sum;
+    }
+}
+
+[After(Keep)] view Any(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        bool any = ui.list.Any(one) { return one == r.x - 1; };
+        ui.sums[27] = any ? 6 : 0;
+    }
+}
+
+// Found by a key, where there are many
+[After(Keep)] view Dots(query(Dot dot) dots, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[28] = 0;
+        if (ui.go) { foreach (var one in dots) { if (one.dot.id == r.x) ui.sums[28] += 6; } }
+    }
+}
+
+[After(Keep)] view Own(query(local Dot dot) dots, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[29] = 0;
+        if (ui.go) { foreach (var one in dots) { if (one.dot.id == r.x) ui.sums[29] += 6; } }
+    }
+}
+
+[After(Keep)] view Near(query(local Dot dot) dots, mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[30] = 0;
+        if (ui.go) { foreach (var one in dots) { if (one.dot.id > r.lid.size - 2 && one.dot.id < r.lid.size) ui.sums[30] += 6; } }
+    }
+}
+
+[After(Keep)] view Many(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        ui.sums[31] = 0;
+        if (ui.go) { indexed foreach (var one in ui.many) { if (one == r.x) ui.sums[31] += 6; } }
+    }
+}
+
+// A `try` in what reads it, which can leave before that does
+enum Why { No }
+
+int One(bool go) fails Why { if (!go) fail Why.No; return 1; }
+
+int Times(int a, int b) { return a * b; }
+
+int Tries(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) sum += (try One(go)) * r.x;
+    return sum;
+}
+
+int Hands(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) sum += Times(try One(go), r.x);
+    return sum;
+}
+
+int Places(Box r, bool go) fails Why
+{
+    mut int[4] at = default;
+    for (int i = 0; i < 2; i++) at[r.x] = try One(go);
+    return at[3] * 6;
+}
+
+int Tests(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < 2; i++) { if ((try One(go)) * r.x > 0) sum += 3; }
+    return sum;
+}
+
+int Turns(Box r, bool go) fails Why
+{
+    mut int sum = 0;
+    for (int i = 0; i < (try One(go)) * r.x; i++) sum += 2;
+    return sum;
+}
+
+[After(Keep)] view TryIn(mut Ui ui) { if (ui.kept is Box r) ui.sums[32] = Tries(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryArgument(mut Ui ui) { if (ui.kept is Box r) ui.sums[33] = Hands(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryIndex(mut Ui ui) { if (ui.kept is Box r) ui.sums[34] = Places(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryTest(mut Ui ui) { if (ui.kept is Box r) ui.sums[35] = Tests(r, ui.go) ?? 0; }
+
+[After(Keep)] view TryBound(mut Ui ui) { if (ui.kept is Box r) ui.sums[36] = Turns(r, ui.go) ?? 0; }
+
+scene Main { }
+
+// ...as what's written where there's nothing to write it to, which outside of a loop says it too
+[After(Keep)] view Writes(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        for (int i = 0; i < 2; i++) { if (ui.go) ui.none!.x = r.x; }
+    }
+}

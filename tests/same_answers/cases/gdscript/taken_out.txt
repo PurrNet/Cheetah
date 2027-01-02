@@ -1,0 +1,319 @@
+### MinBoxOn
+class Box:
+	var n := 0
+	func take(a: Box) -> void:
+		a.n = 7
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func pick() -> Box:
+	i = 1
+	return rows[i]
+func go() -> void:
+	pick().take(rows[i])
+	print("MinBoxOn ", rows[0].n)
+
+### MinBoxArg
+class Box:
+	var n := 0
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: Box, b: int, c: int) -> void:
+	a.n = 7
+func go() -> void:
+	take(rows[i], i, bump())
+	print("MinBoxArg ", rows[0].n)
+
+### MinBoxSide
+class Box:
+	var n := 0
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: Box, c: int) -> void:
+	a.n = 7
+func go() -> void:
+	take(rows[i], i + bump())
+	print("MinBoxSide ", rows[0].n)
+
+### MinPackedOn
+class Box:
+	var n := 0
+	func take(a: PackedInt32Array) -> void:
+		a.append(7)
+var rows: Array[PackedInt32Array] = [PackedInt32Array([1]), PackedInt32Array([1])]
+var i := 0
+func pick() -> Box:
+	i = 1
+	return Box.new()
+func go() -> void:
+	pick().take(rows[i])
+	print("MinPackedOn ", rows[0].size())
+
+### MinPackedArg
+var rows: Array[PackedInt32Array] = [PackedInt32Array([1]), PackedInt32Array([1])]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: PackedInt32Array, b: int, c: int) -> void:
+	a.append(7)
+func go() -> void:
+	take(rows[i], i, bump())
+	print("MinPackedArg ", rows[0].size())
+
+### MinPackedSide
+var rows: Array[PackedInt32Array] = [PackedInt32Array([1]), PackedInt32Array([1])]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: PackedInt32Array, c: int) -> void:
+	a.append(7)
+func go() -> void:
+	take(rows[i], i + bump())
+	print("MinPackedSide ", rows[0].size())
+
+### MinListOn
+class Box:
+	var xs: Array[int] = []
+	func take(a: Array[int]) -> void:
+		a.append(7)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func pick() -> Box:
+	i = 1
+	return rows[i]
+func go() -> void:
+	pick().take(rows[i].xs)
+	print("MinListOn ", rows[0].xs.size())
+
+### MinListArg
+class Box:
+	var xs: Array[int] = []
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: Array[int], b: int, c: int) -> void:
+	a.append(7)
+func go() -> void:
+	take(rows[i].xs, i, bump())
+	print("MinListArg ", rows[0].xs.size())
+
+### MinListSide
+class Box:
+	var xs: Array[int] = []
+var rows: Array[Box] = [Box.new(), Box.new()]
+var i := 0
+func bump() -> int:
+	i = 1
+	return 0
+func take(a: Array[int], c: int) -> void:
+	a.append(7)
+func go() -> void:
+	take(rows[i].xs, i + bump())
+	print("MinListSide ", rows[0].xs.size())
+
+### PopIndex
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[-1] = a.pop_back()
+	print("PopIndex ", a)
+
+### PopCompound
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[-1] += a.pop_back()
+	print("PopCompound ", a)
+
+### PopInsert
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b.insert(-1, a.pop_front())
+	print("PopInsert ", a)
+
+### PopInsertDirect
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	a.insert(-1, a.pop_front())
+	print("PopInsertDirect ", a)
+
+### PopPrint
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	print("PopPrint ", b, " ", a.pop_back())
+	print("PopPrint ", a)
+
+### PopText
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	var r := str(b,a.pop_back())
+	print("PopText ", a, " ", r)
+
+### PopPlus
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	var r := b + [a.pop_back()]
+	print("PopPlus ", a, " ", r)
+
+### PopIndexBoth
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[b.size()-2] = a.pop_back()
+	print("PopIndexBoth ", a)
+
+### PopIndexBothAdd
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[b.size()-2] += a.pop_back()
+	print("PopIndexBothAdd ", a)
+
+### PopIndexSize
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[b.size()-1] = a.pop_back()
+	print("PopIndexSize ", a)
+
+### PopIndexSizeAdd
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[b.size()-1] += a.pop_back()
+	print("PopIndexSizeAdd ", a)
+
+### PopLoop
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	for v in b.duplicate():
+		if a.size() == 3:
+			b[-1] = a.pop_back()
+	print("PopLoop ", a)
+
+### SmallAppend
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+func invert() -> int:
+	a.reverse()
+	return 0
+func go() -> void:
+	var b := a
+	b[0].append(invert())
+	print("SmallAppend ", a[0], " ", a[1])
+
+### SmallIndex
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+func invert() -> int:
+	a.reverse()
+	return 0
+func go() -> void:
+	var b := a
+	b[0][invert()] += 5
+	print("SmallIndex ", a[0], " ", a[1])
+
+### SmallHas
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+func invert() -> int:
+	a.reverse()
+	return 0
+func go() -> void:
+	var b := a
+	var r := b[0].has(invert())
+	print("SmallHas ", a[0], " ", a[1], " ", r)
+
+### SmallRemove
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+func invert() -> int:
+	a.reverse()
+	return 0
+func go() -> void:
+	var b := a
+	b[0].remove_at(invert())
+	print("SmallRemove ", a[0], " ", a[1])
+
+### SmallPlus
+var a: Array[int] = [1]
+func extend() -> Array[int]:
+	a.append(2)
+	return [3]
+func go() -> void:
+	var b := a
+	print("SmallPlus ", b + extend())
+
+### SmallCopy
+func go() -> void:
+	var a: Array[int] = [1]
+	var b: PackedInt32Array = a
+	b.append(2)
+	print("SmallCopy ", a.size())
+
+### SmallLocal
+func go() -> void:
+	var a: Array[int] = [1]
+	var b := a
+	b += [2]
+	print("SmallLocal ", a.size())
+
+### SmallRfind
+func go() -> void:
+	var a: Array[PackedInt32Array] = [PackedInt32Array()]
+	print("SmallRfind ", a.rfind(a[0],-2))
+
+### SmallGuard
+var a: Array[int] = [1]
+func update() -> bool:
+	a[0] = 2
+	return true
+func go() -> void:
+	match a:
+		[var x] when update():
+			print("SmallGuard ", x)
+
+### SmallMatch
+func go() -> void:
+	var a: Array[int] = [1]
+	match a:
+		var x:
+			x.append(2)
+	print("SmallMatch ", a.size())
+
+### SmallOn
+class Box:
+	var n := 0
+	func hit(x: Box) -> void:
+		x.n += 1
+var a: Array[Box] = [Box.new(),Box.new()]
+var i := 0
+func pick() -> Box:
+	i = 1
+	return a[1]
+func go() -> void:
+	pick().hit(a[i])
+	print("SmallOn ", a[0].n)
+
+### SmallArg
+var a: Array[PackedInt32Array] = [PackedInt32Array(),PackedInt32Array()]
+var i := 0
+func next() -> int:
+	i = 1
+	return 0
+func add(x: PackedInt32Array, n: int) -> void:
+	x.append(n)
+func go() -> void:
+	add(a[i], i+next())
+	print("SmallArg ", a[0].size())

@@ -45,6 +45,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -80,3 +82,5 @@ local singleton GodotActions
     // Input.is_action_pressed("ui_accept") (character3d.gd line 14)
     [Gather] bool action1;
 }
+
+// plain values: 

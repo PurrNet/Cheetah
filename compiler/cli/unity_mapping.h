@@ -9,7 +9,7 @@
 //   {
 //     "source": [lines of the package's Purr that a Unity project alone compiles],
 //     "components": {
-//       "Box3D.Body": {"hidden": ["stepPosition"]},
+//       "Box3D.Body": {"hidden": ["stepPosition", "earlyCenter?"]},
 //       "Box2D.BoxMade": {"hidden": true},
 //       "Box3D.Box": {"scaled": {"size": "absScale", "offset": "scale"}, "shape": {"box": "size", "center": "offset"}},
 //       "Box3D.Part": {"part": {"of": "of", "body": "Box3D.Body"}},
@@ -22,7 +22,8 @@
 // fields are its package's own without saying so: no C# field, never authored or baked.
 //
 // - "hidden" fields are the package's own: not shown, authored or baked. A component "hidden": true isn't one a
-//   GameObject is given in Unity (no Add Component entry), and isn't baked.
+//   GameObject is given in Unity (no Add Component entry), and isn't baked. A field named with a ? after it is one that
+//   only some games have (a #if in the package's Purr): it may be missing, as no other may.
 // - "scaled" fields are relative to the GameObject's scale in the world, as Unity's colliders' sizes are: baked times
 //   it, shown in Play divided by it. By `scale` and `absScale` (each axis, with its sign or without), `largestScale`,
 //   `largestScaleXY`, `largestScaleXZ`, `scaleX`, `scaleY` and `scaleZ`.
@@ -78,7 +79,7 @@ typedef struct unity_component_rules {
     char *file;      // The unity.json it's in, for what's said of it
     char *name;      // The component's Purr name: "Box3D.Box"
     bool hidden;     // The package's own: no GameObject is given it in Unity
-    char **hidden_fields;
+    char **hidden_fields; // (As the file has them, with their ?)
     int hidden_count;
     unity_scaled *scaled;
     int scaled_count;
@@ -136,7 +137,8 @@ unity_scale unity_field_scale(const unity_component_rules *r, const char *field)
 bool unity_field_read_back(const unity_component_rules *r, const char *field);
 bool unity_field_point(const unity_component_rules *r, const char *field);
 
-// The fields a component's rules name, to check they're its: up to `capacity` into `out`; how many.
+// The fields a component's rules name, to check they're its, without those only some games have: up to `capacity` into
+// `out`; how many.
 int unity_rules_fields(const unity_component_rules *r, const char **out, int capacity);
 
 // The name of a scale as unity.json and the C# say it ("absScale"), or NULL for none.

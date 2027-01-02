@@ -29,14 +29,11 @@ game/plain/ray: differs: #216
 3d/slides/no_material: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/ramp_35: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/ramp_45: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
-3d/slides/combine_average: differs: Friction Combine isn't read. The page says so
-3d/slides/combine_multiply: differs: Friction Combine isn't read. The page says so
-3d/slides/combine_maximum: differs: Friction Combine isn't read. The page says so
+3d/slides/combine_average: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_minimum: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_multiply: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
+3d/slides/combine_maximum: differs: a box slides twice as far as in Unity, whose default friction brakes a face twice: Unity's own, and gone with Improved Patch Friction on
 3d/slides/static_friction: differs: Static Friction isn't read. The page says so
-3d/bounces/combine_average: differs: Bounce Combine isn't read. The page says so
-3d/bounces/combine_minimum: differs: Bounce Combine isn't read. The page says so
-3d/bounces/combine_multiply: differs: Bounce Combine isn't read. The page says so
-3d/bounces/one_material: differs: Bounce Combine isn't read. The page says so
 3d/kinematic/carries: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/turntable: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/by_transform: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
@@ -49,11 +46,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 2d/sent/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
 2d/sent/moved_against_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
 3d/told/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
-2d/told/values: differs: a body's center of mass reads as nothing in its first tick
-3d/told/values: differs: a body's center of mass reads as nothing in its first tick
-2d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
-3d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
-2d/masses/auto: differs: a body's center of mass reads as nothing in its first tick
 2d/told/rotation: differs: a Rigidbody2D's rotation goes round at 180. The page says so
 2d/pushed/frozen_on_a_slope: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
 2d/scaled/polygon_even: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
@@ -166,6 +158,7 @@ game/transitions/interrupted_destination_unordered: differs: as B's own way inte
 game/transitions/interrupted_destinationthensource: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
 game/transitions/interrupted_destinationthensource_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
 game/transitions/interrupted_sourcethendestination: differs: Current State Then Next State, ordered: Next State's way interrupts, and Unity's doesn't
+game/transitions/no_write_defaults_hand: differs: Write Defaults off: what a state doesn't move goes back to where the scene has it. The build warns of it
 game/blends/simpledirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise
 game/blends/simpledirectional2d_outside: differs: a 2D directional blend tree weighs its clips otherwise
 game/blends/freeformdirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise
@@ -185,5 +178,4 @@ game/waits/start: refused: PCS0506
 # Games and numbers
 game/games/door_for_all: differs: a trigger with no body hears the floor and its own door. The page says so
 game/games/nearest_kept: refused: PCS0542
-game/numbers/remainder: refused: PCS0200
 game/numbers/perlin: refused: PCS0200

@@ -188,7 +188,7 @@ static lay_room *room;
 static uint32_t rooms_opened;
 static lay_seat seats[SEATS_MOST];
 static lay_seat *last_seat; // Of the room this program was in last, or NULL
-// Which region each relay is in, as a balancer last listed them: the ticket of a player who joins names the host alone
+// Which region each relay is in, as a balancer last listed them, for a ticket that names the host alone
 static struct {
     char balancer[256];
     struct { char host[256], region[PURR_REGION_BYTES]; } relays[REGIONS_MOST];
@@ -739,7 +739,15 @@ static void refused(lay_room *r, const int32_t status)
     fail(r, why);
 }
 
-// A pass that opens nothing, in the balancer's own words, which are for the player: the match is over, say
+// Whether a refusal is of this version of the game: its owner blocked it, being out of date
+static bool blocked_build(const char *text)
+{
+    char code[32];
+    return rtc_json_string(rtc_json_get(rtc_json_of(text, strlen(text)), "code"), code, sizeof code) && !strcmp(code, "build_blocked");
+}
+
+// A pass that opens nothing, or a build that is out of date, in the balancer's own words, which are for the player:
+// the match is over, say
 static void turn_away(lay_room *r, const int32_t status, const char *text)
 {
     char said[PURR_MESSAGE_BYTES];
@@ -770,7 +778,7 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
         ask_again(r, true, r->region_count ? MEET_SECONDS : 0.0);
         return;
     }
-    if (r->pass && (status == 403 || status == 409 || status == 410)) {
+    if ((r->pass && (status == 403 || status == 409 || status == 410)) || (status == 403 && blocked_build(text))) {
         turn_away(r, status, text);
         return;
     }
@@ -831,8 +839,10 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
     }
     memcpy(r->ticket, ticket, sizeof r->ticket);
     snprintf(r->host, sizeof r->host, "%s", host);
-    // Opened where it was asked for, but a match a studio's server made has a region of its own
-    snprintf(r->place, sizeof r->place, "%s", r->create && !r->pass && r->region_count ? r->regions[r->region].name : "");
+    // A busy region has relays that no list names, so the ticket says where its relay is. An older balancer's doesn't: a
+    // room is where it was asked for, but a match a studio's server made has a region of its own
+    if (!rtc_json_string(rtc_json_get(m, "region"), r->place, sizeof r->place) || !header_safe(r->place))
+        snprintf(r->place, sizeof r->place, "%s", r->create && !r->pass && r->region_count ? r->regions[r->region].name : "");
     read_direct(r, m, host);
     connect_relay(r);
 }
@@ -1217,6 +1227,16 @@ static void room_send(void *self, const purr_address to, const void *data, const
     if (m[0] == 0x19u) r->left = true;
 }
 
+// The inputs go out now, not at the frame's end. Where everything goes in order, what was sent before them goes too.
+static void room_flush(void *self)
+{
+    lay_room *r = of(self);
+    if (!r || r->failed || r->stage < WELCOME) return;
+    say_inputs(r);
+    if (!r->loose) flush_batch(r);
+    (void)lay_socket_state(r->socket); // On its way at once
+}
+
 static uint32_t room_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
     lay_room *r = of(self);
@@ -1344,7 +1364,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);
     *out = (purr_transport){.self = (void *)(uintptr_t)r->number, .send = room_send, .receive = room_receive,
-                            .close = room_close};
+                            .close = room_close, .flush = room_flush};
     *relay = relay_address;
     // (Unity's scenes are some 20 bytes each)
     bool fits = want->opening_bytes <= sizeof r->opening;

@@ -66,6 +66,7 @@ namespace PurrNet.Cheetah.CSharp
             // A message in the game's own names: one written in a name's place (`itOut`, `items[iAt]` for `i`) is that name.
             string Said(string message, Location location)
             {
+                message = WithoutNotes(message);
                 for (var at = location; at != null && at.IsInSource && Trees.TryGetValue(at.SourceTree, out var tree); at = Location.Create(tree.Original, Before(at.SourceTree, tree.Changes, at.SourceSpan)))
                 {
                     if (!Copies.TryGetValue(at.SourceTree, out var copies))
@@ -86,9 +87,13 @@ namespace PurrNet.Cheetah.CSharp
                         if (c.Length > 0 && own[c.At] == '[' && at.SourceSpan.IntersectsWith(new TextSpan(c.To, c.ToLength)))
                             names[Short(written.ToString(new TextSpan(c.To, c.ToLength)))] = Short(own.ToString(new TextSpan(c.At, c.Length)));
                     foreach (var name in names.OrderByDescending(n => n.Key.Length))
-                        for (int i = message.IndexOf(name.Key, StringComparison.Ordinal); i >= 0; i = message.IndexOf(name.Key, i + name.Value.Length, StringComparison.Ordinal))
-                            if ((i == 0 || !SyntaxFacts.IsIdentifierPartCharacter(message[i - 1])) && (i + name.Key.Length == message.Length || !SyntaxFacts.IsIdentifierPartCharacter(message[i + name.Key.Length])))
+                        for (int i = 0; (i = message.IndexOf(name.Key, i, StringComparison.Ordinal)) >= 0;)
+                        {
+                            bool whole = (i == 0 || !SyntaxFacts.IsIdentifierPartCharacter(message[i - 1])) && (i + name.Key.Length == message.Length || !SyntaxFacts.IsIdentifierPartCharacter(message[i + name.Key.Length]));
+                            if (whole)
                                 message = message.Substring(0, i) + name.Value + message.Substring(i + name.Key.Length);
+                            i += whole ? name.Value.Length : name.Key.Length;
+                        }
                 }
                 return message;
             }
@@ -176,6 +181,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // The messages the compilation read has written as their calls, where the lowering reads one (Lower)
         SentMessages sentMessages;
+
+        // What the game's own text has where `token` is: another where it was written for it
+        string OwnText(SyntaxToken token) =>
+            (sentMessages?.Back(token.GetLocation()) ?? token.GetLocation()) is { SourceTree: { } tree } at ? tree.GetText().ToString(at.SourceSpan) : token.Text;
 
         // Whether `at` is in calls written for a message, which the game's text has as `SendMessage(...)`
         // (the last pass's trees, whose text is a message's calls and nothing another pass wrote: Lowerer.ReadAs.cs)

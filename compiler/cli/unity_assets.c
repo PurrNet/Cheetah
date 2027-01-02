@@ -32,6 +32,7 @@ DISK_READS_ONLY
 #define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_NAVMESH_OBSTACLE 208
+#define UNITY_SPRITE_RENDERER 212
 #define UNITY_GRID 156049354
 #define UNITY_TILEMAP 1839735485
 #define UNITY_SCENE_ROOTS 1660057539
@@ -112,7 +113,8 @@ static void putf(text *t, const char *format, ...)
 typedef struct asset {
     char guid[33];
     char *path;  // Absolute
-    char *local; // From the project's folder: Assets/...
+    char *local; // From the project's folder: Assets/..., or Packages/<package>/...
+    bool packaged; // ...which a package has (unity_packaged.inc)
     yaml_file yaml;
     bool yaml_loaded, yaml_bad;
     int yaml_pins;
@@ -131,6 +133,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    bool still_said; // A Physics Material whose Static Friction does nothing (physics_material_at)
     struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
@@ -158,6 +161,7 @@ typedef struct map_field {
     bool turned; // A GameObject the simulation turns on and off and never asks the place of (unity_referenced.inc)
     char *starts; // What the struct in it starts with, `Stats { hp = 3 }`, as the facts write it: what a file saved before
                   // the struct had one of its fields leaves out (start_of); NULL for zeros
+    char *said;   // A data type's field that a class under the type's own declares: its name in the row (Sword_edge), else NULL
 } map_field;
 
 typedef struct map_shape {
@@ -218,6 +222,10 @@ typedef struct map_component {
     map_field *hides; // ...and its fields whose objects this machine's own code turns off (the facts' `hides`): unity_hides.inc
     int hide_count;
     bool tile; // A data type whose assets are tiles, of a class under TileBase (the facts' `tile`): unity_tilemaps.inc
+    char *family;     // A ScriptableObject class that others extend, or that extends one: the root's name, whose data type its
+                      // assets are rows of (the facts' `row`); NULL for a class alone
+    int number, last; // ...its number among them, which its rows say, and the last of those under it
+    bool abstract;    // ...and whether no asset is of the class itself
 } map_component;
 
 // What of the physics' touch events a simulated class's methods hear (map_component.touches): Box3D's Touched or
@@ -282,6 +290,7 @@ typedef struct project {
     size_t yaml_cache_bytes;
     scan_guid_table scan_guids; // Built-in GUIDs + simulated class script GUIDs for single-pass scanning
     struct ahead *ahead; // Its prefabs and scenes read ahead of the bake (unity_ahead.inc), while it takes them
+    struct packaged *packaged; // What its packages have, once an asset isn't in Assets (unity_packaged.inc)
     bool failed;
     int deepest; // How many files down the expansion of a prefab has gone (expand_source)
     bool quiet; // An asset is expanded for what a field of another's needs of it (prefab_root): what is wrong with it is
@@ -319,6 +328,8 @@ typedef struct project {
     bool layer_matrix_2d;       // ...or Physics 2D's ("layerMatrix2D"): UnityEngine.LayerMatrix2D
     uint32_t layer_rows_2d[UNITY_LAYERS]; // Physics 2D's Layer Collision Matrix (physics2d_layer_rows), once read...
     bool layer_rows_2d_read;    // ...which it is
+    // What the project's settings say of every collider and body, 3D's and 2D's (physics_defaults_of)
+    struct physics_defaults { bool read; int64_t material; char guid[33]; double sleep_speed; } physics_defaults[2];
     bool layers_set;            // Its C# sets an object's layer ("layersSet"): UnityEngine.LayerColliders
     bool physics_steps;         // ...or names the physics steps, `[After(Stages.Physics)]` ("physicsSteps"): layer_steps
     bool source_named;          // ...or asks which entity is a shown object ("namesSource"): UnityEngine.Source, where no
@@ -364,7 +375,8 @@ typedef struct map_layer {
 typedef struct map_row {
     char guid[33];         // Its file's
     int64_t file_id;       // Its object's in the file
-    int type;              // Its data type, in project's data
+    int type;              // Its class, in project's data
+    int data;              // ...and its data type, which is the class's root's where that extends another (data_class_row)
     int item;              // Its file, in project's items
     char *unity;           // Its name in Unity (m_Name)
     char *name;            // ...as Purr's, its type's alone
@@ -422,8 +434,9 @@ static map_field *read_fields(const json *fields, int *count)
         char *name = json_dup(f, "name"), *key = json_dup(f, "key");
         if (name && key && shape && shape->kind == JSON_NUMBER) {
             map_field *to = &out[(*count)++];
-            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
             to->starts = json_dup(f, "starts");
+            to->said = json_dup(f, "said");
             if (formerly) to->formerly = read_strings(formerly, &to->formerly_count);
             const json *spawned = json_get(f, "spawned");
             to->spawned = spawned ? json_dup(spawned, "file") : NULL;
@@ -446,6 +459,7 @@ static void free_fields_of(map_field *fields, const int count)
         free(fields[k].spawned);
         free(fields[k].initial);
         free(fields[k].starts);
+        free(fields[k].said);
     }
     free(fields);
 }
@@ -648,6 +662,7 @@ static struct {
     bool switches_3d, switches_2d; // Turned off or on, or made a trigger or solid ("switchesEveryCollider", "...2D")
     bool apart_3d, apart_2d;       // ...or asked what one of an object's several is ("collidersApart", "collidersApart2D")
     bool shapes_2d;                // A 2D one's offset or material set ("shapesEveryCollider2D")
+    bool mixes_2d;                 // ...any's material, an object's own too, which says how it mixes ("givesMaterials2D")
     bool sizes_3d, sizes_2d;       // A box's, a sphere's or a capsule's own size set or read ("sizesEveryCollider", "...2D")
     bool platforms_2d;             // A PlatformEffector2D turned, or its offset read ("turnsEveryPlatform2D")
     bool marked;                   // The text has UnityColliderPart, the mark of an object's further ones ("namesColliderParts")
@@ -705,7 +720,7 @@ static void read_layers(project *p, const json *facts)
         bool *kept;
     } colliders[] = {{"switchesEveryCollider", &every_collider.switches_3d}, {"switchesEveryCollider2D", &every_collider.switches_2d},
                      {"collidersApart", &every_collider.apart_3d}, {"collidersApart2D", &every_collider.apart_2d},
-                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
+                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"givesMaterials2D", &every_collider.mixes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
                      {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d},
                      {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d}};
     for (size_t i = 0; i < sizeof colliders / sizeof colliders[0]; i++) {
@@ -781,6 +796,22 @@ static bool csharp_says(const project *p, const char *const *words)
     return said;
 }
 
+// What one of Unity's settings files of the project's (ProjectSettings/<file>) says, malloc'd, or NULL where it has none:
+// the editor's unsaved copy where there's one (UNITY_UNSAVED_FOLDER), else the file
+static char *settings_text(const project *p, const char *file)
+{
+    static const char *const folders[] = {UNITY_UNSAVED_FOLDER, ""};
+    char *body = NULL;
+    for (int i = p->has_unsaved ? 0 : 1; i < 2 && !body; i++) {
+        text path = {0};
+        put(&path, p->assets, p->project_length);
+        putf(&path, "%sProjectSettings/%s", folders[i], file);
+        body = disk_read(path.s, NULL);
+        free(path.s);
+    }
+    return body;
+}
+
 #include "unity_keys.inc"
 #include "unity_input.inc"
 static void action_limits_read(project *p, const json *facts); // unity_actions.inc
@@ -824,6 +855,11 @@ static void read_data(project *p, const json *data, const int base)
         if (!m->class_name) m->class_name = dup(name);
         const json *tile = json_get(j, "tile");
         m->tile = tile && tile->kind == JSON_TRUE;
+        m->family = json_dup(j, "row");
+        m->number = json_int(json_get(j, "number"), 0);
+        m->last = json_int(json_get(j, "last"), 0);
+        const json *abstract = json_get(j, "abstract");
+        m->abstract = abstract && abstract->kind == JSON_TRUE;
         m->fields = read_fields(json_get(j, "fields"), &m->field_count);
         for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
     }
@@ -833,9 +869,10 @@ static void read_data(project *p, const json *data, const int base)
 static bool active_kept;
 static bool active_left; // ...or an assembly that turns nothing off leaves out of its code what is off all the same
 static bool off_found; // An assembly's code searches for objects with a component, the ones that are off too (unity_active.inc)
+static bool clips_turn_off, clips_switch_3d; // Whether a clip turns an object with a simulated class off, or a 3D collider (unity_clip_match.inc)
 static bool held_ever; // Whether an asset has an object that is off where nothing turns objects off (unity_referenced.inc)
 static bool either_kept; // Whether an assembly has a field the Inspector decides, whose mark is declared (unity_effects.inc)
-static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4)
+static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4); a clip's, those (16) and (32)
 static void active_read(const json *facts);
 // The game's code asks what is under an object that may be any entity's (unity_children.inc)
 static bool children_any;
@@ -987,7 +1024,7 @@ static void read_identities(void *user, const char *path)
                 if (strcmp(kind, "state") != 0 && strcmp(kind, "prefab") != 0 && !effect && !listeners) continue;
                 const int at = effect ? effect_shape(p) : listeners ? listeners_shape(p) : (int)shape->number + base;
                 map_field *to = &m->fields[m->field_count++];
-                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
                 to->starts = json_dup(f, "starts");
                 to->formerly = read_strings(json_get(f, "formerly"), &to->formerly_count);
                 const json *turned = json_get(f, "turned");
@@ -1174,12 +1211,17 @@ static void find_scripts(project *p)
 
 // Each data type's script GUID, its C# file's, which its assets name it by. Unity makes an asset of the class a file
 // is named after and of no other (one of another class is saved with no script, and lost), so a ScriptableObject in a
-// file of another name, or inside another class, has no assets: an error, as no asset of it could be made.
+// file of another name, or inside another class, has no assets: an error, as no asset of it could be made. But an abstract
+// class needs none, and one that extends another of the game's may be there for its code alone.
 static void find_data_scripts(project *p)
 {
     for (int i = 0; i < p->data_count; i++) {
         map_component *c = &p->data[i];
         char *outer = outer_class(c);
+        if (c->abstract || (c->number > 1 && (outer || !named_as_its_file(c)))) {
+            free(outer);
+            continue;
+        }
         if (outer) {
             say_error_at(c->file, c->line, 0,
                          "the ScriptableObject %s is inside another class, %s, so Unity can't make assets of "
@@ -1221,7 +1263,7 @@ static int data_of_script(const project *p, const char *guid)
     return -1;
 }
 
-static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], int script_count);
+static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], int script_count, int more);
 
 static void index_component_guids(project *p)
 {
@@ -1261,7 +1303,7 @@ static void index_component_guids(project *p)
             if (p->data_buckets[at] < 0) p->data_buckets[at] = i;
         }
     }
-    build_scan_guids(&p->scan_guids, p->scripts, p->script_count);
+    build_scan_guids(&p->scan_guids, p->scripts, p->script_count, 0);
 }
 
 static char *components_file; // unity_assets_set_components
@@ -1367,6 +1409,7 @@ static void free_component(map_component *c)
     free(c->keeps);
     free(c->class_name);
     free(c->assembly);
+    free(c->family);
 }
 
 static void free_components(project *p)
@@ -1629,6 +1672,8 @@ static asset *asset_lookup(const project *p, const char *guid)
     }
 }
 
+static asset *packaged_asset(project *p, const char *guid); // (unity_packaged.inc)
+
 static asset *asset_of_kind(project *p, const char *guid, const meta_kind likely)
 {
     if (!guid || !*guid) return NULL;
@@ -1637,6 +1682,7 @@ static asset *asset_of_kind(project *p, const char *guid, const meta_kind likely
         load_metas(p, likely);
         a = asset_lookup(p, guid);
     }
+    if (!a) a = packaged_asset(p, guid);
     // Unusual extensions and references used in diagnostics still resolve. Each group is read at most once.
     for (int k = META_MATERIAL; !a && k < META_KINDS; k++) {
         if (!p->groups[k].pending) continue;
@@ -1757,13 +1803,13 @@ enum {
     SCAN_CHUNK_VIEWER = 1u << 6,
     SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one, a NavMeshObstacle or a link (unity_navmeshes.inc)
     SCAN_TILEMAP = 1u << 8, // ...and where it uses Tilemaps, one of them or a Grid (unity_tilemaps.inc)
+    SCAN_PACKAGED = 1u << 9, // A package's prefab, of an instance or in a field (unity_physics.inc, scan_project)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
                             | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH | SCAN_TILEMAP)
 
 static bool physics_2d(const char *type);
-static const scan_guid_table *builtin_scan_guids(void);
 
 static uint32_t scan_guid_lookup(const scan_guid_table *t, const char guid[33])
 {
@@ -1816,7 +1862,8 @@ static void source_list_add(source_list *s, const char guid[33])
 
 // Single-pass scan of `body` (`size` bytes). If `stop_any` is true, stops as soon as any bit in `want_mask` is set;
 // otherwise stops once all bits in `want_mask` are set. When `sources` is non-NULL, collects deduplicated
-// `m_SourcePrefab` GUIDs (only needed when no `want_mask` hit ends the scan early).
+// `m_SourcePrefab` GUIDs (only needed when no `want_mask` hit ends the scan early), or with SCAN_PACKAGED wanted those
+// of the packages' prefabs.
 static uint32_t scan_unity_text(const char *body, const size_t size, const scan_guid_table *guids,
                                 const uint32_t want_mask, const bool stop_any, source_list *sources)
 {
@@ -1892,11 +1939,12 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
                             const uint32_t hit = scan_guid_lookup(guids, guid) & want_mask;
                             if (hit) {
                                 flags |= hit;
+                                if (hit & SCAN_PACKAGED) source_list_add(sources, guid);
                                 if (stop_any || (flags & want_mask) == want_mask) return flags;
                             }
                         }
                     }
-                    if (sources) {
+                    if (sources && !(want_mask & SCAN_PACKAGED)) {
                         // Match `m_SourcePrefab: { ... guid: <id> ... }` on the line (no `}` between `{` and `guid: `)
                         const char *back = g;
                         while (back > line && back[-1] != '{' && back[-1] != '}') back--;
@@ -1940,6 +1988,11 @@ static uint32_t scan_unity_file(const char *path, const scan_guid_table *guids, 
         return 0; // Binary or non-Unity file
     }
     head[got] = '\0';
+    // Only a script's fields name one of the packages' prefabs and nothing else, and a mesh or a lightmap can be huge
+    if (want_mask == SCAN_PACKAGED && !strstr(head, "\nMonoBehaviour:")) {
+        fclose(f);
+        return 0;
+    }
     if (got < sizeof head - 1) {
         // Entire file fits in stack buffer: zero heap allocations unless caller wants to keep it
         fclose(f);
@@ -1953,15 +2006,16 @@ static uint32_t scan_unity_file(const char *path, const scan_guid_table *guids, 
     }
     // Package discovery needs only flags. Bound memory per worker even for a huge scene.
     // Carry a complete possible match across reads (38 bytes for a GUID, at most 64
-    // for a physics header plus its preceding newline and line ending). Flags are idempotent.
-    if (!keep_body && !sources) {
+    // for a physics header plus its preceding newline and line ending). Flags are idempotent, and so are the packages'
+    // prefabs, which are a GUID each.
+    if (!keep_body && (!sources || (want_mask & SCAN_PACKAGED))) {
         enum { OVERLAP = 80 };
         uint32_t flags = 0;
         size_t used = got;
         for (;;) {
             const bool last = used < sizeof head - 1;
             const size_t size = used - (!last && head[used - 1] == '\r');
-            flags |= scan_unity_text(head, size, guids, want_mask, stop_any, NULL);
+            flags |= scan_unity_text(head, size, guids, want_mask, stop_any, sources);
             if (last || (stop_any && flags) || (flags & want_mask) == want_mask) break;
             memmove(head, head + used - OVERLAP, OVERLAP);
             used = OVERLAP + fread(head + OVERLAP, 1, sizeof head - 1 - OVERLAP, f);
@@ -2064,8 +2118,10 @@ static bool asset_contains(project *p, asset *start, const bool simulation, char
         }
         if (!depth) break;
         frame *next = &stack[depth - 1];
-        // Only prefabs and scenes can contribute here, and both are already indexed.
-        a = asset_lookup(p, next->sources[next->next++]);
+        // Only prefabs and scenes can contribute here: the project's, which are indexed, and its packages'.
+        const char *source = next->sources[next->next++];
+        a = asset_lookup(p, source);
+        if (!a) a = packaged_asset(p, source);
     }
     for (int i = 0; i < depth; i++) {
         *stack[i].state = 1;
@@ -2140,6 +2196,8 @@ typedef struct owned {
     bool off;                // A simulated class's script saved disabled (unity_active.inc)
 } owned;
 
+typedef struct clip_put clip_put; // unity_clip_match.inc
+
 struct node {
     char *name;
     double pos[3], rot[4], scale[3];
@@ -2177,8 +2235,20 @@ struct node {
     int id_count, id_capacity;
     int64_t instance; // The prefab instance it came from, in the file being expanded; 0 for that file's own
     char *emitted;    // Its entity's name, once it has one
+    clip_put *puts;   // What a PurrAnimator's clips set of it in the match (unity_clip_match.inc)
+    int put_count, put_capacity;
+    const node *put_by;  // ...whose
+    bool *plays;         // Of a PurrAnimator's object: which of its clips' curves those are
+    bool clip_turns;     // A clip turns it on and off,
+    bool clip_switches;  // ...or its colliders, or makes one a trigger,
+    bool clip_sizes;     // ...or sizes one,
+    bool clip_offsets;   // ...or sets a 2D one's Offset
     node *copy;       // Itself in the copy being made of its tree (unity_sources.inc)
 };
+static bool clip_keeps_off(const node *n), clip_shapes_off(const node *n), clip_turns_shapes(const node *n); // unity_clip_match.inc
+
+// Whether an object is on as it's saved, or a clip turns it on
+static bool turned_on(const node *n) { return n->active || n->clip_turns; }
 
 // ...which of them the asset being written has (unity_referenced.inc, unity_active.inc): whether it has one that is off
 // where nothing turns objects off, and the root of the prefab being written, which is made on however it was saved
@@ -2241,6 +2311,8 @@ static void free_node(node *n)
     free(n->ids);
     free(n->name);
     free(n->emitted);
+    free(n->puts);
+    free(n->plays);
     free(n);
 }
 
@@ -3112,7 +3184,9 @@ static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid
 // Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
 static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
 static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
-static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
+static void animated_modified(owned *o, const yaml_node *m, const char *file);
+static const map_component unitys_sprite = {.name = (char *)"Unity's SpriteRenderer"}; // ...and how this draws, for Auto Tiling
+static void physics2d_sprite_modified(owned *o, const yaml_node *m, const char *file); // (unity_physics2d.inc)
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3126,8 +3200,11 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) {
-        animated_modified(inner_ids, guid, target, m, x->file->guid);
+    if (!n) { // Unity's own Animator, Animation or SpriteRenderer, or nothing the bake reads
+        const ident *kept = id_table_find_id(inner_ids, guid, target, 4, 0, &n);
+        owned *o = kept ? &n->owned[owned_slot(n, kept->component)] : NULL;
+        if (o && o->component == &unitys_sprite) physics2d_sprite_modified(o, m, x->file->guid);
+        else if (o) animated_modified(o, m, x->file->guid);
         return;
     }
     const double number = strtod(value, NULL);
@@ -3243,10 +3320,11 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
     t->slots[at].flags = flag;
 }
 
-static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
+// ...with room for `more` GUIDs
+static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count, const int more)
 {
     free(t->slots);
-    const int total = 9 + PURR_TWINS + script_count;
+    const int total = 9 + PURR_TWINS + script_count + more;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3265,13 +3343,6 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
     }
     for (int i = 0; i < script_count; i++) scan_guid_insert(t, scripts[i], SCAN_SCRIPT);
-}
-
-static const scan_guid_table *builtin_scan_guids(void)
-{
-    static scan_guid_table table;
-    if (!table.slots) build_scan_guids(&table, NULL, 0);
-    return &table;
 }
 
 // Unity's name of the kind one of them is read as, by its class's name or by its script's GUID: NULL for any other
@@ -3544,6 +3615,7 @@ static void obstacle_read(owned *o, const yaml_node *body, const char *file); //
 static bool link_read(struct expansion *x, const yaml_document *d, int at); // ...and its links (unity_links.inc)
 static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
 static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
+static void physics2d_sprite_read(struct expansion *x, const yaml_document *d); // ...and its SpriteRenderer (unity_physics2d.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3565,6 +3637,7 @@ static void purr_extras_read(struct expansion *x)
             continue;
         }
         if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
+        if (!d->stripped && d->class_id == UNITY_SPRITE_RENDERER) physics2d_sprite_read(x, d);
         const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
         if (tiles) {
             char unused[33];
@@ -3678,8 +3751,8 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
         if (!source) {
             if (p->quiet) continue;
             say_error_at(file->local, 0, 0,
-                         "this has an instance of a prefab that isn't in the project (GUID %s). Delete the "
-                         "instance or restore the prefab", guid);
+                         "this has an instance of a prefab that isn't in the project or its packages (GUID %s). Delete "
+                         "the instance, or restore the prefab or its package", guid);
             p->failed = true;
             continue;
         }
@@ -4127,6 +4200,12 @@ static void field_said(const emitter *e, const owned *o, const char *path, text 
     puts_(out, e->field ? e->field->name : path);
 }
 
+// Whether `n` is an entity of the text being written: one with a name there, or a prefab's own root, which has none
+static bool entity_here(const emitter *e, const node *n)
+{
+    return n->emitted || n == e->root;
+}
+
 // A path from the prefab's root to `n`, as authored values name entities, or NULL for none.
 static char *path_to(const emitter *e, const node *n)
 {
@@ -4361,6 +4440,34 @@ static int compare_rows(const void *a, const void *b)
     return by_file ? by_file : (x->file_id > y->file_id) - (x->file_id < y->file_id);
 }
 
+// The data type a class's rows are of, in project's data: itself, or the root of those it extends
+static int data_class_row(const project *p, const int type)
+{
+    for (int i = 0; p->data[type].family && i < p->data_count; i++) {
+        if (strcmp(p->data[i].name, p->data[type].family) == 0) return i;
+    }
+    return type;
+}
+
+// The class whose assets a field of a data type's shape takes: the one its C# type says (`cs`), or the type's own. -1 for none
+static int data_taken(const project *p, const map_shape *s)
+{
+    int named = -1;
+    for (int i = 0; i < p->data_count; i++) {
+        if (s->cs && p->data[i].class_name && strcmp(p->data[i].class_name, s->cs) == 0) return i;
+        if (strcmp(p->data[i].name, s->type) == 0) named = i;
+    }
+    return named;
+}
+
+// Whether an asset of the class `type` is one of `taken`: that class's, or of one under it
+static bool data_under(const project *p, const int type, const int taken)
+{
+    if (type == taken) return true;
+    const map_component *a = &p->data[type], *b = &p->data[taken];
+    return a->family && b->family && strcmp(a->family, b->family) == 0 && a->number >= b->number && a->number <= b->last;
+}
+
 // The row Unity's reference (guid, file_id) is, or NULL
 static const map_row *row_at(const project *p, const char *guid, const int64_t file_id)
 {
@@ -4399,12 +4506,12 @@ static char *row_name(const char *unity)
     return t.s;
 }
 
-// Whether a row of `type` before this one has `name`: rows' places in `taken`, by their names' hashes
-static bool row_named(const project *p, const int *taken, const uint32_t mask, const int type, const char *name)
+// Whether a row of `data` before this one has `name`: rows' places in `taken`, by their names' hashes
+static bool row_named(const project *p, const int *taken, const uint32_t mask, const int data, const char *name)
 {
-    for (uint32_t at = (path_hash(name) ^ (uint32_t)type * 0x9E3779B1u) & mask; taken[at] >= 0; at = (at + 1) & mask) {
+    for (uint32_t at = (path_hash(name) ^ (uint32_t)data * 0x9E3779B1u) & mask; taken[at] >= 0; at = (at + 1) & mask) {
         const map_row *r = &p->rows[taken[at]];
-        if (r->type == type && strcmp(r->name, name) == 0) return true;
+        if (r->data == data && strcmp(r->name, name) == 0) return true;
     }
     return false;
 }
@@ -4421,14 +4528,14 @@ static void name_rows(project *p)
         map_row *r = &p->rows[i];
         char *base = row_name(r->unity);
         r->name = dup(base);
-        for (int k = 2; row_named(p, taken, size - 1, r->type, r->name); k++) {
+        for (int k = 2; row_named(p, taken, size - 1, r->data, r->name); k++) {
             free(r->name);
             text t = {0};
             putf(&t, "%s_%d", base, k);
             r->name = t.s;
         }
         free(base);
-        uint32_t at = (path_hash(r->name) ^ (uint32_t)r->type * 0x9E3779B1u) & (size - 1);
+        uint32_t at = (path_hash(r->name) ^ (uint32_t)r->data * 0x9E3779B1u) & (size - 1);
         while (taken[at] >= 0) at = (at + 1) & (size - 1);
         taken[at] = i;
     }
@@ -4485,6 +4592,7 @@ static void read_rows(project *p)
             memcpy(r->guid, a->guid, sizeof r->guid);
             r->file_id = d->file_id;
             r->type = type;
+            r->data = data_class_row(p, type);
             r->item = i;
             r->unity = dup(yaml_text(d->body, "m_Name", ""));
             r->body = d->body;
@@ -4515,7 +4623,9 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
     }
     if (strcmp(s->type, "Tiles.Tile") == 0) return tile_put(e, n, o, s, path, r, t);
     const map_row *row = r->guid[0] ? row_at(e->p, r->guid, r->file_id) : NULL;
-    if (row && strcmp(e->p->data[row->type].name, s->type) == 0) {
+    const int taken = data_taken(e->p, s);
+    const char *wanted = taken >= 0 ? e->p->data[taken].name : s->type; // (as an error names it)
+    if (row && taken >= 0 && data_under(e->p, row->type, taken)) {
         char *type = written_name(e, s->type);
         putf(t, "%s.%s", type, row->name);
         free(type);
@@ -4528,18 +4638,22 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
     if (!r->guid[0]) {
         say_error_at(e->file->local, 0, 0, "%s's %s is set to %s in this %s, but it needs an asset. Set it to a %s from the "
                      "Project window", object, field.s,
-                r->target ? r->target->name : "a deleted object", e->scene ? "scene" : "prefab", s->type);
+                r->target ? r->target->name : "a deleted object", e->scene ? "scene" : "prefab", wanted);
     } else if (row) {
         say_error_at(e->file->local, 0, 0, "%s's %s is set to %s, which is a %s. Set it to a %s asset", object,
-                field.s, named ? named->local : r->guid, e->p->data[row->type].name, s->type);
+                field.s, named ? named->local : r->guid, e->p->data[row->type].name, wanted);
     } else if (!named) {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to an asset that isn't in the project's Assets folder (GUID %s). Set it "
-                     "to a %s asset in Assets", object, field.s, r->guid, s->type);
+                     "to a %s asset in Assets", object, field.s, r->guid, wanted);
+    } else if (named->packaged) {
+        say_error_at(e->file->local, 0, 0,
+                     "%s's %s is set to %s, but the match only has the data assets in the project's Assets folder. Set it "
+                     "to a %s asset in Assets, like a copy of this one", object, field.s, named->local, wanted);
     } else {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to %s, which isn't a %s asset saved as text in a .asset file. Set it to a "
-                     "%s asset", object, field.s, named->local, s->type, s->type);
+                     "%s asset", object, field.s, named->local, wanted, wanted);
     }
     e->p->failed = true;
     free(field.s);
@@ -4555,6 +4669,7 @@ static bool put_material2d(emitter *e, const node *n, const owned *o, const map_
                            text *t);
 static char *asset_folders(const char *path);
 static char *asset_name(const char *path);
+static void packaged_field(project *p, asset *a); // (unity_packaged.inc)
 
 #include "unity_curves.inc"
 #include "unity_effects.inc"
@@ -4567,7 +4682,7 @@ static char *asset_name(const char *path);
 // agree with the code, and what it names has to be a prefab the simulation makes entities from, so each of these is an
 // error that says the field, what Unity has in it and where the code makes an entity from it:
 //   an object of the file itself, which the code would read as an entity and the lines hand to Instantiate;
-//   an asset that isn't a prefab, or isn't in the project;
+//   an asset that isn't a prefab, or isn't in the project or its packages;
 //   a prefab none of whose objects is an entity: an effect, which the simulation doesn't make;
 //   an object inside a prefab, which Unity would copy alone, where the simulation makes a prefab whole;
 //   a prefab whose root hasn't the class or the component the field's C# type is (`s->of`).
@@ -4596,8 +4711,8 @@ static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shap
                      target, e->scene ? "scene" : "prefab", makes.s);
     } else if (!named) {
         say_error_at(e->file->local, 0, 0,
-                     "%s's %s is set to an asset that isn't in the project (GUID %s), %s. Set it to a prefab "
-                     "in the project", object, field.s, r->guid, makes.s);
+                     "%s's %s is set to an asset that isn't in the project or its packages (GUID %s), %s. Set it to a "
+                     "prefab in the project", object, field.s, r->guid, makes.s);
     } else if (!ends_with(named->path, ".prefab")) {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to %s, which isn't a prefab, %s. Set it to a prefab whose root has a "
@@ -4644,6 +4759,7 @@ static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shap
         puts_(t, "default");
         return true;
     }
+    packaged_field(e->p, named);
     char *name = asset_name(named->local), *folders = asset_folders(named->local);
     putf(t, "UnityEngine.Prefabs.%s%s%s", folders, folders[0] ? "." : "", name);
     free(folders);
@@ -4970,7 +5086,7 @@ static char *write_rows(project *p)
     text_shape.form = string_form;
     text_shape.type = string_form;
     text_shape.element = -1;
-    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
         const map_component *c = &p->data[row->type];
@@ -4996,7 +5112,7 @@ static char *write_rows(project *p)
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
         bool named = false;
-        for (int k = 0; k < c->field_count; k++) named |= strcmp(c->fields[k].name, "name") == 0;
+        for (int k = 0; k < c->field_count; k++) named |= !c->fields[k].said && strcmp(c->fields[k].name, "name") == 0;
         if (!named) {
             set_flat(o, m_name, row->unity);
             e.field = &name_field;
@@ -5007,6 +5123,7 @@ static char *write_rows(project *p)
                 values = with;
             }
         }
+        if (c->family) putf(&values, "%spurrClass = %d", values.n ? ", " : "", c->number);
         for (int k = 0; k < c->field_count; k++) {
             const map_field *f = &c->fields[k];
             e.field = f;
@@ -5014,7 +5131,7 @@ static char *write_rows(project *p)
             text value = {0};
             puts_(&value, "");
             if (put_form(&e, n, o, shape_of(p, f->shape), f->key, &value)) {
-                putf(&values, "%s%s = %s", values.n ? ", " : "", f->name, value.s);
+                putf(&values, "%s%s = %s", values.n ? ", " : "", f->said ? f->said : f->name, value.s);
             }
             free(value.s);
         }
@@ -5031,7 +5148,7 @@ static char *write_rows(project *p)
                     s && s->cs ? s->cs : s ? s->type : "type", use);
             p->failed = true;
         }
-        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, c->name, row->name, values.s);
+        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, p->data[row->data].name, row->name, values.s);
         free(values.s);
         free_node(n);
     }
@@ -5619,7 +5736,10 @@ static void check_identities(emitter *e, const node *n)
 
 static void active_body(emitter *e, const node *n, int depth, const char *package); // unity_active.inc
 static void hints_note(const emitter *e, const node *n, const char *what, const char *why); // unity_hints.inc
+static void clip_puts_write(emitter *e, const node *n, const owned *part, int depth); // unity_clip_match.inc
+
 #include "unity_kept.inc"
+#include "unity_packaged.inc"
 #include "unity_physics.inc"
 #include "unity_meshes.inc"
 #include "unity_animators.inc"
@@ -5629,6 +5749,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_physics2d.inc"
 #include "unity_tilemaps.inc"
 #include "unity_joints2d.inc"
+#include "unity_settings.inc"
 #include "unity_match.inc"
 
 static void indent(text *t, const int depth)
@@ -5658,9 +5779,11 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_clip_sets.inc"
 #include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 #include "unity_links.inc"
+#include "unity_clip_match.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
@@ -5836,7 +5959,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     }
     names_write(e, n, depth, transform); // ...and the name the code finds it by (unity_names.inc)
     // Its layer, where it isn't Default and the game's simulated C# reads an object's (`gameObject.layer`)
-    if (n->layer && e->p->object_layers) {
+    if (n->layer && (e->p->object_layers || (n->clip_switches && physics_shaped(n)))) {
         indent(&e->out, depth);
         putf(&e->out, "UnityEngine.Layer { value = %d };\n", n->layer);
     }
@@ -5901,6 +6024,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     tilemap_write(e, n, depth); // ...its Tilemap and its Grid, where the code uses those (unity_tilemaps.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
+    clip_puts_write(e, n, NULL, depth); // ...and what clips set of it (unity_clip_match.inc)
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
     if (mc && physics_number(mc, "m_Enabled", 1) != 0) {
         if (!physics_entity(n) && !has_component(n, "Box3D.Body")) {
@@ -5948,8 +6072,9 @@ static char *format_name(const char *first, const char *second)
 }
 
 // The folders an asset is in under Assets, as the tail of its namespace: "Enemies.Bosses" for
-// Assets/Enemies/Bosses/Goblin.prefab, each a name as an entity's is; "" for one in Assets itself. Purr finds it by
-// its file's name alone too while only one has it (find_in_folders in check.c).
+// Assets/Enemies/Bosses/Goblin.prefab, each a name as an entity's is; "" for one in Assets itself. A package's has them
+// all, Packages.com_studio_props.Enemies. Purr finds it by its file's name alone too while only one has it
+// (find_in_folders in check.c).
 static char *asset_folders(const char *path)
 {
     const char *start = strncmp(path, "Assets/", 7) == 0 ? path + 7 : path;
@@ -6032,6 +6157,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
                           text *map)
 {
     referenced_mark(p, a, roots, count); // (held_any and held_root are this asset's until the end)
+    for (int i = 0; i < count; i++) clip_marks(p, roots[i]);
     for (int i = 0; i < count; i++) {
         if (roots[i] == held_root || in_match(roots[i])) posed_marks(roots[i]);
     }
@@ -6066,6 +6192,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(top);
         write_entity(&e, top, trs_of(top), 1, false);
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
+        settings_said(&e); // ...and the settings of them that do nothing (unity_settings.inc)
         obstacles_said(&e, top); // ...its NavMeshObstacles and links that aren't the match's (unity_navmeshes.inc)
         tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
@@ -6080,6 +6207,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(roots[0]);
         write_entity(&e, roots[0], trs_of(roots[0]), 1, true);
         physics_said(&e, roots[0]);
+        settings_said(&e);
         obstacles_said(&e, roots[0]);
         tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);
@@ -6148,12 +6276,7 @@ static build_scenes read_build_scenes(project *p)
 {
     build_scenes b = {0};
     int capacity = 0;
-    char *dir = grab(p->project_length + 64);
-    memcpy(dir, p->assets, p->project_length);
-    strcpy(dir + p->project_length, "ProjectSettings/EditorBuildSettings.asset");
-    size_t size = 0;
-    char *body = disk_read(dir, &size);
-    free(dir);
+    char *body = settings_text(p, "EditorBuildSettings.asset");
     yaml_file f;
     if (!body || !yaml_read(body, &f)) {
         free(body);
@@ -6506,12 +6629,13 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 #define STAMPED_EXTENSIONS ((int)(sizeof stamped_extensions / sizeof stamped_extensions[0]))
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
-// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); the
-// NavMeshes' agent types and areas (unity_navmeshes.inc); and the package's own page of the match's settings
-// (unity_match.inc). Not the game's components as Unity has them, which their YAML is read by: a build writes those, and
-// reads what the .purr files say of them (build.c, find_components)
+// (unity_physics.inc, unity_physics2d.inc); Tags and Layers, whose layers the code names (unity_physics.inc); the Input
+// Manager's, whose names it reads (unity_input.inc); the NavMeshes' agent types and areas (unity_navmeshes.inc); and the
+// package's own page of the match's settings (unity_match.inc). Not the game's components as Unity has them, which their
+// YAML is read by: a build writes those, and reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/TagManager.asset", "ProjectSettings/InputManager.asset",
+    "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6526,25 +6650,38 @@ void unity_assets_say_reads(const char *assets)
         say_read(file, NULL);
         free(file);
     }
+    // ...and the project's packages, but those Unity fetched, which never change
+    int count = 0;
+    disk_package *packages = disk_packages(project, &count);
+    for (int i = 0; i < count; i++) {
+        if (!packages[i].fetched) say_read(packages[i].folder, kinds.s);
+    }
+    disk_packages_free(packages, count);
     free(project);
     free(absolute);
     free(kinds.s);
+}
+
+// The files in `dir` that a bake reads
+static void stamp_assets_in(unsigned long long *h, const char *dir)
+{
+    // Each kind's files in one order, whatever the walk's, and stamped by it
+    stamp_bucket buckets[STAMPED_EXTENSIONS] = {0};
+    disk_find_multi(dir, stamped_extensions, STAMPED_EXTENSIONS, stamp_collect, buckets);
+    for (int e = 0; e < STAMPED_EXTENSIONS; e++) {
+        for (int i = 0; i < buckets[e].count; i++) {
+            stamp_file_value(h, buckets[e].items[i].path, buckets[e].items[i].stamp);
+            free(buckets[e].items[i].path);
+        }
+        free(buckets[e].items);
+    }
 }
 
 unsigned long long unity_assets_stamp(const char *assets)
 {
     unsigned long long h = 0xCBF29CE484222325ull;
     char *dir = path_join(assets, "");
-    // Each kind's files in one order, whatever the walk's, and stamped by it
-    stamp_bucket buckets[STAMPED_EXTENSIONS] = {0};
-    disk_find_multi(dir, stamped_extensions, STAMPED_EXTENSIONS, stamp_collect, buckets);
-    for (int e = 0; e < STAMPED_EXTENSIONS; e++) {
-        for (int i = 0; i < buckets[e].count; i++) {
-            stamp_file_value(&h, buckets[e].items[i].path, buckets[e].items[i].stamp);
-            free(buckets[e].items[i].path);
-        }
-        free(buckets[e].items);
-    }
+    stamp_assets_in(&h, dir);
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
     for (int i = 0; i < STAMPED_FILES; i++) {
@@ -6554,8 +6691,17 @@ unsigned long long unity_assets_stamp(const char *assets)
     }
     // ...and the editor's unsaved copies
     char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    if (disk_is_dir(unsaved)) disk_find(unsaved, ".unity", stamp_file, &h);
+    if (disk_is_dir(unsaved)) stamp_assets_in(&h, unsaved);
     free(unsaved);
+    // ...and the project's packages: which there are, and what is in those that can change
+    int count = 0;
+    disk_package *packages = disk_packages(project, &count);
+    for (int i = 0; i < count; i++) {
+        stamp_file_value(&h, packages[i].name, packages[i].fetched);
+        stamp_file_value(&h, packages[i].folder, 0);
+        if (!packages[i].fetched) stamp_assets_in(&h, packages[i].folder);
+    }
+    disk_packages_free(packages, count);
     free(project);
     free(absolute);
     free(dir);
@@ -6684,6 +6830,18 @@ static int compare_dup_keys(const void *a, const void *b)
 
 #include "unity_kept_bake.inc"
 
+static void free_asset(asset *a)
+{
+    yaml_free(&a->yaml);
+    free(a->path);
+    free(a->local);
+    for (int j = 0; j < a->root_has_count; j++) free(a->root_has[j]);
+    free(a->root_has);
+    free(a->root_ids);
+    free_kept_source(a);
+    animated_free(a);
+}
+
 // Reads `p`'s assets into `b`: everything of the project's but its lowered C#. All it reads is read through
 // unity_reads.h, which notes it, and all it warns of is kept with it (bake_said). False after saying what's wrong.
 static bool bake_assets(const project *of, const unity_package *packages, const int package_count, bake *b)
@@ -6702,6 +6860,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
+    clip_sets_begin(); // ...and what its clips set
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
@@ -6822,20 +6981,37 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         puts_(&map, ", \"scene\": true, \"nodes\": [\"\"]}");
         number++;
     }
+    char *rows = write_rows(&p);
+    // The packages' prefabs that a field of all those holds, and then those that a field of theirs does
+    if (p.packaged && p.packaged->held_count) packaged_names(&p);
+    for (int i = 0; p.packaged && i < p.packaged->held_count; i++) {
+        asset *a = p.packaged->held[i];
+        node **roots;
+        int count;
+        if (!expand(&p, a, 0, &roots, &count)) continue;
+        if (count > 0) {
+            grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+            out->items[out->count++] = (unity_source){dup(a->local), write_prefab(&p, a, roots, count, false, number++, &map), NULL};
+        }
+        for (int k = 0; k < count; k++) free_node(roots[k]);
+        free(roots);
+    }
     puts_(&map, "\n]");
     // The rows of each data type, in order: what Unity's side finds the asset a value names by (a value is its row's
     // place from 1, 0 none)
-    char *rows = write_rows(&p);
     if (p.data_count || tilemaps_asked) puts_(&map, ", \"data\": [");
+    bool listed = false;
     for (int i = 0; i < p.data_count; i++) {
-        puts_(&map, i ? ",\n    {\"type\": " : "\n    {\"type\": ");
+        if (data_class_row(&p, i) != i) continue; // (its rows are among the root's, by which Unity's side finds them)
+        puts_(&map, listed ? ",\n    {\"type\": " : "\n    {\"type\": ");
+        listed = true;
         put_json(&map, p.data[i].name);
         puts_(&map, ", \"class\": ");
         put_json(&map, p.data[i].class_name);
         puts_(&map, ", \"rows\": [");
         int said = 0;
         for (int k = 0; k < p.row_count; k++) {
-            if (p.rows[k].type != i) continue;
+            if (p.rows[k].data != i) continue;
             puts_(&map, said++ ? ", {\"guid\": " : "{\"guid\": ");
             put_json(&map, p.rows[k].guid);
             putf(&map, ", \"file\": %lld, \"name\": ", (long long)p.rows[k].file_id);
@@ -6848,10 +7024,10 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     out->meshes = meshes_take(&mesh_assets); // The meshes its MeshColliders name (unity_meshes.inc)
     char *tile_rows = tilemaps_take(&out->meshes, &map, !p.data_count); // ...and the tiles its Tilemaps have (unity_tilemaps.inc)
     if (p.data_count || tilemaps_asked) puts_(&map, "\n]");
+    char *animator_assets = animators_take(&out->meshes, &map); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     puts_(&map, "}\n");
     out->map = map.s;
     out->objects = hints_take(); // What the editor's hint says of each object (unity_hints.inc)
-    char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
     const bool whole = packages_unity_assets(p.assets);
@@ -6975,19 +7151,11 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         asset_group *g = &p.groups[k];
         for (int i = 0; i < g->pending; i++) free(g->paths[i]);
         free(g->paths);
-        for (int i = 0; i < g->count; i++) {
-            asset *a = &g->items[i];
-            yaml_free(&a->yaml);
-            free(a->path);
-            free(a->local);
-            for (int j = 0; j < a->root_has_count; j++) free(a->root_has[j]);
-            free(a->root_has);
-            free(a->root_ids);
-            free_kept_source(a);
-            animated_free(a);
-        }
+        for (int i = 0; i < g->count; i++) free_asset(&g->items[i]);
         free(g->items);
     }
+    for (int i = 0; p.packaged && i < p.packaged->count; i++) free_asset(p.packaged->assets[i]);
+    packaged_free(p.packaged);
     free(p.guid_buckets);
     for (int i = 0; i < p.named_count; i++) {
         free(p.named[i].name);

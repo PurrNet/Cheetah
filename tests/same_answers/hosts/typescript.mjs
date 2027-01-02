@@ -30,7 +30,9 @@ import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./typescript/effects.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
-const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
+const IMPORT = 'import { defineEntity, Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
+// A case that names THREE has it: Node runs Three.js's own
+const THREE = 'import * as THREE from "three";\n', asks = source => /\bTHREE\b/.test(source);
 
 // JavaScript's own strengths, but a shift's, which is in parentheses beside `<` and `>`: TypeScript takes the bare
 // `a << 4 > (b)` for a call of `a` with a type between `<` and `>`, and refuses it
@@ -109,9 +111,42 @@ class Vec3 {
 }
 class Vec2 {}
 class Quat {}
+// An entity of defineEntity is an object for each class it has, all at one place. new Bullet(3), which is read as
+// create(Bullet, [3]), and Bullet.spawn() of a class that one has make the others first, before Bullet's own constructor begins
+const entities = [];
+let place = null;
 class Simulated {
-    static spawn(values) { return Object.assign(new this(), values); }
+    #at = place ?? [new Vec3()]; // (Private: a case may have a method at of its own)
+    static spawn({ position, ...given } = {}) {
+        const made = create(this, [], position);
+        if (position) made.position = position;
+        return Object.assign(made, given);
+    }
+    get position() { return this.#at[0]; }
+    set position(to) { this.#at[0] = to; }
     get alive() { return true; } // (No case destroys one)
+}
+function build(of, given, at) {
+    const before = place;
+    place = at;
+    try { return new of(...given); } finally { place = before; }
+}
+function create(of, given, position) {
+    const whole = entities.filter(e => Object.values(e).includes(of)), at = [position ?? new Vec3()];
+    if (whole.length > 1) throw Error("Which entity?");
+    for (const other of Object.values(whole[0] ?? {})) if (other !== of) build(other, [], at);
+    return build(of, given, at);
+}
+function defineEntity(classes) {
+    entities.push(classes);
+    return {
+        spawn({ position, ...given } = {}) {
+            const at = [position ?? new Vec3()], made = Object.fromEntries(Object.entries(classes).map(([key, of]) => [key, build(of, [], at)]));
+            if (position) at[0] = position;
+            for (const key in given) Object.assign(made[key], given[key]);
+            return { ...made, get position() { return at[0]; } };
+        },
+    };
 }
 `;
 
@@ -128,16 +163,26 @@ export default async function typescript(options) {
     mkdirSync(src, { recursive: true });
     writeFileSync(join(game, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
         lib: ["ES2022"], types: [], strict: true, noEmit: true, skipLibCheck: true,
-        paths: { "@purrnet/cheetah": [resolve(web, "packages/cheetah/dist/index.d.ts").replaceAll("\\", "/")] } }, include: ["src"] }));
+        paths: { "@purrnet/cheetah": [resolve(web, "packages/cheetah/dist/index.d.ts").replaceAll("\\", "/")],
+            three: [resolve(web, "node_modules/@types/three/index.d.ts").replaceAll("\\", "/")] } }, include: ["src"] }));
     const frontend = new Frontend(game);
     const named = c => c.source.replace(/\bIt(?=[A-Z_]|\b)/g, c.name);
 
     // Run together, by Node. One that it stops at is said, and the rest go on without it
     async function host(list) {
         const answers = new Map(), page = join(options.work, "plain.mjs");
-        const code = c => ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
+        // (`new Bullet(3)` of a class of the case's: create makes its entity)
+        const creates = ({ factory: f }) => file => {
+            const own = new Set(file.statements.filter(ts.isClassDeclaration).map(c => c.name?.text)), look = n => {
+                n = ts.visitEachChild(n, look, undefined);
+                return ts.isNewExpression(n) && own.has(n.expression.text) ? f.createCallExpression(f.createIdentifier("create"), undefined, [n.expression, f.createArrayLiteralExpression(n.arguments)]) : n;
+            };
+            return ts.visitNode(file, look);
+        };
+        const code = c => ts.transpileModule(named(c), { transformers: { before: [creates] }, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
         for (let left = list; left.length;) {
-            writeFileSync(page, `const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`
+            const three = left.some(c => asks(c.source)) ? `globalThis.THREE = await import(${JSON.stringify(pathToFileURL(join(web, "node_modules/three/build/three.module.js")).href)});\n` : "";
+            writeFileSync(page, `${three}const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`
                 + `        const it = new Function(\`${PAGE}\${code}\\nconst it = new \${name}(); it.run(); return it;\`)();\n`
                 + `        if (/\\bawait\\b/.test(code)) for (let tick = 0; tick < 2; tick++) await new Promise(setImmediate);\n`
                 + `        say([name, it.out]);\n    } catch (e) {\n        say([name, { error: String(e.message) }]);\n    }\n}\n`
@@ -150,7 +195,7 @@ export default async function typescript(options) {
                 if (said !== undefined) answers.set(name, said);
             }
             if (run.status === 0 && !run.over) return answers;
-            if (at === null) throw Error(`Node (${page}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (at === null) throw Error(`Node (${page}) ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${run.said.slice(-3000)}`);
             answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
             left = left.filter(c => !answers.has(c.name));
         }
@@ -161,7 +206,7 @@ export default async function typescript(options) {
     function lower(list) {
         rmSync(src, { recursive: true, force: true });
         mkdirSync(src);
-        for (const c of list) writeFileSync(join(src, c.name + ".ts"), IMPORT + named(c));
+        for (const c of list) writeFileSync(join(src, c.name + ".ts"), IMPORT + named(c) + (asks(c.source) ? THREE : ""));
         writeFileSync(join(src, "Starter.ts"), IMPORT + list.map(c => `import { ${c.name} } from "./${c.name}.js";\n`).join("") +
             `export class Starter extends Simulated {\n    @on(Events.Started) static start() {\n${list.map(c => `        ${c.name}.spawn();\n`).join("")}    }\n}\n`);
         return frontend.lower({ title: "Same" });
@@ -211,7 +256,8 @@ export default async function typescript(options) {
             }
             // What each has to say, once it ran: in Purr, as the page has no console here
             const says = left.map(({ name }) => `[Tick]\nsystem PurrSays_${name}(${name} it, Time time)\n{\n    if (time.tick != 3) return;\n    Debug.Log("@@${name}");\n    foreach (var line in it.out) Debug.Log("@@${name}|" + line);\n}\n`);
-            writeFileSync(join(game, "game.purr"), lowered.purr + "\n" + says.join("\n"));
+            const last = /\n\/\/ plain values: .*\n$/.exec(lowered.purr)?.[0] ?? ""; // Stays the file's last line
+            writeFileSync(join(game, "game.purr"), lowered.purr.slice(0, lowered.purr.length - last.length) + "\n" + says.join("\n") + last);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const { said, status, over } = await limited(options.purr, ["run", game, "--frames", "8"], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             const leaks = new Map();

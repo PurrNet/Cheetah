@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/net.h"
 #include "purr/page.h"
+#include "purr/predict_rows.h"
 
 // Chunks are run by several threads at once, so each word here is read and written whole, and what was read is taken
 // only with a number made of all of it: what two threads' writes made together isn't found.
@@ -96,6 +98,15 @@ void purr_rest_lanes(purr_rest *r, const purr_table *t, const purr_columns *c, c
         key = mixed(mixed(key, purr_page_version(p)), (uint64_t)(uintptr_t)p);
     }
     *r = (purr_rest){number(key), holds};
+}
+
+void purr_rest_marks(purr_rest *r, const purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t column,
+                     const uint32_t rows)
+{
+    if (!r->key || column == UINT16_MAX) return;
+    const uint8_t *const marks = purr_table_column(t, c, chunk, column);
+    const uint64_t as = purr_bytes_all_zero(marks, rows) ? 0u : purr_hash_wide(marks, rows);
+    *r = (purr_rest){number(mixed(r->key, as)), mixed(r->holds, as)};
 }
 
 void purr_rest_more(purr_rest *r)
@@ -335,6 +346,7 @@ purr_rest_rows *purr_rest_rows_take(const uint32_t system, const uint32_t archet
     size_t held = 0;
     uint32_t lanes = 0;
     for (uint32_t s = 0; s < count; s++) {
+        if (spans[s].first == UINT16_MAX) continue;
         for (uint32_t k = 0; k < spans[s].lanes; k++) held += (size_t)c->sizes[spans[s].first + k] << c->shift;
         lanes += spans[s].lanes;
     }
@@ -377,6 +389,7 @@ static bool rows_other(purr_rest_rows *r, const purr_table *t, const purr_column
     uint64_t *which = r->which;
     uint8_t *held = (uint8_t *)(r->which + 2u * r->lanes);
     for (uint32_t s = 0; s < count; s++) {
+        if (spans[s].first == UINT16_MAX) continue;
         for (uint32_t k = 0; k < spans[s].lanes; k++, which += 2) {
             const uint32_t column = spans[s].first + k, size = c->sizes[column];
             uint8_t *was = held;

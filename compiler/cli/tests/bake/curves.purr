@@ -1,0 +1,47 @@
+data Animator.Clip C_idle
+{
+    length = 1, loop = true, frames = 0, tracks = 0,
+    hash = -601574123
+}
+
+data Animator.Clip C_jab
+{
+    length = 0.5, frames = 0, tracks = 0,
+    curves = [Animator.Curve { hash = -1243661146, keys = 3 }, Animator.Curve { hash = 1633893057, firstKey = 3, keys = 2 }],
+    keys = [Animator.Key { holds = true }, Animator.Key { time = 0.200000003, value = 1, holds = true }, Animator.Key { time = 0.300000012, holds = true }, Animator.Key { value = 1 }, Animator.Key { time = 0.5, value = 2 }],
+    hash = 1700515190
+}
+
+data Animator.Controller K_fighter
+{
+    layers = [Animator.Layer { hash = 1619415391 }],
+    layerNames = ["Base"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { motion = 0, hash = 2081823275, pathHash = -1405706489, leaves = true }, Animator.State { motion = 1, hash = 1561758614, pathHash = 495276147, leaves = true }],
+    stateNames = ["Idle", "Jab"],
+    statePaths = ["Base.Idle", "Base.Jab"],
+    stateTags = ["", ""],
+    motions = [Animator.MotionNode { clip = Animator.Clip.C_idle }, Animator.MotionNode { clip = Animator.Clip.C_jab }],
+    looks = [Animator.LookSet { clip = Animator.Clip.C_jab }, Animator.LookSet { clip = Animator.Clip.C_jab, set = 1 }],
+    lookSets = 0,
+    clipCurves = [Animator.ClipCurve { hash = -1243661146, mixes = Animator.Mixes.Any }, Animator.ClipCurve { hash = 1633893057, set = 1 }],
+    curveSets = 2,
+    curvesKeep = true,
+}
+
+data Animator.Controller K_swinger
+{
+    layers = [Animator.Layer { hash = 1619415391 }],
+    layerNames = ["Base"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { motion = 0, hash = 1561758614, pathHash = 495276147 }],
+    stateNames = ["Jab"],
+    statePaths = ["Base.Jab"],
+    stateTags = [""],
+    motions = [Animator.MotionNode { clip = Animator.Clip.C_jab }],
+    lookSets = 0,
+    clipCurves = [Animator.ClipCurve { hash = -1243661146, mixes = Animator.Mixes.Half }, Animator.ClipCurve { hash = 1633893057 }],
+    curveSets = 1,
+    deterministic = true,
+}
+

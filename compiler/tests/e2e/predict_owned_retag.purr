@@ -1,0 +1,84 @@
+// Under Prediction.Owned, predicted ownership and hierarchy changes take effect
+// on the very next predicted tick without waiting for server confirmation
+// (predict_owned_retag_test.c).
+
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+    prediction = Prediction.Owned;
+}
+
+component Hero { int acts; }
+component Item { int kind; int moved; }
+component Fixture { [PartOf] Entity to; }
+input Controls { int action; }
+singleton Roster { int count; PlayerID other; }
+scene Main { }
+#if FILTERS
+// Says nothing of the items: they go by who owns them, and by what they're under
+component Sign { int read; }
+predict Signs(Sign sign, PlayerID player) { return sign.read == 0; }
+#endif
+
+event(EarlySpawned) Setup(with Main)
+{
+    // kind 1: unowned item picked up by adding Owner.
+    Spawn(Item { kind = 1, moved = 0 }, Transform { });
+    // kind 2: unowned item picked up by parenting under owned Hero.
+    Spawn(Item { kind = 2, moved = 0 }, Transform { });
+    // kind 5: part of nothing, and then of an owned Hero.
+    Spawn(Item { kind = 5, moved = 0 }, Transform { }, Fixture { });
+#if FILTERS
+    Spawn(Sign { });
+#endif
+}
+
+event(PlayerJoined joined) Join(mut Roster roster)
+{
+    var hero = Spawn(Hero { acts = 0 }, Owner { player = joined.player }, Transform { });
+    if (roster.count == 0)
+    {
+        // First player starts with an owned item (kind 3) they can give away later.
+        Spawn(Item { kind = 3, moved = 0 }, Owner { player = joined.player }, Transform { });
+        // ...and one under their hero (kind 4) they can put down.
+        Spawn(Item { kind = 4, moved = 0 }, Transform { }).SetParent(hero, false);
+        // ...and one that's part of it (kind 6) and then of nothing.
+        Spawn(Item { kind = 6, moved = 0 }, Transform { }, Fixture { to = hero });
+    }
+    roster.other = joined.player;
+    roster.count += 1;
+}
+
+system Act(Controls controls, mut Hero hero, Owner owner, Roster roster, query (Item item) items, mut World world)
+{
+    if (controls.action == 0) return;
+    hero.acts += 1;
+    if (controls.action == 7) // One of its own, and a part of that, which is under nothing
+    {
+        var made = Spawn(Item { kind = 8, moved = 0 }, Transform { }, Owner { player = owner.player });
+        Spawn(Item { kind = 7, moved = 0 }, Transform { }, Fixture { to = made });
+    }
+    foreach (var row in items)
+    {
+        if (controls.action == 1 && row.item.kind == 1)
+            row.entity.Add(Owner { player = owner.player });
+        if (controls.action == 2 && row.item.kind == 2)
+            row.entity.SetParent(this, false);
+        if (controls.action == 3 && row.item.kind == 3)
+            world.Edit<Owner>(row.entity, o) { o.player = roster.other; }
+        if (controls.action == 4 && row.item.kind == 4)
+            row.entity.SetParent(default, false);
+        if (controls.action == 5 && row.item.kind == 5)
+            world.Edit<Fixture>(row.entity, f) { f.to = this; }
+        if (controls.action == 6 && row.item.kind == 6)
+            world.Edit<Fixture>(row.entity, f) { f.to = default; }
+    }
+}
+
+[After(Act)]
+system MoveItems(mut Item item, mut Transform transform)
+{
+    item.moved += 1;
+    transform.localPosition.x += 1;
+}

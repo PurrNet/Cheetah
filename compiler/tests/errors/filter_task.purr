@@ -1,0 +1,6 @@
+// expect: and a filter can only read the match
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+async void Later() { await Wait.Ticks(1); }
+predict Chases(Enemy enemy, PlayerID player) { Later(); return true; }

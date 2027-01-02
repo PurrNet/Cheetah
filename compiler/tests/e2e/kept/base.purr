@@ -1,0 +1,133 @@
+// What every game of the kept predictions checker has (checker.c): the setting, the input its bots press, and the players'
+// heroes. Each game is this file and one of its own, once with predictionRange and once with Prediction.Owned (OWNED). One
+// with filters is played without either too (PLAIN).
+//
+// `tainted` is for the checker alone. A near row is marked with the tick where, in it or one before it on the same run of
+// predictions, something far was close enough to change it, had that been older or newer; or something marked was. What is
+// far is up to a quarter of a second old in ticks that are kept, so a marked row may differ, and is counted apart; any
+// other may not. The checker marks what waits at the edge of predictionRange itself, and from there it goes on the same way.
+// `touched` marks a row that code of another's wrote, so a far one needn't be as confirmed. [Native] keeps the marks out of
+// near_same. They are in the hash, but only ticks with something far have any, and those aren't confirmed by it.
+
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+#if SHARDS
+    shards = true;
+    reach = 12;
+#endif
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+#if !ALL && !PLAIN
+    predictionRange = 20;
+#endif
+#endif
+}
+
+input Controls
+{
+    float2 move;
+    bool fire;
+    bool act;
+}
+
+component Hero
+{
+    [Position] float2 at;
+    float2 pushed;
+    float health;
+    int steps;
+    int hits;
+    int cooling;
+    int number;
+#if TURNS
+    float yaw;
+#endif
+    [Native] long tainted;
+    [Native] long run; // Which run of predicted ticks a world is of, for the checker (a singleton's would go with the confirmed value)
+}
+
+// How far apart the players start: together, at the edge of what's near, or worlds away
+singleton Field
+{
+    Random random;
+    float apart;
+    int joined;
+    int left;
+}
+
+scene Main { }
+
+float Closer(float far) { return Math.Clamp(far, -38, 38); }
+
+float2 Anywhere(mut Random random, float side) { return float2(random.NextFloat() * 2 - 1, random.NextFloat() * 2 - 1) * side; }
+
+// What a thing `reach` away can change, had it moved for a quarter of a second and all predicted ticks since
+bool Within(float2 a, float2 b, float reach) { return Math.LengthSq(a - b) < (reach + 4) * (reach + 4); }
+
+// ...and whether one is about as far from a hero as predictionRange, or that from how far a hero's shots go
+bool AtEdge(float2 a, float2 hero)
+{
+    var far = Math.Max(Math.Abs(a.x - hero.x), Math.Abs(a.y - hero.y));
+    return far > 16 && far < 44;
+}
+
+event(EarlySpawned) Lay(with Main, mut Field field)
+{
+    field.random = Random(Random.NextInt(1000000));
+    var kind = Random.NextInt(5);
+    field.apart = kind == 0 ? 1.5 : kind == 1 ? 16 : kind == 2 ? 21 : kind == 3 ? 24 : 300;
+}
+
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Hero { at = float2(field.joined * field.apart, 0), health = 100, number = field.joined }, Owner { player = joined.player });
+    field.joined += 1;
+}
+
+event(PlayerLeft left) Leave(mut Field field, query (Owner owner, with Hero) heroes)
+{
+    field.left += 1;
+    foreach (var row in heroes) if (row.owner.player == left.player) row.entity.Destroy();
+}
+
+#if PAUSES
+// Heroes stand still for a while after the workers do (chores.purr): what a client leaves out is then as confirmed for some ticks
+[After(Mark)]
+system Drive(Controls input, mut Hero hero, with Owner, Time time)
+{
+    if (time.tick % 200 > 130) return;
+#else
+[After(Mark)]
+system Drive(Controls input, mut Hero hero, with Owner)
+{
+#endif
+    hero.at += Math.Clamp(input.move, float2(-1, -1), float2(1, 1)) * 0.1 + hero.pushed;
+    hero.pushed = float2(0, 0);
+    hero.steps += 1;
+#if TURNS
+    if (input.fire) hero.yaw = PurrCameraDegrees(input.purrCamera).y; // All the match goes by of a camera, and not in each tick
+#endif
+}
+
+// What views see of where everything is, which has to be what a view packet of the same frame has (checker.c)
+#if LOOKS
+local singleton Looked { int rows; long sum; int camera0; int camera1; int camera2; int camera3; }
+
+// How many times each player's camera has moved (look in checker.c). Read in a function of the view's, which makes it no
+// part of what the match goes by
+int MovedOf(PlayerID player) { return int(PurrPlayerCamera.Of(player).position.x); }
+view LookCameras(mut Looked looked)
+{
+    looked.camera0 = MovedOf(PlayerID(0));
+    looked.camera1 = MovedOf(PlayerID(1));
+    looked.camera2 = MovedOf(PlayerID(2));
+    looked.camera3 = MovedOf(PlayerID(3));
+}
+#else
+local singleton Looked { int rows; long sum; }
+#endif
+long Told(float2 at) { return long(Math.Floor(at.x * 256)) * 4099 + long(Math.Floor(at.y * 256)); }
+view LookHeroes(Hero hero, mut Looked looked) { looked.rows += 1; looked.sum += Told(hero.at); }

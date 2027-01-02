@@ -76,6 +76,17 @@ npm install -D @purrnet/vite@latest
 The next build fetches the new version's `purr` and writes `src/game` again. (If you set `PURR_COMMAND` or
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
+**`new Bullet(...)` and `Bullet.spawn({ ... })`** now create the whole entity when a `defineEntity` has the class, with its body,
+its colliders and its other classes, where they created an object without them before. If two or more have it, both are an
+error: spawn the one you mean, like `BulletEntity.spawn({ ... })`. To keep an object without a body, give it an entity of its
+own, `export const Ghost = defineEntity({ bullet: Bullet })`, and call `Ghost.spawn({ ... })`.
+
+**A `rotation` given to the `spawn` of an entity with a 2D body** now turns it. Before, it did nothing.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and

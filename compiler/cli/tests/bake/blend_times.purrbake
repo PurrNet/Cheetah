@@ -1,0 +1,175 @@
+{
+ "purrbake": 1,
+ "animators": {
+  "clips": [
+   {
+    "name": "C_walk",
+    "file": "walk.clip",
+    "length": 1,
+    "loop": true,
+    "frames": 2,
+    "tracks": 1,
+    "trackOf": [
+     0
+    ]
+   },
+   {
+    "name": "C_run",
+    "file": "walk.clip",
+    "length": 0.6,
+    "loop": true,
+    "frames": 2,
+    "tracks": 1,
+    "trackOf": [
+     0
+    ]
+   }
+  ],
+  "controllers": [
+   {
+    "name": "K_mover",
+    "called": "Mover",
+    "parameters": [
+     {
+      "name": "x"
+     },
+     {
+      "name": "y"
+     }
+    ],
+    "machines": [
+     {
+      "defaultState": 0
+     }
+    ],
+    "layers": [
+     {
+      "name": "Base",
+      "machine": 0
+     }
+    ],
+    "states": [
+     {
+      "name": "Move",
+      "path": "Base.Move",
+      "machine": 0,
+      "motion": 3,
+      "transitions": [
+       {
+        "destination": 1,
+        "duration": 0.2,
+        "conditions": [
+         {
+          "mode": "LessOrEqual",
+          "of": "Ends",
+          "threshold": 0.2001
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Turn",
+      "path": "Base.Turn",
+      "machine": 0,
+      "motion": 4
+     }
+    ],
+    "motions": [
+     {
+      "clip": "C_walk"
+     },
+     {
+      "clip": "C_run"
+     },
+     {
+      "kind": "Nearest",
+      "parameterX": "y",
+      "goes": "Shown",
+      "carries": "Place",
+      "reads": "Last",
+      "children": [
+       {
+        "motion": 0,
+        "position": [
+         0,
+         0
+        ]
+       },
+       {
+        "motion": 1,
+        "position": [
+         1,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Blend1D",
+      "parameterX": "x",
+      "goes": "Between",
+      "reads": "First",
+      "children": [
+       {
+        "motion": 0,
+        "position": [
+         0,
+         0
+        ]
+       },
+       {
+        "motion": 1,
+        "position": [
+         1,
+         0
+        ]
+       },
+       {
+        "motion": 2,
+        "position": [
+         2,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Blend1D",
+      "parameterX": "x",
+      "cycle": 1.25,
+      "reads": "Last",
+      "children": [
+       {
+        "motion": 0,
+        "position": [
+         0,
+         0
+        ]
+       },
+       {
+        "motion": 1,
+        "position": [
+         1,
+         0
+        ]
+       }
+      ]
+     }
+    ],
+    "bones": [
+     {
+      "name": "Hips",
+      "parent": -1,
+      "position": [
+       0,
+       1,
+       0
+      ]
+     }
+    ],
+    "blendClocks": true
+   }
+  ]
+ }
+}

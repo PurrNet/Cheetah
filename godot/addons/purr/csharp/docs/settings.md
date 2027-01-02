@@ -54,7 +54,7 @@ A field you leave out keeps its default.
 | `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |
 
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
-Players (16 unless you change it), Timeout, Late Joiners, Host Migration, Propagate Ownership, Max Rewind, Prediction and Early Inputs. It ticks at Godot's own rate, **Physics > Common >
+Players (16 unless you change it), Timeout, Late Joiners, Host Migration, Propagate Ownership, Max Rewind, Prediction, Prediction Range and Early Inputs. It ticks at Godot's own rate, **Physics > Common >
 Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
 field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
 `tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
@@ -63,9 +63,80 @@ there is still asked, unless the attribute names a class. The game's title is Go
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/late_joiners` (`0` Checked, `1` Always Checked, `2` Never Checked), `cheetah/late_join_limit` (seconds),
-`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/early_inputs`,
+`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/prediction_range`, `cheetah/early_inputs`,
 `cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check`, `cheetah/debug/console_key`
 (a number of Godot's `Key` enum: `4194341` is F10, `0` is no key) and `cheetah/debug/resume_match`.
+
+## Predict less in a big world
+
+When a client guessed wrong, it runs the last few ticks again, with everything in the world. In a big world that's mostly
+work for things this player can't see. Two settings make a wrong guess cheaper:
+
+- **Predict only what's near**: `predictionRange = 40`. What's within 40 meters of this player's nodes reacts to them
+  right away. Everything farther away is shown as the host last confirmed it. A 2D game's range is in pixels, so set more
+  there, like `4000`.
+- **Predict only what's yours**: `prediction = Prediction.Owned`. Everything else is shown slightly in the past, also right
+  beside you.
+
+Which one to use:
+
+- **Most of the world is near each player** (an arena, a small map): keep the default. A range costs more there than it
+  saves.
+- **Players are spread out, and touch what's around them**: a range, a bit larger than the farthest thing a player can
+  push, hit or pick up.
+- **Players mostly move only their own things**: Owned. It's the cheapest.
+
+With a range, a few things are always predicted: what has no position, like a score or a team, and the state the whole
+match shares. So keep big lists that change all the time, like one of every item in the world, out of that shared state:
+each change to one makes the client predict again.
+
+A physics joint has no position either, but it goes with the bodies it connects: it's predicted when one of them is.
+
+The range goes around everything this player owns at once. Someone with things at both ends of the world predicts all
+that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
+like a spectator, predicts everything.
+
+### Choose what is predicted yourself
+
+A range and Owned look at where things are and whose they are. Your game can know better. An enemy that chases you should
+react to you right away, however far it is, and one that chases somebody else doesn't have to.
+
+Say so on the object itself, with a method that gets a player and answers whether that player's game should predict it:
+
+```csharp
+public partial class Enemy : SimulatedIdentity
+{
+    public PlayerID Target;
+
+    [ShouldPredict]
+    bool ChasesMe(PlayerID player) => Target == player;
+}
+```
+
+- **It replaces the setting for this object**, whether that is a range, Owned or neither. Objects without such a method go
+  by the setting as before.
+- **It decides for what's attached to the object too**, unless that has a method of its own.
+- **One yes is enough** when an object has several.
+- **It can read everything in the match**: fields, other objects, owners, raycasts. It can't change anything.
+- **A yes counts right away, a no after a quarter of a second.** So an object at the edge doesn't switch back and forth.
+- **It counts for your own objects too.** If it says no to the owner, their input moves the object only once the host has
+  confirmed it.
+
+It can read the player's camera too. This turret is predicted for the players who have it in front of them, up to
+40 meters away:
+
+```csharp
+public partial class Turret : SimulatedIdentity
+{
+    [ShouldPredict]
+    bool IsInView(PlayerID player)
+    {
+        var camera = PlayerCamera.Of(player);
+        var away = GlobalPosition - camera.Position;
+        return away.Length() < 40 && (camera.Rotation * Vector3.Forward).AngleTo(away) < Mathf.DegToRad(45);
+    }
+}
+```
 
 ## Other players overshoot when they stop
 

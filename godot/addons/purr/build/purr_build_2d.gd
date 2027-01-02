@@ -125,9 +125,9 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
-		b = {"type": "Kinematic", "animatable": true, "synced": (node as AnimatableBody2D).sync_to_physics}
+		b = {"type": "Kinematic", "animatable": true, "synced": (node as AnimatableBody2D).sync_to_physics, "belt": PurrLowerBelt.of(node)}
 	elif node is StaticBody2D:
-		b = {"type": "Static"}
+		b = {"type": "Static", "belt": PurrLowerBelt.of(node)}
 	elif node is Area2D:
 		b = {"type": "Area", "deaf": not (node as Area2D).monitoring}
 	else:
@@ -169,9 +169,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 		sized.merge({"local": local, "above": above})
 		for s in made:
 			s["sized"] = sized
-			s["friction"] = material.friction if material else 1.0
-			if material and material.bounce != 0.0:
-				s["bounce"] = material.bounce
+			PurrBuildFloors.rubs(s, material)
 			s.merge({"node": str(child.name), "unique": child.unique_name_in_owner, "at": shapes.size() + shapes_off.size()})
 			(shapes_off if child.disabled else shapes).append(s)
 	b["shapes"] = shapes
@@ -283,11 +281,12 @@ static func _area(points: Array) -> float:
 # A TileMapLayer's tiles, a static body: each tile's collision polygons where the TileSet puts them, and the tiles whose
 # one polygon is their whole square as one surface: the outline about them, so nothing catches between two that lie flat,
 # and boxes for their inside. The body is on the first of the TileSet's physics layers with a tile here. The shapes of
-# another say its collision layer and mask themselves: Godot has one node to touch and to leave, whatever they are on.
+# another say its collision layer and mask themselves: Godot has one node to touch and to leave, whatever they are on. So do
+# those of a tile with a Linear Velocity say that.
 # {} where it collides with nothing.
 static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 	var set := layer.tile_set
-	if set == null or not layer.collision_enabled:
+	if set == null or not layer.enabled or not layer.collision_enabled:
 		return {}
 	var frame := _frame(root, layer)
 	var local := frame.affine_inverse() * world_of(root, layer)
@@ -295,8 +294,8 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 	var square := set.tile_shape == TileSet.TILE_SHAPE_SQUARE
 	var out := {}
 	for l in set.get_physics_layers_count():
-		var full := {}   # Vector2i: true, a tile whose collision is its whole square
-		var ledges := {}   # ...and one-way, by row: merged along it only, since each row is stood on from above
+		var full := {}   # Vector2i: how fast it carries what's on it, a tile whose collision is its whole square
+		var ledges := {}   # ...and one-way, by [row, how fast]: merged along it only, since each row is stood on from above
 		var shapes := []
 		var tiles := 0
 		for cell in layer.get_used_cells():
@@ -309,14 +308,15 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 			tiles += 1
 			var alt := layer.get_cell_alternative_tile(cell)
 			var center := layer.map_to_local(cell)
+			var speed := td.get_constant_linear_velocity(l)
 			for i in count:
 				var points := _transformed(td.get_collision_polygon_points(l, i), alt)
 				var one_way := td.is_collision_polygon_one_way(l, i)
 				if square and count == 1 and _whole(points, size):
 					if one_way:
-						ledges.get_or_add(cell.y, {})[cell] = true
+						ledges.get_or_add([cell.y, speed], {})[cell] = true
 					else:
-						full[cell] = true
+						full[cell] = speed
 					continue
 				var moved := PackedVector2Array()
 				for p in points:
@@ -324,31 +324,29 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 				for s in polygon_shapes(moved, local, false):
 					if one_way:
 						s["one_way"] = _up_of(local)
-					shapes.append(s)
+					shapes.append(_carrying(s, speed))
 		if tiles == 0:
 			continue
 		var merged := []
 		var corner := layer.map_to_local(Vector2i.ZERO) - size / 2.0   # ...of the cell at 0, 0
 		for r in inside_cells(full):
 			merged.append_array(shapes_of(_rect(r.size * size), local * Transform2D(0.0, corner + r.get_center() * size), "tiles"))
-		for loop in outline_cells(full):
+		for run: Dictionary in outline_runs(full):
 			var points := []
-			for p in loop:
+			for p in run.points:
 				points.append(local * (corner + Vector2(p) * size))
 			if local.determinant() < 0.0:
 				points.reverse()   # Mirrored: the solid is on the left still
-			merged.append({"kind": "Chain", "points": points, "area": 0.0})
-		for cells in ledges.values():
-			for r in merge_cells(cells):
+			merged.append(_carrying({"kind": "Chain", "points": points, "area": 0.0, "loop": run.loop}, run.of))
+		for ledge: Array in ledges:
+			for r in merge_cells(ledges[ledge]):
 				for s in shapes_of(_rect(Vector2(r.w, r.h) * size), local * Transform2D(0.0, corner + (Vector2(r.x, r.y) + Vector2(r.w, r.h) / 2.0) * size), "tiles"):
 					s["one_way"] = _up_of(local)
-					merged.append(s)
+					merged.append(_carrying(s, ledge[1]))
 		shapes = merged + shapes
 		var material: PhysicsMaterial = set.get_physics_layer_physics_material(l)
 		for s in shapes:
-			s["friction"] = material.friction if material else 1.0
-			if material and material.bounce != 0.0:
-				s["bounce"] = material.bounce
+			PurrBuildFloors.rubs(s, material)
 		var on := {"layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l)}
 		if out.is_empty():
 			out = {"type": "Static", "shapes": shapes, "tiles": tiles}
@@ -360,6 +358,13 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 		out.shapes.append_array(shapes)
 		out.tiles += tiles
 	return out
+
+
+# A tile's shape, and how fast it carries what's on it
+static func _carrying(shape: Dictionary, speed: Vector2) -> Dictionary:
+	if speed != Vector2.ZERO:
+		shape["belt"] = {"velocity": speed, "spin": 0.0}
+	return shape
 
 
 static func _rect(size: Vector2) -> RectangleShape2D:
@@ -436,8 +441,23 @@ static func merge_cells(cells: Dictionary) -> Array:
 
 
 ## The outlines of the cells, each a loop of the grid's corners with the solid on its left (as Box2D's chains want it, by
-## the numbers: y goes down here). Cells that meet at a corner alone are apart.
-static func outline_cells(cells: Dictionary) -> Array:
+## the numbers: y goes down here). Cells that meet at a corner alone are apart. An outline round cells of more than one value
+## is a run for each: Box2D has an open chain go straight on past its ends, so that what slides over the seam feels none.
+## [{points, loop, of (its cells' value)}]
+static func outline_runs(cells: Dictionary) -> Array:
+	var out := []
+	for loop: Array in _outlines(cells):
+		var starts := range(loop.size()).filter(func(i: int) -> bool: return loop[i][1] != loop[i - 1][1])
+		if starts.is_empty():
+			out.append({"points": loop.map(func(p: Array) -> Vector2i: return p[0]), "loop": true, "of": loop[0][1]})
+		for k in starts.size():
+			var end: int = starts[k + 1] if k + 1 < starts.size() else starts[0] + loop.size()
+			out.append({"points": range(starts[k], end + 1).map(func(i: int) -> Vector2i: return loop[i % loop.size()][0]), "loop": false, "of": loop[starts[k]][1]})
+	return out
+
+
+# ...each as its corners, and where the value goes over into another: [the point, the value of the cell from there on]
+static func _outlines(cells: Dictionary) -> Array:
 	# The sides of a cell, by the way they go: right along its low y, on along its high x, back, and up its low x
 	const STEP: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 	const OUT: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
@@ -453,11 +473,11 @@ static func outline_cells(cells: Dictionary) -> Array:
 			var cell := start
 			var side := first
 			var from := -1   # The way the side before went
-			var loop: Array[Vector2i] = []
+			var loop := []
 			while not seen.has(Vector3i(cell.x, cell.y, side)):
 				seen[Vector3i(cell.x, cell.y, side)] = true
-				if side != from:
-					loop.append(cell + CORNER[side])
+				if side != from or cells[cell] != loop[-1][1]:
+					loop.append([cell + CORNER[side], cells[cell]])
 				from = side
 				var next := cell + STEP[side]
 				if not cells.has(next):
@@ -467,7 +487,7 @@ static func outline_cells(cells: Dictionary) -> Array:
 				else:   # Into the cell that stands in the way
 					cell = next + OUT[side]
 					side = (side + 3) % 4
-			if from == first:
+			if from == first and loop[-1][1] == loop[0][1]:
 				loop.pop_front()   # It began in the middle of a side
 			loops.append(loop)
 	return loops

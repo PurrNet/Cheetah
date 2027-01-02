@@ -22,7 +22,7 @@ Box3D.CheckParts (per entity, in C)
 Box3D.CheckTopology (once, in C)
 Box3D.ClearFilters (once, in C)
 Box3D.ConfigureBodies (per entity, in C)
-Box3D.ControllerApart (per entity): on one thread: it sets Box3D.CollisionFilter through its World, on entities with Box3D.CollisionFilter and Box3D.CharacterController, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
+Box3D.ControllerApart (per entity): on one thread: it edits Box3D.CollisionFilter through its World, on entities with Box3D.CollisionFilter and Box3D.CharacterController, and takes Box3D.CollisionFilter as a parameter: read it with 'world.Get<Box3D.CollisionFilter>(this)' in the statement that writes, or with 'world.GetPrevious<Box3D.CollisionFilter>(this)' anywhere, as the tick started
 Box3D.ControllerApartUnfiltered (per entity): across threads
 Box3D.CopyBodies (once)
 Box3D.CopyParts (once)

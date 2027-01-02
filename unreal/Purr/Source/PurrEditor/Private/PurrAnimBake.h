@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "PurrAnimGraph.h"
+#include "PurrIgnored.h"
 #include "PurrSaid.h"
 
 class USkeletalMeshComponent;
@@ -23,6 +24,7 @@ public:
 	TArray<FString> Lines;              // For game.fields
 	TMap<FString, TArray<uint8>> Files; // animators.purrbake (compiler/src/bake_animators.h) and its map, and each animation's poses, which it names
 	TArray<FPurrSaid> Errors;           // Where code uses an animator its Actor hasn't, by the code's line. And warnings
+	TArray<FPurrIgnored::FOne> Ignored; // What its meshes and notifies have that does nothing in the match
 	bool bGood = true;
 
 private:
@@ -49,8 +51,10 @@ private:
 	};
 	struct FEvent
 	{
-		double Time = 0, Float = 0;
-		int32 Int = 0;
+		double Time = 0, Float = 0, Least = 0;
+		double Until = -1; // Of one that lasts, and which it is as it begins or ends
+		int32 Int = 0, Lasting = 0;
+		bool bFollows = false, bEnds = false;
 		FString Text, Name;
 	};
 	void Fail(const FString& Why);
@@ -58,9 +62,14 @@ private:
 	void Check(const AActor* Actor, FPlayed& Its);
 	void CheckSet(const FPlayed& Its) const;
 	FHeard* Hears(FName Name) { return Name.IsNone() ? nullptr : Heard.Find(Name); }
+	bool AsksCurve(FName Name) const { return bAnyCurve || Asks.ContainsByPredicate([Name](const FAsk& One) { return One.Kind == TEXT("curve") && Name == *One.Name; }); }
+	bool AsksCurves() const { return bAnyCurve || Asks.ContainsByPredicate([](const FAsk& One) { return One.Kind == TEXT("curve"); }); }
 	FString Clip(const FPlayed& Its, const FPurrAnimGraph::FClip& Is); // Its name, written the first time
 	TArray<FEvent> EventsOf(const FPurrAnimGraph::FClip& Is, double Length);
 	FString Controller(const FPlayed& Its);
+	void Curves(const FPlayed& Its, TArray<FString>& Names, TArray<FString>& Nodes, TArray<FString>& Roots) const;
+	void ShownCurves(const FPlayed& Its);
+	static bool MixesShown(const FPurrAnimGraph& Graph); // Whether this machine puts its curves together
 	FString Notifies(TArray<FString>& Sent);
 	FString Uses(FString& Map) const;
 
@@ -74,4 +83,5 @@ private:
 	TMap<FString, FString> Clips; // Their text, by their names
 	TArray<FString> Players;      // Which controller the Actors of which classes play
 	bool bAny = false;            // Code sets a variable whose name or animator the match alone knows
+	bool bAnyCurve = false;       // ...or asks for such a curve
 };

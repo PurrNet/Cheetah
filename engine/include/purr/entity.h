@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "purr/delta.h"
 #include "purr/net.h"
@@ -104,6 +105,8 @@ typedef struct purr_entities
     uint32_t gone_watch; // 0: not kept. 1: kept. 2: kept, and more went than it keeps
     // Nonzero once any slot in this table has received snaps (local summary, never hashed/packed).
     uint32_t correction_marks;
+    // Alive slots whose archetype is still PURR_ARCHETYPE_NONE (local summary, never hashed/packed).
+    uint32_t unplaced;
 } purr_entities;
 
 // Trusted C/local allocation uses a separate monotonic namespace (birth 0).
@@ -343,6 +346,12 @@ uint64_t purr_entities_slot_page_hash(const purr_entities *t, uint32_t page);
 // of it need be compared. False says nothing: the pages may still hold the same.
 bool purr_entities_page_shared(const purr_entities *a, const purr_entities *b, uint32_t page);
 
+// How many entities more than one of `count` tables own, and those, each once, in `*found` (scratch memory: purr/text.h).
+// `owns` says whether what is at a place of a table is that world's own: `worlds` has each table's, for it alone. It goes
+// through every table's slots, at about 2 ns an entity. To look for each in every other table takes 17.
+uint32_t purr_entities_owned_twice(const purr_entities *const *tables, const void *const *worlds, uint32_t count,
+                                   bool (*owns)(const void *world, purr_location at), purr_entity **found);
+
 // For snapshots: `to` becomes `from`, sharing its pages (see purr/page.h). The hash covers private allocation
 // state and the current-clock spawn registry; map capacity and pointers are excluded.
 void purr_entities_copy(purr_entities *to, const purr_entities *from);
@@ -408,6 +417,28 @@ static inline bool purr_placed_has(const purr_placed *p, const purr_entity e)
             return false;
     }
 }
+
+// Whether two entity slots hold identical key, placement, snaps and state.
+static inline bool purr_entity_slot_same(const purr_entity_slot *a, const purr_entity_slot *b)
+{
+    uint64_t x[4], y[4];
+    memcpy(x, a, sizeof x);
+    memcpy(y, b, sizeof y);
+    return ((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3])) == 0u;
+}
+
+// Visits every ALIVE slot in `t` whose entity has `entity.birth == born`.
+// Costs O(births at `born`) whenever no entity of birth >= `born` was installed
+// externally or unpacked (`t->external_birth < born`), and falls back to a slot
+// scan otherwise.
+typedef struct purr_born_iter
+{
+    const purr_entities *t;
+    uint64_t born, at, end;
+    bool by_births;
+} purr_born_iter;
+void purr_entities_born_begin(purr_born_iter *it, const purr_entities *t, uint64_t born);
+uint32_t purr_entities_born_next(purr_born_iter *it);
 
 // Its pages' hashes, and which of them `base` lacks (purr_needs).
 void purr_entities_hash_pages(const purr_entities *t, purr_writer *w);

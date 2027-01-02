@@ -17,6 +17,7 @@ public struct Fixed
     public static bool operator false(Fixed value) => value.raw == 0;
 }
 public struct Count { public int n; public int Next { get { n++; return n; } } } // expect: PCS0157
+public struct Tag { public int asked; public override string ToString() { asked++; return "tag"; } } // expect: PCS0157
 public record struct Seat(int Row, int Number);
 public enum Phase { Wait, Play }
 
@@ -27,6 +28,7 @@ public class Wrong : SimulatedIdentity
     public Bag bag;
     public Pair pair;
     public Count count;
+    public Tag tag;
     public int[] row = new int[4];
     public List<int> items = new List<int>(), other;
     public List<Point> points = new List<Point>();
@@ -37,20 +39,13 @@ public class Wrong : SimulatedIdentity
 
     int Next() => ++hp;
     List<int> Items() => items;
-    int Take(ref int from) { row[0] = 9; return from--; }
-    static int Twice(ref int to) { to *= 2; return to; }
-
-    static bool Find(int n, out int found) { found = n * 2; return n > 0; }
 
     [Simulate]
     void Arguments()
     {
         string part = "abcdef";
-        if (int.TryParse(result: out row[Next()], s: part + Next())) hp = 0; // expect: PCS0200 PCS0158
-        hp = Take(ref row[0]); // expect: PCS0158
-        hp = Twice(ref row[1]) + row[1]; // expect: PCS0158
-        if (hp > 2 && Twice(ref row[1]) > 2) hp = 0; // expect: PCS0158
-        if (Find(hp, out row[Next()])) hp += part.Length; // expect: PCS0158
+        if (int.TryParse(result: out row[Next()], s: part + Next())) hp = 0; // expect: PCS0200
+        hp += part.Length;
     }
 
     [Simulate]
@@ -99,5 +94,6 @@ public class Wrong : SimulatedIdentity
         speed++; // expect: PCS0154
         if (speed) hp = pair[1]; // expect: PCS0154 PCS0154
         hp = count.Next;
+        if ($"{tag}" == "tag") hp++;
     }
 }

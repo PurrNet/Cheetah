@@ -108,6 +108,15 @@ component UPurrCharacterMovement
     float StandingHalfHeight = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if ((body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)) return false;
+    return at.position.z < bounds.killZ;
+}
+
 [Tick]
 system APlanar_Think(mut APlanar self, UPurrCharacterMovement self_UPurrCharacterMovement, Transform purrPlace, Time purrTime)
 {
@@ -419,6 +428,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.touchesPerBody = true;
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // What a character stands on, from its own move to the end of the tick's methods
@@ -713,3 +724,9 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
 }
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+

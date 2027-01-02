@@ -1,0 +1,174 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "namespaces";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bullet
+{
+    Kind kind = Kind.Slow;
+    int n;
+}
+
+/// Bullet's statics: one value of each for the match
+singleton BulletStatics
+{
+    int made;
+}
+
+component Gun
+{
+    Entity<Bullet> last;
+    Bag bag = Bag { n = 1 };
+    List<Shot> shots;
+    Kind kind = Kind.Fast;
+    float fast;
+}
+
+component Big
+{
+    int more = 1;
+}
+
+component BulletEntity { }
+
+void Bullet_constructor(int? n) given (mut Bullet purrSelf, mut BulletStatics purrBulletStatics)
+{
+    int purrOwn_n = n ?? 1;
+    purrSelf.n = purrOwn_n;
+    purrBulletStatics.made += 1;
+}
+
+int Bullet_total() given (BulletStatics purrBulletStatics)
+{
+    return purrBulletStatics.made;
+}
+
+void Bullet_hit(int by) given (mut Bullet purrSelf)
+{
+    purrSelf.n -= by;
+}
+
+event(EarlySpawned) Gun_open(with Main)
+{
+    Spawn(Gun, Transform);
+    Big_new(1, Spawn(Big { more = 0 }, Bullet, Transform));
+    Bullet_new(4, Spawn(BulletEntity, Bullet, Body, Circle));
+    Bullet_spawn_n(3, Spawn(BulletEntity, Bullet, Body, Circle));
+    BulletEntity_spawn_n(2, Spawn(BulletEntity, Bullet, Body, Circle));
+}
+
+[Tick]
+system Gun_shoot(mut Gun purrSelf, mut BulletStatics purrBulletStatics, query (Bullet purrBullet) purrAllBullet)
+{
+    purrSelf.last = Bullet_new(2, Spawn(BulletEntity, Bullet, Body, Circle));
+    purrBulletStatics.made += 1;
+    purrSelf.fast = units_clamp(3.0, 2.0) + Bullet_total();
+    Bag_add(purrSelf.bag, purrBulletStatics.made);
+    purrSelf.bag = Bag_of(3);
+    foreach (var purrRow1 in purrAllBullet)
+    {
+        if (purrRow1.purrBullet.kind == Kind.Slow)
+        {
+            Bullet_hit(1) at purrRow1.entity;
+        }
+    }
+    purrSelf.shots.Add(Shot { at = float3(0, 0, 0), by = 2 });
+    Send(PurrShown_Gun_0 { self = this, line = 0 });
+}
+
+event(Touched e) Gun_met(with Gun, World purrWorld)
+{
+    if (purrWorld.Has<Bullet>(e.other))
+    {
+        Bullet_hit(1) at Entity<Bullet>(e.other);
+    }
+}
+
+[Tick]
+system Gun_near(Bullet other)
+{
+    if (other.n < 0)
+    {
+        this.Destroy();
+    }
+}
+
+void Big_constructor(int? n) given (mut Big purrSelf)
+{
+    Bullet_constructor(n);
+    purrSelf.more = 1;
+}
+
+float units_clamp(float v, float top)
+{
+    return v > top ? top : v;
+}
+
+void Bag_add(mut Bag purrMe, int by)
+{
+    purrMe.n += by;
+}
+
+Bag Bag_of(int n)
+{
+    mut Bag bag = Bag { n = 1 };
+    bag.n = n;
+    return bag;
+}
+
+/// Gun's View(() => ...) in shoot: sent at its line, heard by the page
+[Shown]
+event PurrShown_Gun_0
+{
+    Entity self;
+    int line;
+}
+
+Entity<Big> Big_new(int? n, Entity<Big> purrMade)
+{
+    Big_constructor(n) at purrMade;
+    return purrMade;
+}
+
+Entity<BulletEntity> BulletEntity_spawn_n(int n, Entity<BulletEntity> purrMade) given (mut World purrWorld)
+{
+    Bullet_constructor(null) at Entity<Bullet>(purrMade);
+    purrWorld.Edit<Bullet>(purrMade, purrSet) { purrSet.n = n; }
+    return purrMade;
+}
+
+Entity<Bullet> Bullet_new(int? n, Entity<BulletEntity> purrMade)
+{
+    Bullet_constructor(n) at Entity<Bullet>(purrMade);
+    return Entity<Bullet>(purrMade);
+}
+
+Entity<Bullet> Bullet_spawn_n(int n, Entity<BulletEntity> purrMade) given (mut World purrWorld)
+{
+    Bullet_constructor(null) at Entity<Bullet>(purrMade);
+    purrWorld.Edit<Bullet>(purrMade, purrSet) { purrSet.n = n; }
+    return Entity<Bullet>(purrMade);
+}
+
+enum Kind
+{
+    Slow = 1,
+    Fast = 2
+}
+
+struct Bag
+{
+    int n;
+}
+
+struct Shot
+{
+    float3 at;
+    int by;
+}

@@ -27,6 +27,14 @@ static bool walker(const void *world, const int32_t id, Body *out)
     return false;
 }
 
+// What the far one counted by the last confirmed tick is in the predicted ones, kept or not (purr_game.near_carry)
+static bool told(const void *shown, const void *known)
+{
+    const purr_world *w = shown, *sure = known;
+    const int32_t *last = purr_list_read_count(&w->heap, w->Tally.last) == 1 ? purr_list_read(&w->heap, w->Tally.last, 0, sizeof *last) : NULL;
+    return w->Tally.value >= sure->Tally.value && (sure->Tally.value == 0 || (last && *last == w->Tally.value));
+}
+
 PURR_TEST(predict_kept_while_guesses_are_right)
 {
     double now = 0.0;
@@ -40,7 +48,7 @@ PURR_TEST(predict_kept_while_guesses_are_right)
                                      .server = purr_loopback_address(1), .sample = sample, .lead = 2};
         clients[k] = purr_client_create(&cd, now);
     }
-    int frames = 0, near_ahead = 0, far_within = 0, far_older = 0;
+    int births = 0, tallies = 0, frames = 0, near_ahead = 0, far_within = 0, far_older = 0;
     bool odd = false;
     while (now < 6.0) {
         now += (odd = !odd) ? 0.011 : 0.022;
@@ -53,14 +61,22 @@ PURR_TEST(predict_kept_while_guesses_are_right)
         const void *shown = purr_client_world(clients[0]), *known = purr_client_verified_world(clients[0]);
         if (!walker(shown, 1, &shown_near) || !walker(known, 1, &known_near) || !walker(shown, 2, &shown_far)
             || !walker(known, 2, &known_far)) continue;
+        Body born, truth_at_birth;
+        if (walker(shown, 3, &born) && !walker(known, 3, &truth_at_birth)) {
+            PURR_CHECK(born.ran == 0);
+            births++;
+        }
         frames++;
+        tallies += told(shown, known);
         near_ahead += shown_near.ran - known_near.ran == (int)(status.predicted_tick - status.verified_tick);
         const int older = known_far.ran - shown_far.ran; // How many confirmed ticks it lags the last one
         far_within += older >= 0 && older <= 15;
         far_older += older > 0;
     }
+    PURR_CHECK(births > 0);
     PURR_CHECK(frames > 200);
     PURR_CHECK(near_ahead == frames); // What's near ran every tick it predicted
+    PURR_CHECK(tallies == frames);
     PURR_CHECK(far_within == frames); // What's far, as confirmed, a quarter of a second old at most
     PURR_CHECK(far_older > frames / 4); // ...and older than the last, where the predicted ticks were kept
     for (int k = 0; k < 2; k++) {

@@ -60,7 +60,7 @@ export function plain(text, file) {
             const type = /^(?:const\s+)?(\w+)/.exec(takes.trim())?.[1];
             calls.push(`if (PlainIs == TEXT("${event}")) ${method}(${type ? `*static_cast<const ${type}*>(PlainHas)` : ""});`);
         }
-        if (/\b(ON_CHANGED|COMMAND|VIEW_CALL)\(/.test(body)) throw wrong(`${name} has an ${RegExp.lastMatch}`);
+        if (/\b(ON_CHANGED|COMMAND|VIEW_CALL|SHOULD_PREDICT)\(/.test(body)) throw wrong(`${name} has an ${RegExp.lastMatch}`);
         marks.set(name, calls.length && `virtual void PlainHear(const FString& PlainIs, const void* PlainHas) override { Super::PlainHear(PlainIs, PlainHas); ${calls.join(" ")} }`);
         return whole;
     }).replace(/(\bclass\s+(?:\w+_API\s+)?(\w+)\s*(?:final\s*)?:\s*public\s+\w+[^;{]*\{\s*GENERATED_BODY\(\))/g, (whole, all, name) => marks.get(name) ? `${all} public: ${marks.get(name)} private:` : whole);

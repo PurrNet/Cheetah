@@ -1,0 +1,2378 @@
+Directions as most games write them: `const DIRS = [[1, 0], [0, 1]] as const`, or `const DIRS: [i32, i32][]`, looped over with `const [dx, dy]`, by their place and by a function, and shapes made of them.
+
+### DirsLoop1
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItA) t += this.grid[1 + dy]?.[1 + dx] ?? 0;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop2
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItB) t += this.grid[1 + dy]?.[1 + dx] ?? 0;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItC) t += this.grid[1 + dy]?.[1 + dx] ?? 0;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItD) t += this.grid[1 + dy]?.[1 + dx] ?? 0;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItE) t += this.grid[1 + dy]?.[1 + dx] ?? 0;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItF) this.x += dx + dy;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop7: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [name, n] of ItG) { t += n; this.out.push(name); }
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop8: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [name, n] of ItH) { t += n; this.out.push(name); }
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop9
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItA) t += this.at(1 + d[0], 1 + d[1]);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop10
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItB) t += this.at(1 + d[0], 1 + d[1]);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop11
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (let i = 0; i < ItA.length; i++) { const [dx, dy] = ItA[i]!; t += this.at(1 + dx, 1 + dy); }
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop12
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (let i = 0; i < ItB.length; i++) { const [dx, dy] = ItB[i]!; t += this.at(1 + dx, 1 + dy); }
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop13
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [dx, dy] = ItA[this.next()]!; t += this.at(1 + dx, 1 + dy);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop14
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItA[this.next()]![0]; t += ItB[this.next()]![1];
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop15
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItI.up[1] + ItI.down[1];
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop16
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [a, b] = ItJ; t = a * b + ItJ.length;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop17
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        ItA.forEach(([dx, dy]) => { t += this.at(1 + dx, 1 + dy); });
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop18
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [i, [dx, dy]] of ItA.entries()) t += this.at(1 + dx, 1 + dy) * i;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop19
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItA.filter(([dx, dy]) => dx + dy > 0).length;
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop20
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItB.reduce((s, [dx, dy]) => s + this.at(1 + dx, 1 + dy), 0);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop21
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of [[1, 0], [0, 1]] as const) t += this.at(1 + dx, 1 + dy);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop22
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of [[1, 0], [0, 1]]) t += this.at(1 + dx!, 1 + dy!);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop23: refused PTS0001
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open: [i32, i32][] = [[0, 0]]; open.push([1, 2]); for (const [x, y] of open) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsLoop24: refused PTS0001
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItC: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItD: readonly [x: i32, y: i32][] = [[1, 0], [0, 1]];
+const ItE = [[1, 0], [0, 1]] as [number, number][];
+const ItF = [[0.5, 0], [0, 1.5]] as const;
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItI = { up: [0, 1], down: [0, -1] } as const;
+const ItJ = [3, 4] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0;
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open: [i32, i32][] = [[0, 0], [2, 1]]; const [x, y] = open.pop()!; t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x}`);
+    }
+}
+
+### DirsUsed1: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItM) { t += dx; this.x += dy; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed2: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItM) { t += d[0]; this.x += d[1]; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed3: refused PTS0003
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItG) this.text += d[0];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed4: refused PTS0003
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItH) this.text += d[0];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const shape of ItS) for (const [x, y] of shape) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const shape of ItP) for (const [x, y] of shape) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed7
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [x, y] of ItS[this.n]!) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed8
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [[x, y], [z, w]] of ItS) t += x + y + z + w;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed9
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItT) this.text += a + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed10
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItU) t += a && !b ? 1 : 5;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed11
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItV) t += a + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed12
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItW.dirs) t += a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed13
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItOut.DIRS) t += a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed14
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [a, b] of ItOut.DIRS) t += a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed15
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (let [dx, dy] of ItA) { dx *= 2; dy += this.next(); t += dx * 10 + dy; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed16
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [, dy] of ItA) t += dy * this.next();
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed17
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx] of ItA) t += dx * this.next();
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed18
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx = 3, dy = 4] of ItA) t += dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed19
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const all = ItA.map(([dx, dy]) => this.at(1 + dx, 1 + dy)); this.text = all.join(",");
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed20
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const d = ItA.find(([dx]) => dx < 0); if (d) t = d[0] * 10 + d[1];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed21
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItA.findIndex(([dx, dy]) => dx + dy * this.next() < 0);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed22
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        if (ItA.some(([dx, dy]) => this.at(dx + 1, dy + 1) === 8)) t = 1;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed23
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [dx, dy] = ItA[(this.n + 2) % 4]!; this.n = 0; t = dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed24
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [dx, dy] = ItB[this.next()]!, [ex, ey] = ItA[this.next()]!; t = dx * 1000 + dy * 100 + ex * 10 + ey;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed25
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let [dx, dy] = ItA[1]!; dx += 3; t = dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed26
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const own = [...ItA]; const [dx, dy] = own[2]!; t = dx * 10 + dy + own.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed27
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const own = ItA.slice(1); for (const [dx, dy] of own) t += dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed28
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const own = ItA.filter(([dx]) => dx === 0); for (const [dx, dy] of own) t += dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed29
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of ItA.slice(1)) t += dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed30
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, dy] of [...ItA].reverse()) t = t * 3 + dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed31: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, ...rest] of ItA) t += dx + rest.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed32
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const { length } of ItA) t += length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed33: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const { 0: a, 1: b } of ItA) t += a + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed34
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const around = ItB.map(([dx, dy]) => [dx * 2, dy * 2]); for (const [x, y] of around) t = t * 5 + x! * 10 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed35
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const list = [[1, 2], [3, 4]] as const; for (const [a, b] of list) t += a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed36
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const best = ItB.reduce((m, [dx, dy]) => Math.max(m, this.at(1 + dx, 1 + dy)), 0); t = best;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed37
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let a = 0, b = 0; [a, b] = ItA[3]!; t = a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed38
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const pick = ItA[this.next()]; if (pick) { const [dx, dy] = pick; t = dx * 10 + dy; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed39
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const pick = ItA.at(-1)!; t = pick[0] * 10 + pick[1];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsUsed40
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [dx, dy] = this.n > 0 ? ItA[0] : ItA[1]; t = dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt1
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const pick = ItA.at(-1)!; t = pick[0] * 10 + pick[1];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt2
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItA.at(-1)![0]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItT.at(-1)![0] === "c" ? 1 : 2;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const [dx, dy] = ItA.at(-1)!; t = dx * 10 + dy;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const pick = ItB.at(-1)!; t = pick[0] * 10 + pick[1];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsAt6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = ItA.at(this.n - 2)![1]!; const k = [3, 4, 5] as const; t += k.at(-1)! * 10 + k.at(0)!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape1: refused PTS0003
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItG) this.text += d[0];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape2: refused PTS0003
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const d of ItH) this.text += d[0];
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const shape of ItS) for (const [x, y] of shape) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const shape of ItP) for (const [x, y] of shape) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [x, y] of ItS[this.n]!) t += this.at(x, y);
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [[x, y], [z, w]] of ItS) t += x + y + z + w;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape7: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [dx, ...rest] of ItA) t += dx + rest.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape8: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const { 0: a, 1: b } of ItA) t += a + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape9: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open: i32[][] = [[1, 2, 3]]; for (const [a, ...rest] of open) t += a! + rest.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape10: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let x = 0; const own = [1, 2]; for (x of own) t += x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape11: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const [name, n] of ItG) { t += n; this.text += name; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape12: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const key = "x"; const own = [{ x: 1 }]; for (const { [key]: n } of own) t += n;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape13: refused PTS0002
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const own = [{ x: 1, y: 2 }]; for (const { x, ...rest } of own) t += x + rest.y;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape14
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const s of ItS[1]) for (const n of s) t += n;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape15
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const shape of ItS) t += shape.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape16
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        ItS.forEach((shape, i) => { for (const [x, y] of shape) t += (x + y) * (i + 1); });
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsShape17
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItS[0].map(([x, y]) => [y, -x]); for (const [x, y] of turned) t = t * 3 + x! * 2 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned1
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItA.map(([x, y]) => [y, x]); for (const [x, y] of turned) t = t * 3 + x! * 2 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned2
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItA.map(([x, y]) => [y, -x]); for (const [x, y] of turned) t = t * 3 + x! * 2 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItS[0].map(([x, y]) => [y, x]); for (const [x, y] of turned) t = t * 3 + x! * 2 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItS[0].map(d => d[0]); for (const x of turned) t = t * 3 + x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItB.map(([x, y]) => [y, -x]); for (const [x, y] of turned) t = t * 3 + x! * 2 + y!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const turned = ItA.map(([x, y]) => [y, -x]); t = turned[0]![1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned7
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const own = [0.0, 1.0]; const turned = own.map(x => -x); t = turned[1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned8
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let a = 0, b = 0; [a, b] = ItB[3]!; t = a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned9
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let a = 0, b = 0; const own = [3, 4]; [a, b] = [own[1]!, own[0]!]; t = a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### DirsTurned10
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+const ItB: [i32, i32][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const ItM: [i32, f32][] = [[1, 0.5], [2, 1.5]];
+const ItG: [string, i32][] = [["a", 1], ["b", 2]];
+const ItH = [["a", 1], ["b", 2]] as const;
+const ItS = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]] as const;
+const ItP: readonly (readonly [i32, i32])[][] = [[[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 1]]];
+const ItT = [["a", "b"], ["c", "d"]] as const;
+const ItU = [[true, false], [false, true]] as const;
+const ItV = [[1, 0], [0, 1, 5]] as const;
+const ItW = { dirs: [[1, 0], [0, 1]] } as const;
+export class ItOut { static readonly DIRS: readonly [i32, i32][] = [[1, 0], [0, 1]]; }
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        let a = 0, b = 0; const own = [3, 4]; a = own[1]!; t = a * 10 + b;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}

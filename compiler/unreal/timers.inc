@@ -105,7 +105,7 @@ static int timed(lowering *l, method *m)
         method *calls = NEW(method);
         *calls = (method){.name = timers_name(d), .at = m->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = m->at, .from = &none,
             .parsed = true, .reached = true, .times = ++l->timer_classes};
-        vec_push(d->methods, calls);
+        cpp_add_method(&l->prog, d, calls);
     }
     vec_push(d->timed, m);
     l->grew = true;
@@ -425,18 +425,12 @@ static void put_timers_body(lowering *l, const method *m)
     put(l, (loc){0}, "}");
 }
 
-// Timers are called when the tick's methods and its physics step are done, as Unreal's are
+// Timers are called when the tick's methods and its physics step are done, as Unreal's are. Not each by its name: a class's
+// timers that say them all are half of the text of a game of many classes. Nor by a stage of theirs, which would take the
+// methods off the physics' and the animators' sides (tick_order.inc).
 static void put_timers_order(lowering *l)
 {
-    sb all = {0};
-    for (int i = 0; i < l->prog.decls.count; i++) {
-        const decl *d = l->prog.decls.items[i];
-        for (int k = 0; d->simulated && d->used && k < d->methods.count; k++) {
-            const method *x = d->methods.items[k];
-            if (x->mark == M_SIMULATE && !x->pure && !x->times && !x->ends) put_run_names(l, &all, x);
-        }
-    }
-    if (all.len) put(l, (loc){0}, "[After(%s)]", all.data);
+    put(l, (loc){0}, "[After(Tick)]");
     if (l->physics) put(l, (loc){0}, "[After(Box3D.PhysicsStages.Step)]");
 }
 

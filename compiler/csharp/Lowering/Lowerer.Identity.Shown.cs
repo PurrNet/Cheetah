@@ -336,7 +336,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             "Position", "GlobalPosition", "Quaternion", "Rotation", "RotationDegrees", "Basis", "Scale", "GlobalRotation", "GlobalRotationDegrees", "GlobalBasis",
             "Reparent", "GetParent", "GetChildCount", "GetChild",
-            "LinearVelocity", "AngularVelocity", "Velocity", "CollisionLayer", "CollisionMask", "Monitoring",
+            "LinearVelocity", "AngularVelocity", "Velocity", "ConstantLinearVelocity", "ConstantAngularVelocity", "CollisionLayer", "CollisionMask", "Monitoring",
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",
             "ApplyTorque", "ApplyTorqueImpulse", "MoveAndSlide", "IsOnFloor", "IsOnWall", "IsOnCeiling",
             "IsOnFloorOnly", "IsOnWallOnly", "IsOnCeilingOnly", "GetFloorNormal", "GetWallNormal", "GetPlatformVelocity",
@@ -464,7 +464,7 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IMethodSymbol { TypeArguments: { Length: 1 } searched } search && ApiOf(search) == Api.FindAll && IsKeptBody(searched[0]))
                 return Wants.Nothing;
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), `Node.PropertyName.ProcessMode` and `Area3D.PropertyName.Monitoring`
-            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name is "ProcessMode" or "Monitoring" && IsGodot(names.ContainingType)))
+            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || (symbol.Name is "ProcessMode" or "Monitoring" || IsGodotBeltName(symbol.Name)) && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
             // ...and every scene of a class (`Match.Scenes<Item>()`)
             if (IsGodotHost && GodotLists(e.Parent is InvocationExpressionSyntax lists && lists.Expression == e ? lists : e, m, out _))
@@ -2004,15 +2004,14 @@ namespace PurrNet.Cheetah.CSharp
         void SettleShown()
         {
             EitherSettle(); // (a field one of whose lines a shown line couldn't take is a spawner's: Identity.Effects)
-            var written = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            foreach (var f in facts.Values.Where(f => f.Match))
-                written.UnionWith(f.FieldWrites);
-            var pending = facts.Values.Where(f => !f.ShownSettled && f.Syntax != null).OrderBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
+            HashSet<ISymbol> written = null;
+            var pending = learned.Where(f => !f.ShownSettled && f.Syntax != null).OrderBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
             foreach (var f in pending)
             {
                 f.ShownSettled = true;
                 if (f.Shown.Count == 0 && f.Runs.Count == 0)
                     continue;
+                Unsettle(f);
                 // The class takes a part: `partial`, on it and on what it is nested in
                 var open = f.Syntax.Ancestors().OfType<TypeDeclarationSyntax>().Where(t => !t.Modifiers.Any(SyntaxKind.PartialKeyword)).ToList();
                 foreach (var line in f.Shown.Where(l => l.Refused && l.RefusalId != null))
@@ -2038,12 +2037,18 @@ namespace PurrNet.Cheetah.CSharp
                         f.Runs.Remove(run);
                         continue;
                     }
+                    if (written == null)
+                    {
+                        written = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                        foreach (var other in learned.Where(other => other.Match))
+                            written.UnionWith(other.FieldWrites);
+                    }
                     SettleRun(f, run, written);
                     if (run.Lines.Count == 0)
                         f.Runs.Remove(run);
                 }
                 EitherSettled(f);
-                if (open.Count > 0 && f.Shown.Any(l => l.RefusalId == null))
+                if (open.Count > 0 && !f.Predicts && f.Shown.Any(l => l.RefusalId == null)) // (a [ShouldPredict] shows nothing: Identity.ShouldPredict)
                 {
                     var first = f.Shown.First(l => l.RefusalId == null);
                     var type = (TypeDeclarationSyntax)f.Syntax.Parent;

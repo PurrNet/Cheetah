@@ -222,22 +222,33 @@ B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
 /// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
 B2_API void b2World_DampFirst( b2WorldId worldId );
 
+/// Purr: whether a body of the world keeps its linear velocity as it is where its center of mass moves (a shape comes or
+/// goes, or is another size), which is the center's. Otherwise, as it starts, it keeps the velocity of the point its center
+/// was at. None of the world's state: no image has it, so it's said again for each tick's world.
+B2_API void b2World_KeepSpeeds( b2WorldId worldId, bool keep );
+
 /// Purr: how fast the world's bodies may spin in the next step, and in no other, in radians a second, where that isn't to be
 /// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
 B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );
+
+/// Purr: the static and kinematic bodies that are belts in the next step, and in no other. What touches one is rubbed, held and
+/// pushed as by a body that goes this fast, on top of how fast it does go. By their bodies and then their shapes, the lowest first, each once. The array
+/// is the caller's, and must hold until the step returns. None of the world's state: no image has it. It wakes nothing.
+B2_API void b2World_MoveBelts( b2WorldId worldId, const b2Belt* belts, int count );
 
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
 /// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
 B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world from an image lets them go;
-/// calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world from an image lets them
+/// go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B2_API void b2World_HoldBodies( b2WorldId worldId, const b2BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b2World_HoldBodies)
+/// Purr: whether the world holds bodies (b2World_HoldBodies), and none of them woke since
 B2_API bool b2World_IsHolding( b2WorldId worldId );
 
 /// Get the current world performance profile
@@ -876,6 +887,21 @@ B2_API bool b2Shape_IsCustomFilteringEnabled( b2ShapeId shapeId );
 /// category has any of these bits: what the custom filter answers of them changed.
 B2_API void b2World_RefilterCategories( b2WorldId worldId, uint64_t categoryBits );
 
+/// Purr: how the shape's friction and restitution become one with another shape's (b2SurfaceMaterial::mixing). What
+/// touches it is woken, and mixed anew at the next step.
+B2_API void b2Shape_SetMixing( b2ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b2SurfaceMaterial::mixing
+B2_API uint32_t b2Shape_GetMixing( b2ShapeId shapeId );
+
+/// Purr: how the shapes that say nothing of it themselves mix (b2SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box2D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B2_API void b2World_SetMixing( b2WorldId worldId, uint32_t mixing );
+
+/// Purr: what b2World_SetMixing was told last
+B2_API uint32_t b2World_GetMixing( b2WorldId worldId );
+
 /// Purr: each contact of this shape made again at the next step, its pre-solve callback asked again, and the bodies
 /// it touches woken: for a shape whose material changed what the callback answers (a one-way platform turned).
 B2_API void b2Shape_ResetContacts( b2ShapeId shapeId );
@@ -885,6 +911,11 @@ B2_API void b2Shape_ResetContacts( b2ShapeId shapeId );
 /// touch of theirs with that body has none either from the next step, until its own two part. Returns how many touches
 /// it took the points of.
 B2_API int b2Shapes_LetThroughTogether( const b2ShapeId* shapeIds, int count );
+
+/// Purr: makes the contact of two shapes that the next step would find, ahead of it: for a shape made in another's place.
+/// @param heldOff the pre-solve callback gave no points to the touch this one goes on from: it has none until the two part
+/// @return whether it made one: not where the step would make none, or where there's one
+B2_API bool b2Shapes_MakeContact( b2ShapeId shapeIdA, b2ShapeId shapeIdB, bool heldOff );
 
 /// Enable sensor events for this shape.
 /// @see b2ShapeDef::enableSensorEvents

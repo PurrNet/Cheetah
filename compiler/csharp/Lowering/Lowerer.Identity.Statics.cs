@@ -158,7 +158,7 @@ namespace PurrNet.Cheetah.CSharp
                         e = access;
                         continue;
                     case AssignmentExpressionSyntax set:
-                        return set.Left == e && !(set.Parent is InitializerExpressionSyntax);
+                        return set.Left == e && !SetsMember(set);
                     case PrefixUnaryExpressionSyntax u:
                         return u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression);
                     case PostfixUnaryExpressionSyntax u:
@@ -666,6 +666,7 @@ namespace PurrNet.Cheetah.CSharp
                 code.Model = model;
             try
             {
+                ReachParts(value);
                 string text = Expression(value);
                 // Inlining drops the property's declared type: without this, `X / 2` with `static float X => 9` divides ints
                 if (AsNumber(text, value, property.Type) is string number)
@@ -710,7 +711,7 @@ namespace PurrNet.Cheetah.CSharp
         StaticsRecord RecordOf(INamedTypeSymbol owner)
         {
             if (!statics.TryGetValue(owner, out var record))
-                statics[owner] = record = new StaticsRecord { Owner = owner, Name = IsScaleKey(owner) ? ScaleName : IsScenesKey(owner) ? ScenesNamed : owner.Name + "Statics" };
+                statics[owner] = record = new StaticsRecord { Owner = owner, Name = IsScaleKey(owner) ? ScaleName : IsScenesKey(owner) ? ScenesNamed : IsReachedKey(owner) ? ReachedNamed : owner.Name + "Statics" };
             return record;
         }
 
@@ -789,6 +790,8 @@ namespace PurrNet.Cheetah.CSharp
                 return ScaleSingleton;
             if (IsScenesKey(owner)) // ...and the match's scenes, where the code reads them (Identity.Scenes)
                 return ScenesType;
+            if (IsReachedKey(owner)) // ...and the nodes it finds from the scene's root (Godot.Found)
+                return ReachedNamed;
             string of = SpaceOf(owner), name = RecordOf(owner).Name;
             return of.Length == 0 || of == space ? name : of + "." + name;
         }
@@ -1013,7 +1016,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var record in statics.Values.Where(r => r.Kept.Count > 0).OrderBy(r => Qualified(r.Owner), StringComparer.Ordinal))
             {
                 var owner = record.Owner;
-                var fields = owner.GetMembers().Where(record.Kept.Contains).ToList();
+                var fields = MembersInOrder(owner).Where(record.Kept.Contains).ToList();
                 var first = fields[0].DeclaringSyntaxReferences[0].GetSyntax();
                 From(first);
                 Into(SpaceOf(owner), owner);
@@ -1151,7 +1154,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!statics.TryGetValue(owner, out var record) || record.Kept.Count == 0)
                 return null;
             // A `static event`'s list is the simulation's alone: plain C#'s delegate stays as plain C# set it (Identity.Events)
-            var fields = owner.GetMembers().Where(record.Kept.Contains).Where(member => !(member is IEventSymbol)).ToList();
+            var fields = MembersInOrder(owner).Where(record.Kept.Contains).Where(member => !(member is IEventSymbol)).ToList();
             if (fields.Count == 0)
                 return null;
             return "{ \"singleton\": " + Json(Qualified(owner) + "Statics") + ", \"fields\": [" + string.Join(", ", fields.Select(field =>

@@ -658,8 +658,9 @@ func _spawning(_delta: float) -> void:
 	wave = 1 + int(Match.time_since_level_load / 30.0)   # a wave each 30 seconds of this level
 ```
 
-Add a node to the scene with `get_tree().current_scene.add_child(made)`, and find its nodes with `Simulated.find_all(Type)`. The
-scene's children as this machine holds them, and its other members, are an error in simulated code that says what to write.
+Add a node to the scene with `get_tree().current_scene.add_child(made)`, and find its nodes with `Simulated.find_all(Type)` or
+`get_tree().current_scene.get_node("Door")`, which is null in a scene that has none there. The scene's
+children as this machine holds them, and its other members, are an error in simulated code that says what to write.
 :::
 
 :::godot-csharp
@@ -685,8 +686,9 @@ public partial class Waves : SimulatedIdentity
 }
 ```
 
-Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()`. The scene's children
-as this machine holds them, and its other members, are an error in simulated code that says what to write.
+Add a node to the scene with `GetTree().CurrentScene.AddChild(made)`, and find its nodes with `FindAll<T>()` or
+`GetTree().CurrentScene.GetNode<Door>("Door")`, which is null in a scene that has none there. The scene's
+children as this machine holds them, and its other members, are an error in simulated code that says what to write.
 :::
 
 :::godot godot-csharp

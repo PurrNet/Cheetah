@@ -4,6 +4,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "PurrBody.h"
 #include "Simulated.h"
 #include "Meeting.generated.h"
@@ -119,6 +120,8 @@ public:
 	UPROPERTY(EditAnywhere) int32 GoneAt = -1;
 	UPROPERTY(EditAnywhere) int32 OffAt = -1;
 	UPROPERTY(EditAnywhere) int32 GrowAt = -1;
+	UPROPERTY(EditAnywhere) int32 DeafAt = -1;
+	UPROPERTY(EditAnywhere) int32 HearsAt = -1;
 	UPROPERTY() int32 In = 0; // Whom Unreal says are in it
 
 	SIMULATE() void Go()
@@ -126,6 +129,7 @@ public:
 		if (!Speed.IsZero()) AddActorWorldOffset(Speed * Match::DeltaTime());
 		if (Ticks == OffAt) SetActorEnableCollision(false);
 		if (Ticks == GrowAt) Shape->SetBoxExtent(FVector(300, 300, 50));
+		if (Ticks == DeafAt || Ticks == HearsAt) Shape->SetGenerateOverlapEvents(Ticks == HearsAt);
 		if (Ticks == GoneAt) Destroy();
 	}
 };
@@ -179,6 +183,30 @@ public:
 	UPROPERTY() float Weighs = 0;
 	UPROPERTY() FVector Middle = FVector(0, 0, 0);
 	ON(Spawned) void Throw() { Body->SetPhysicsAngularVelocityInDegrees(Spin); }
+	SIMULATE() void Know()
+	{
+		Weighs = Body->GetMass();
+		Middle = Body->GetCenterOfMass();
+	}
+};
+
+// A body whose shapes are a mesh's
+UCLASS()
+class ANotedMesh : public ANoted
+{
+	GENERATED_BODY()
+public:
+	ANotedMesh()
+	{
+		Shape = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shape"));
+		Shape->SetCollisionProfileName(TEXT("PhysicsActor"));
+		SetRootComponent(Shape);
+		Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
+	}
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Shape;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrBodyComponent> Body;
+	UPROPERTY() float Weighs = 0;
+	UPROPERTY() FVector Middle = FVector(0, 0, 0);
 	SIMULATE() void Know()
 	{
 		Weighs = Body->GetMass();

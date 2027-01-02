@@ -436,8 +436,8 @@ export interface Begins {
     readonly written: ts.ConstructorDeclaration | null;
     /** Whether one of its parameters is refused, which is said there and at none of its uses. */
     readonly refused?: true;
-    /** The fields of the class that it gives their starts, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
-    readonly starts: { readonly field: SimField; readonly value: string | null }[];
+    /** The fields that it gives their starts, the class's own and those of a class above that it declares again, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
+    readonly starts: { readonly field: SimField; readonly owner: SimClass; readonly value: string | null }[];
     /** The parameters that are fields too, and the class that has each: its own, or one above it that declares it already. */
     readonly kept: readonly { readonly param: SimParam; readonly field: SimField; readonly owner: SimClass }[];
     /** Whether those are set before the starts: what TypeScript did before JavaScript had fields. */
@@ -447,9 +447,13 @@ export interface Begins {
 /**
  * `local`: an `@on(...) @local` method, this machine's as it hears the event. `viewCall`: a `@viewCall` method, the
  * page's, which simulated code calls as a View. `worker`: a `@worker`, long work off the
- * page's thread that the page awaits, never part of the match.
+ * page's thread that the page awaits, never part of the match. `shouldPredict`: a `@shouldPredict` method as a machine asks
+ * it of an object (SimClass.filters); as code calls it, it is a helper.
  */
-export type MethodKind = "simulate" | "on" | "command" | "view" | "local" | "viewCall" | "helper" | "sample" | "worker" | "native";
+export type MethodKind = "simulate" | "shouldPredict" | "on" | "command" | "view" | "local" | "viewCall" | "helper" | "sample" | "worker" | "native";
+
+/** Names the lowering keeps for its own. */
+export const RESERVED = /^purr[A-Z0-9_]/;
 
 /** What a `@viewCall` method's event carries, as a View's does. */
 export const CARRIED: readonly string[] = ["float", "int", "bool", "vec2", "vec3", "quat", "player", "enum", "entity", "text", "list", "map", "set",
@@ -495,6 +499,8 @@ export interface SimParam {
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
      */
     readonly part?: string;
+    /** Whether a helper is handed the component itself, which it sets something on, as its caller is: `this.move(body)` (giveParts). */
+    readonly handed?: true;
     /** Whether a call may leave it out: `by?: i32`, `by: i32 = 1`. */
     readonly loose?: true;
     /** What it is where a call leaves it out, worked out in the method: `at: Vec3 = this.position`. */
@@ -536,7 +542,9 @@ export interface SimMethod {
     /** `async` simulated method or `@on(...)` handler (may `await Match.wait(...)` / `await Match.nextTick()`). */
     readonly isAsync: boolean;
     readonly params: readonly SimParam[];
-    /** A command's `sender: Sender` or `sender?: Sender`. */
+    /** Its parameters that are refused, where they're declared. The method is read for what else it says, and its calls say nothing. */
+    readonly refused?: readonly ts.ParameterDeclaration[];
+    /** A command's `sender: Sender` or `sender?: Sender`, and the player a `@shouldPredict` method is asked for. */
     readonly sender: SimParam | null;
     readonly returns: PType;
     readonly doc: string;
@@ -660,9 +668,13 @@ export interface SimClass {
     readonly statics: SimField[];
     readonly behaviorTrees: SimBehaviorTree[];
     readonly locals: string[];
+    /** The fields that a class above it has and it declares again (again.ts): each as it says it, and the class that holds it. */
+    readonly again?: { readonly field: SimField; readonly owner: SimClass }[];
     /** Those of `locals` that are this machine's by their type (page-types.ts), and what one holds. */
     readonly pageTyped: Map<string, Holds>;
     readonly methods: SimMethod[];
+    /** Its `@shouldPredict` methods, each of which is among its `methods` too, as the helper that code can call. */
+    readonly filters?: SimMethod[];
     /** Its statics' singleton in Purr, RunnerStatics. */
     readonly staticsName: string;
     /** The simulated class it extends (`class Harvester extends Unit`), null for one that extends Simulated itself. */
@@ -671,6 +683,11 @@ export interface SimClass {
     readonly isAbstract: boolean;
     /** What holds functions that are no class's of the match's (modules.ts), as static methods: a file, by its name, or a constant or a class. */
     readonly isModule?: true;
+}
+
+/** The `@shouldPredict` method that `method`, a helper, is as code calls it. */
+export function filterOf(method: SimMethod): SimMethod | undefined {
+    return method.kind === "shouldPredict" ? method : method.owner.filters?.find(f => f.node === method.node);
 }
 
 /** A method as the code names it: `Unit.tick`, and `clamp` of a file's own. */
@@ -687,6 +704,10 @@ export interface Problem {
     /** 1 on. */
     readonly column: number;
     readonly message: string;
+    /** What an editor can write there: `to` in place of `from`. */
+    readonly fix?: { readonly from: string; readonly to: string };
+    /** What to write where the thing it is about is declared, if that compiles: `hp?: i32` for `hp!: i32`. */
+    readonly declare?: { readonly file: string; readonly line: number; readonly column: number; readonly from: string; readonly to: string };
 }
 
 export function problemAt(code: string, node: ts.Node, message: string): Problem {

@@ -195,7 +195,7 @@ public class It
     void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; Raise(bag.Find(x => x.id == 2).gem); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
 }
 
-### TagsHandedLine: refused PCS0015
+### TagsHandedLine
 public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
 public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
 public class It
@@ -472,7 +472,7 @@ public class It
     void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; Raise((bag.Count > 2 ? bag[1] : bag[0]).gem); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
 }
 
-### TernTagsArg: refused PCS0015
+### TernTagsArg
 public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
 public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
 public class It
@@ -612,7 +612,7 @@ public class It
     void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; sets.Add(new HashSet<int>()); foreach (var r in sets) r.Add(3); Say($"{sets[0].Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
 }
 
-### RowsLoopHanded: refused PCS0015
+### RowsLoopHanded
 public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
 public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
 public class It
@@ -887,7 +887,7 @@ public class It
     void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var g = Fresh()[0].tags; g.Add(1); Say($"{g.Count}"); Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
 }
 
-### ArgAlias: refused PCS0015
+### ArgAlias
 public class ItGem : object { public int v = 1; public void Up(int by) { v += by; } }
 public class ItSlot : object { public ItGem gem = new ItGem(); public int id; public int count; public List<List<int>> lists = new List<List<int>>(); public List<int> tags = new List<int>(); public List<ItGem> gems = new List<ItGem>(); }
 public class It

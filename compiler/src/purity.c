@@ -38,6 +38,7 @@ typedef struct pctx {
     bool rows;   // Finding what a `cached` function can keep (decl.keeps): going through a query's rows is let
     bool rests;  // Finding what a [Rests] system's rows go by (decl.rests_still): what is above its entity is let
     unsigned above; // ...and what of it they ask, as ABOVE_ bits
+    bool filter; // Checking a filter's code (check_filters): everything the match has is its to read
     VEC(called) calls; // The functions and methods the code calls, where it first calls each
 } pctx;
 
@@ -119,6 +120,25 @@ static bool native_value(const type t, const int depth)
         || t.kind == TY_COLOR || t.kind == TY_RECT || t.kind == TY_ENUM;
 }
 
+// Whether a new `t` with nothing said of it has an object made for it: a class's instance, or a field that holds one
+static bool makes_objects_in(const type t, type_walk *been)
+{
+    if (!t.decl) return false;
+    if (t.kind == TY_ARRAY) return makes_objects_in(t.decl->fields.items[0].type, been);
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->optional_of) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects_in(t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+static bool makes_objects(const type t)
+{
+    type_walk been = {0};
+    return makes_objects_in(t, &been);
+}
+
 // Whether a component's state is all in its own rows: text and lists are elsewhere, where they change alone
 static bool whole_in_row(const type t, const int depth)
 {
@@ -128,6 +148,12 @@ static bool whole_in_row(const type t, const int depth)
         if (!f->is_local && (depth > 16 || !whole_in_row(f->type, depth + 1))) return false;
     }
     return true;
+}
+
+// A call on one of the engine's own names that changes nothing of the match: a filter's to make
+static bool only_looks(const expr *e)
+{
+    return str_eq_c(e->object->name, "Debug") || (str_eq_c(e->object->name, "Shards") && (str_eq_c(e->name, "Owns") || str_eq_c(e->name, "Of")));
 }
 
 static void walk_stmt(pctx *c, const stmt *s);
@@ -174,7 +200,9 @@ static void walk_expr(pctx *c, const expr *e)
             return;
         }
     }
+    // (A filter's own objects go with what it was asked on: filter_objects.inc says which it changes)
     const char *outside = outside_type(e->type);
+    if (c->filter && (e->type.kind == TY_WORLD || e->type.kind == TY_QUERY || e->type.kind == TY_RESIDENT)) outside = NULL;
     if (outside && !(c->looks && e->type.kind == TY_WORLD) && !(c->rows && e->type.kind == TY_QUERY && e->kind == E_NAME)) {
         impure(c, e->at, outside);
         return;
@@ -184,13 +212,20 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     }
     switch (e->kind) {
-    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_DEFAULT: case E_NULL: case E_HAS: case E_THIS:
+    case E_DEFAULT:
+        if (!c->filter && makes_objects(e->type)) impure(c, e->at, "creates an object");
+        return;
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_HAS: case E_THIS:
         return;
     case E_NAME:
         if (e->bind == BIND_DEVICES) impure(c, e->at, "reads Devices");
-        else if (e->bind == BIND_FIELD) impure(c, e->at, "reads the input's fields");
+        else if (e->bind == BIND_FIELD && (!c->filter || (c->code->owner && c->code->owner->kind == DECL_INPUT))) impure(c, e->at, "reads the input's fields");
         return;
     case E_MEMBER:
+        if (!c->filter && e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
+            impure(c, e->at, "uses a shared struct");
+            return;
+        }
         if (e->local_field) {
             impure(c, e->at, text("reads the local field '" STR_FMT "'", STR_ARG(e->member)));
             return;
@@ -199,7 +234,7 @@ static void walk_expr(pctx *c, const expr *e)
             impure(c, e->at, "reads Devices");
             return;
         }
-        if (e->task_completion) {
+        if (e->task_completion && !c->filter) {
             impure(c, e->at, "reads a task's state");
             return;
         }
@@ -213,7 +248,8 @@ static void walk_expr(pctx *c, const expr *e)
         if (names_no_value(e->object)) {
             // Page.Title and quaternion.identity are constants; Frame.dt, Random.seed and Cursor.locked aren't
             if (e->enum_member || e->bind == BIND_CONST || e->bind == BIND_ASSET || e->object->bind == BIND_NAMESPACE) return;
-            if (e->object->bind == BIND_NONE && !pure_owner_name(e->object->name)) {
+            // (Of a filter, check_filter_code says which of these aren't the match's)
+            if (!c->filter && e->object->bind == BIND_NONE && !pure_owner_name(e->object->name)) {
                 impure(c, e->at, text("reads " STR_FMT "." STR_FMT, STR_ARG(e->object->name), STR_ARG(e->member)));
             }
             return;
@@ -235,7 +271,11 @@ static void walk_expr(pctx *c, const expr *e)
         walk_expr(c, e->lhs);
         walk_expr(c, e->rhs);
         return;
-    case E_COALESCE: case E_TRY: case E_DEFAULTED: case E_IS:
+    case E_DEFAULTED:
+        if (!c->filter && makes_objects(e->type)) impure(c, e->at, "creates an object where there's no value");
+        walk_expr(c, e->lhs);
+        return;
+    case E_COALESCE: case E_TRY: case E_IS:
         walk_expr(c, e->lhs);
         walk_expr(c, e->rhs);
         return;
@@ -253,9 +293,18 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     case E_INTERP:
     case E_LIST:
+        if (!c->filter && e->sized && makes_objects(e->type.decl->fields.items[0].type)) impure(c, e->at, "creates an object");
         for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
         return;
     case E_LITERAL:
+        if (!c->filter && e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) {
+            impure(c, e->at, "creates a shared struct");
+            return;
+        }
+        if (!c->filter && makes_objects(e->type)) {
+            impure(c, e->at, "creates an object");
+            return;
+        }
         for (int i = 0; i < e->inits.count; i++) walk_expr(c, e->inits.items[i].value);
         return;
     case E_AWAIT:
@@ -274,8 +323,11 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     }
     if (e->block) { // An Action's: code of the caller's that the call runs
-        impure(c, e->at, text("runs a block with '" STR_FMT "'", STR_ARG(e->name)));
-        return;
+        if (!c->filter) {
+            impure(c, e->at, text("runs a block with '" STR_FMT "'", STR_ARG(e->name)));
+            return;
+        }
+        walk_stmt(c, e->block);
     }
     switch (e->call) {
     case CALL_CONSTRUCT:
@@ -301,7 +353,7 @@ static void walk_expr(pctx *c, const expr *e)
         }
         if (names_no_value(e->object)) {
             if (!c->native && str_eq_c(e->object->name, "Debug") && str_eq_c(e->name, "Assert")) break; // Says nothing while it holds
-            if (!pure_owner_name(e->object->name)) {
+            if (!pure_owner_name(e->object->name) && !(c->filter && only_looks(e))) {
                 impure(c, e->at, str_eq_c(e->object->name, "Debug") ? "writes to the log"
                                  : text("calls " STR_FMT "." STR_FMT, STR_ARG(e->object->name), STR_ARG(e->name)));
                 return;
@@ -331,13 +383,23 @@ static void walk_expr(pctx *c, const expr *e)
         impure(c, e->at, "changes entities");
         return;
     case CALL_WORLD: case CALL_TRANSFORM: case CALL_EXISTS:
-        if (c->looks && !str_eq_c(e->name, "Set") && !str_eq_c(e->name, "Edit")) break; // (A TryGet's variable is a local's place)
+        if ((c->looks || c->filter) && !str_eq_c(e->name, "Set") && !str_eq_c(e->name, "Edit")) break; // (A TryGet's variable is a local's place)
         impure(c, e->at, "reads the World");
         return;
-    case CALL_IS_PREPARED: case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: impure(c, e->at, "reads the World"); return;
+    case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: case CALL_EXPECTED:
+        if (c->filter) break;
+        impure(c, e->at, "reads the World");
+        return;
+    case CALL_IS_PREPARED: impure(c, e->at, c->filter ? "asks whether a scene is prepared" : "reads the World"); return;
     case CALL_SESSION: impure(c, e->at, "uses the Session"); return;
-    case CALL_ACTION: impure(c, e->at, "runs an Action"); return;
+    case CALL_ACTION:
+        if (c->filter) break; // The block is its caller's, gone through there
+        impure(c, e->at, "runs an Action");
+        return;
     case CALL_WAIT: case CALL_TASK: impure(c, e->at, "waits"); return;
+    case CALL_TASKS: case CALL_VISIBILITY:
+        if (c->filter && (e->call == CALL_TASKS ? e->tasks_call == 1 : !(e->visibility_operation & (VISIBILITY_MUT | VISIBILITY_STORAGE)))) break;
+        // fall through
     default:
         impure(c, e->at, text("calls '" STR_FMT "', which has side effects", STR_ARG(e->name)));
         return;
@@ -355,7 +417,7 @@ static void walk_stmt(pctx *c, const stmt *s)
         impure(c, s->at, "runs a parallel loop");
         return;
     }
-    if (s->query && !(c->rows && s->kind == S_FOREACH)) {
+    if (s->query && !c->filter && !(c->rows && s->kind == S_FOREACH)) {
         impure(c, s->at, "reads a query's entities");
         return;
     }
@@ -391,7 +453,7 @@ static void check_signature(pctx *c)
     else if (d->is_worker) impure(c, d->worker_at, "is a worker");
     else if (d->is_mut_method) impure(c, d->at, "is a 'mut' method, so it changes the value it's called on");
     else if (d->takes_action) impure(c, d->at, "runs an Action");
-    else if (d->borrows_queries && !c->rows) impure(c, d->at, "reads a query's entities");
+    else if (d->borrows_queries && !c->rows && !c->filter) impure(c, d->at, "reads a query's entities");
     for (int i = 0; i < d->params.count && d->pure; i++) {
         const param *p = &d->params.items[i];
         if (c->rows) { // Its queries alone: what it keeps is found by where their rows are, and by nothing else
@@ -592,6 +654,77 @@ void infer_rests(program *prog)
     }
 }
 
+// What a filter, or what it calls, takes and says of itself. Its reads are its own affair; what it can't read, the
+// checker has refused or the walk says
+static void check_filter_code(pctx *c)
+{
+    decl *d = c->code;
+    if (d->is_async) impure(c, d->async_at, "runs as a task ('async')");
+    else if (d->is_worker) impure(c, d->worker_at, "is a worker");
+    for (int i = 0; i < d->params.count && d->pure; i++) {
+        const param *p = &d->params.items[i];
+        if (p->mode == PARAM_MUT && p->type.kind == TY_WORLD) impure(c, p->at, "can change the World");
+        else if (p->type.kind == TY_RECORD) impure(c, p->at, "reads Devices");
+    }
+    walk_stmt(c, d->body);
+    const bool counts = d->acts_what[0] && strcmp(d->acts_what[0], COUNTS_TASKS) == 0; // (The walk finds what else there is)
+    if ((d->acts[0] && !counts) || d->acts[1]) {
+        const int side = d->acts[0] && !counts ? 0 : 1;
+        impure(c, d->acts_at[side], d->acts_what[side] ? d->acts_what[side] : "sends, spawns or changes entities");
+    }
+    if (d->rolls) impure(c, d->rolls_at, "rolls with Random");
+    if (d->frame_time) impure(c, d->frame_time_at, "reads Frame.dt");
+    if (d->view_context) impure(c, d->view_context_at, "reads Devices");
+    if (d->uses_io) impure(c, d->io_at, d->io_network ? "reaches the network" : "reads or writes files");
+    if (d->render_resources) impure(c, d->render_resources_at, "uses this machine's rendering resources");
+    if (d->starts_tasks && !(d->starts_what && strcmp(d->starts_what, COUNTS_TASKS) == 0)) impure(c, d->starts_at, d->starts_what ? d->starts_what : "starts a task");
+    if (d->uses_workers) impure(c, d->worker_at, "awaits a worker");
+    if (d->world_sets) impure(c, d->at, "changes the World");
+    if (d->world_local) impure(c, d->at, "reads this machine's own state");
+    if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads scenes");
+}
+
+static void say_filter_error(const decl *f, const decl *of, const loc at, const char *why)
+{
+    if (of == f) diag_error_rule(at, "filter '" STR_FMT "' %s, and a filter can only read the match", STR_ARG(f->name), why);
+    else diag_error_rule(at, "filter '" STR_FMT "' calls '" STR_FMT "', which %s, and a filter can only read the match", STR_ARG(f->name),
+                         STR_ARG(of->name), why);
+    diag_note("do it in a system: a filter says what this player's machine predicts");
+}
+
+#include "filter_objects.inc"
+
+void check_filters(const program *prog)
+{
+    for (int i = 0; i < prog->filters.count; i++) {
+        decl *const f = prog->filters.items[i];
+        pctx c = {.prog = prog, .filter = true};
+        calls(&c, f, f->at);
+        bool said = false;
+        for (int k = 0; k < c.calls.count; k++) {
+            decl *const to = c.calls.items[k].to;
+            decl copy = *to;
+            copy.pure = true;
+            copy.impure_why = NULL;
+            copy.impure_at = to->at;
+            c.code = &copy;
+            if (to == f || has_code(to)) check_filter_code(&c);
+            // (C says with `mut` what it changes, and a filter has nothing it could hand it there)
+            else if (!to->is_extern) impure(&c, c.calls.items[k].at, "calls the engine");
+            if (copy.pure) continue;
+            say_filter_error(f, to, copy.impure_at, copy.impure_why);
+            said = true;
+            break;
+        }
+        if (said) continue;
+        VEC(const decl *) code = {0};
+        for (int k = 0; k < c.calls.count; k++) if (c.calls.items[k].to == f || has_code(c.calls.items[k].to)) vec_push(code, c.calls.items[k].to);
+        loc at = f->at;
+        const decl *const changes = changes_match_object(code.items, code.count, &at);
+        if (changes) say_filter_error(f, changes, at, "can change an object the match has");
+    }
+}
+
 static void say_cached_errors(const program *prog);
 
 void infer_purity(program *prog)
@@ -654,18 +787,26 @@ void infer_purity(program *prog)
 
 // Whether a value of the type holds a grid: a cached function's result is
 // copied out to each caller, and a grid is never copied.
-static bool holds_grid(const type t, const int depth)
+static bool holds_grid_in(const type t, type_walk *been)
 {
     if (t.kind == TY_GRID) return true;
-    if (depth > 16 || !t.decl) return false;
+    // A shared value is held by its handle, and its type may name itself
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
     switch (t.kind) {
     case TY_STRUCT: case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE:
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (holds_grid(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (holds_grid_in(t.decl->fields.items[i].type, been)) return true;
         }
         return false;
     default: return false;
     }
+}
+
+static bool holds_grid(const type t)
+{
+    type_walk been = {0};
+    return holds_grid_in(t, &been);
 }
 
 static void say_cached_errors(const program *prog)
@@ -714,7 +855,7 @@ static void say_cached_errors(const program *prog)
             diag_note("pass the fields it reads as values: 'cached float Turn(float2 move)'");
         }
         if (input) continue;
-        if (holds_grid(d->return_type, 0)) {
+        if (holds_grid(d->return_type)) {
             diag_error_rule(d->cached_at, "'" STR_FMT "' is cached, so it can't return a grid, which can't be copied",
                        STR_ARG(d->name));
             diag_note("return what the caller needs from the grid, or remove 'cached'");

@@ -103,6 +103,10 @@
           "status": "done",
           "tests": ["compiler/csharp/tests", "unity/tests/run.mjs"]
         },
+        "should-predict": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/identity-should-predict", "unity/Identities/Assets/Tests/Play/ShouldPredictTests.cs"]
+        },
         "native-functions": {
           "status": "done",
           "tests": ["compiler/csharp/tests/native-functions", "purr_unity_weaver", "unity/Identities/Assets/Tests/Editor/NativeFunctionTests.cs"]
@@ -336,6 +340,10 @@
         "view-calls": {
           "status": "done",
           "tests": ["purr_godot_lower", "purr_godot_demo"]
+        },
+        "should-predict": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_attributes"]
         },
         "native-functions": {
           "status": "done",
@@ -661,6 +669,10 @@
           "status": "done",
           "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
         },
+        "should-predict": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/camera.mjs"]
+        },
         "native-functions": {
           "status": "done",
           "tests": ["web/tests/typescript.mjs"]
@@ -729,7 +741,7 @@
         },
         "editor-integration": {
           "status": "done",
-          "tests": ["web/tests/app.mjs", "web/tests/ts_plugin.mjs"]
+          "tests": ["web/tests/app.mjs", "web/tests/ts_plugin.mjs", "web/tests/port.mjs", "web/tests/port_play.mjs"]
         },
         "player-export": {
           "status": "done",
@@ -875,6 +887,10 @@
         "view-calls": {
           "status": "done",
           "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "should-predict": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests-godot/should-predict", "godot/tests/csharp/net_csharp.gd"]
         },
         "native-functions": {
           "status": "done",
@@ -1063,6 +1079,7 @@
         "packets": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"] },
         "views-separation": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor", "purr_docs_unreal"], "reason": "Tick, Local handlers and VIEW_CALL show the match, in C++ and in a Blueprint's own events, and one that would change it, or open a level on its own, is PUE0006 or an error on the node." },
         "view-calls": { "status": "done", "tests": ["purr_unreal_lower", "purr_unreal_editor"], "reason": "VIEW_CALL() in C++, and the Match View Call node after a Blueprint's Custom Event, are played by the plugin in Unreal 5.8." },
+        "should-predict": { "status": "done", "tests": ["compiler/unreal/tests/should-predict", "purr_unreal_lower", "purr_unreal_editor"], "reason": "SHOULD_PREDICT() methods of Actors and components in C++, and a Blueprint's Should Predict. What several classes share goes on a component, as a static one isn't asked." },
         "native-functions": {
           "status": "n/a",
           "reason": "The TArrayView<float> function is ordinary C++ compiled by Unreal and needs no frontend binding.",

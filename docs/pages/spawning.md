@@ -428,6 +428,45 @@ that needs a value is made with `new Player(3)`. For the rest of its run, the co
 spawned an entity can use it as any other: its fields, its methods, its place and its body
 (`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
 end of the tick, after those lines.
+
+### A class with a body
+
+Name the class in a `defineEntity`, and `new` and `spawn` create that entity, with its body and its colliders:
+
+```ts web project=bullet file=gun.ts
+import { defineEntity, Match, Physics3D, simulate, Simulated, Vec3, type f32 } from "@purrnet/cheetah";
+
+export class Bullet extends Simulated {
+    constructor(at: Vec3 = Vec3.zero, public speed: f32 = 20) {
+        super();
+        this.position = at;
+    }
+
+    @simulate fly(body: Physics3D.Body) { body.velocity = new Vec3(this.speed, 0, 0); }
+}
+
+export const BulletEntity = defineEntity({
+    bullet: Bullet,
+    body: new Physics3D.Body({ gravityScale: 0 }),
+    ball: new Physics3D.SphereCollider({ radius: 0.2 }),
+});
+
+export class Gun extends Simulated {
+    @simulate shoot() {
+        if (Match.tick % 30 === 0) new Bullet(this.position, 30);
+    }
+}
+```
+
+`Bullet.spawn({ position: at, speed: 30 })` and `BulletEntity.spawn({ position: at, bullet: { speed: 30 } })` create the same
+entity. What the constructor sets, its position too, replaces what the `defineEntity` gives, and a field you name in `spawn`
+is set last.
+
+- **If two or more entities have the class**, spawn the one you mean, like `BulletEntity.spawn({ ... })`: `new Bullet()` is an
+  error there (PTS0002).
+- **A class that extends `Bullet`** has no body until a `defineEntity` names it too.
+- **If the entity has other classes**, their constructors run first, with their default values. A value with no default is an
+  error (PTS0002).
 :::
 
 :::unreal
@@ -593,6 +632,18 @@ A destroyed node that you placed in the scene stays in Godot's tree, hidden, and
 :::unreal
 `Other->Destroy()` destroys another Actor. What's [attached](#changing-the-parent) to one that's destroyed stays where it
 is, as in Unreal. `SetLifeSpan(3)` and a class's **Initial Life Span** end an Actor in the match's time.
+
+An Actor that physics or its character movement takes below the level's **Kill Z** (World Settings) is destroyed too. What
+nothing moves stays. Override `FellOutOfWorld` for something else, like putting it back up:
+
+```cpp
+virtual void FellOutOfWorld(const UDamageType& Type) override
+{
+	SetActorLocation(Start);
+}
+```
+
+A player whose pawn fell is still in the match, with no pawn until your code spawns one.
 :::
 
 ## Owners
@@ -1213,6 +1264,99 @@ The tags set in Details and in a class's constructor are there from the start. A
 Actor. One it works out (`FName(*Text)`), or a loop over `Tags`, gives each simulated Actor its whole list of names, which is
 slower to ask. An Actor that isn't simulated and that no simulated one points at is in no match, so no tag finds it there; the build warns of one with a tag that
 simulated code asks for. In `Tick`, code of yours may give an Actor any tag simulated code doesn't name.
+:::
+
+:::godot
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `$Door`, `%Door` or `get_node("../Door")`. The node needs
+no script: a `Marker3D` comes into the match for its place.
+
+```gdscript godot file=lever.gd
+class_name Lever
+extends SimulatedIdentity
+
+@onready var door: Door = $"../Door"
+@onready var handle: Marker3D = %Handle
+
+
+#@simulate
+func _pull(_delta: float) -> void:
+	door.open = position.distance_to(handle.global_position) < 1.0
+```
+
+```gdscript godot support file=door.gd
+class_name Door
+extends SimulatedIdentity
+
+var open := false
+```
+
+A node that code made isn't in the opened scene, so `$"../Door"` finds nothing from it. Start from the scene's root, with
+`get_tree().current_scene`:
+
+```gdscript godot file=visitor.gd
+class_name Visitor   # code makes it
+extends SimulatedIdentity
+
+var door: Door
+
+
+#@on(spawned)
+func _came() -> void:
+	door = get_tree().current_scene.get_node("Door") as Door
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `@onready var doors: Array[Door] = [$Door1, $Door2]`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `get_node_or_null` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`other.get_node("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_process` or `Simulated.view(func(): ...)`.
+:::
+
+:::godot-csharp
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `GetNode<Door>("../Door")` or `GetNode<Door>("%Door")`. The
+node needs no script: a `Marker3D` comes into the match for its place.
+
+```csharp godot-csharp file=Lever.cs
+public partial class Lever : SimulatedIdentity
+{
+    Door door;
+
+    public override void _Ready() => door = GetNode<Door>("../Door");
+
+    [Simulate]
+    void Pull() => door.Open = Position.DistanceTo(GetNode<Node3D>("%Handle").GlobalPosition) < 1;
+}
+```
+
+```csharp godot-csharp support file=Door.cs
+public partial class Door : SimulatedIdentity
+{
+    public bool Open;
+}
+```
+
+A node that code made isn't in the opened scene, so `GetNode<Door>("../Door")` finds nothing from it. Start from the scene's
+root, with `GetTree().CurrentScene`:
+
+```csharp godot-csharp file=Visitor.cs
+public partial class Visitor : SimulatedIdentity   // code makes it
+{
+    public Door Door;
+
+    [On<Events.Spawned>]
+    void Came() => Door = GetTree().CurrentScene.GetNode<Door>("Door");
+}
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `[Export] public Door[] Doors;`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `GetNodeOrNull` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`Other.GetNode<Door>("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_Process`, a `[View]` method or `View(() => ...)`.
 :::
 
 :::unity

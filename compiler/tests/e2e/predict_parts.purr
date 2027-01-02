@@ -1,0 +1,110 @@
+// Under Prediction.Owned a thing that's under nothing goes with what it says it's part of ([PartOf]), as one that's under another
+// does with that (predict_parts_test.c)
+settings { prediction = Prediction.Owned; }
+
+input Controls { int move; }
+
+component Body { int id; int ran; bool dead; }
+component Shape { [PartOf] Entity of; int ran; bool dead; }
+component Limb { int id; bool dead; [PartOf] Entity holder; int ran; }
+[Sparse] component Tied { int length; [PartOf] Entity to; }
+#if FILTERED
+component Watched { PlayerID by; }
+predict Watches(Watched watched, PlayerID player) { return watched.by == player; }
+#endif
+
+singleton Op { int kind; Entity it; Entity what; int number; }
+singleton Made
+{
+    Entity hero; Entity other; Entity wall; // Two players', and no one's
+    Entity heroShape; Entity otherShape; Entity wallShape; Entity looseShape; // A part of each, and of nothing
+    Entity limb; Entity limbShape; // A part of the hero's, and one of that
+    Entity given; Entity givenShape; // A part of the hero's that is the other player's, and one of that
+    Entity tied; // By a component that some rows alone have
+    Entity ring; Entity ringTo; // Each says it's part of the other, once the test has said so of the first
+#if UNDER
+    Entity under; // Under the hero's limb, which is under nothing
+    Entity moved; // Under the other player's, and it says it's part of the hero's
+    Entity below; // Under the hero's shape
+#endif
+    Entity born;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Made made)
+{
+    made.hero = Spawn(Body { id = 1 }, Owner { player = PlayerID(0) });
+    made.other = Spawn(Body { id = 2 }, Owner { player = PlayerID(1) });
+    made.wall = Spawn(Body { id = 3 });
+    made.heroShape = Spawn(Shape { of = made.hero });
+    made.otherShape = Spawn(Shape { of = made.other });
+    made.wallShape = Spawn(Shape { of = made.wall });
+    made.looseShape = Spawn(Shape { });
+    made.limb = Spawn(Limb { id = 1, holder = made.hero });
+    made.limbShape = Spawn(Shape { of = made.limb });
+    made.given = Spawn(Limb { id = 2, holder = made.hero }, Owner { player = PlayerID(1) });
+    made.givenShape = Spawn(Shape { of = made.given });
+    made.tied = Spawn(Body { id = 4 }, Tied { to = made.hero });
+    made.ring = Spawn(Limb { id = 3 });
+    made.ringTo = Spawn(Limb { id = 4, holder = made.ring });
+#if UNDER
+    made.under = Spawn(Body { id = 5 });
+    made.under.SetParent(made.limb, false);
+    made.moved = Spawn(Shape { of = made.hero });
+    made.moved.SetParent(made.other, false);
+    made.below = Spawn(Body { id = 6 });
+    made.below.SetParent(made.heroShape, false);
+#endif
+    // More rows than a chunk holds, each part of the last body before it
+    mut var body = made.wall;
+    for (var i = 0; i < 5000; i++)
+    {
+        if (i % 50 == 0) body = Spawn(Body { id = 100 + i });
+        if (i % 150 == 0) body.Add(Owner { player = PlayerID((i / 150) % 4) });
+#if FILTERED
+        if (i % 400 == 0) body.Add(Watched { by = PlayerID((i / 400) % 4) });
+#endif
+        if (i % 3 == 0) Spawn(Limb { id = 100 + i, holder = body });
+        else if (i % 100 == 1) Spawn(Shape { of = body }, Owner { player = PlayerID((i / 100) % 4) });
+        else Spawn(Shape { of = body });
+    }
+}
+
+system Act(mut Op op, mut World world, mut Made made)
+{
+    if (op.kind == 0) return;
+    bool there = world.Exists(op.it);
+    if (op.kind == 1 && there) op.it.Destroy();
+    if (op.kind == 2 && there) // Another owner, or none
+    {
+        if (op.number < 0) { if (world.Has<Owner>(op.it)) op.it.Remove(Owner); }
+        else op.it.Add(Owner { player = PlayerID(op.number) });
+    }
+    if (op.kind == 3 && there) // Part of something else
+    {
+        if (world.Has<Shape>(op.it)) world.Edit<Shape>(op.it, shape) { shape.of = op.what; }
+        else if (world.Has<Limb>(op.it)) world.Edit<Limb>(op.it, limb) { limb.holder = op.what; }
+        else if (world.Has<Tied>(op.it)) world.Edit<Tied>(op.it, tied) { tied.to = op.what; }
+        else op.it.Add(Tied { to = op.what });
+    }
+    if (op.kind == 4 && there && world.Has<Tied>(op.it)) op.it.Remove(Tied);
+    if (op.kind == 5) made.born = Spawn(Shape { of = op.what });
+    if (op.kind == 6) // One with a part, as a player's code makes it
+    {
+        var body = Spawn(Body { id = 9 }, Owner { player = PlayerID(op.number) });
+        made.born = Spawn(Shape { of = body });
+    }
+    if (op.kind == 7 && there && !world.Has<Shape>(op.it)) op.it.Add(Shape { of = op.what }); // It has other columns from then on
+#if UNDER
+    if (op.kind == 8 && there) op.it.SetParent(op.what, false);
+#endif
+#if FILTERED
+    if (op.kind == 9 && there) op.it.Add(Watched { by = PlayerID(op.number) });
+#endif
+    op.kind = 0;
+}
+
+[After(Act)] system RunBody(mut Body body) { body.ran++; if (body.dead) this.Destroy(); }
+[After(Act)] system RunShape(mut Shape shape) { shape.ran++; if (shape.dead) this.Destroy(); }
+[After(Act)] system RunLimb(mut Limb limb) { limb.ran++; if (limb.dead) this.Destroy(); }

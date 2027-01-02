@@ -231,13 +231,14 @@ B3_API void b3World_EnableSSE2Fallback( b3WorldId worldId, bool flag );
 B3_API int b3World_GetAwakeBodyCount( b3WorldId worldId );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world (its resident pages, or an
-/// image) lets them go; calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world (its resident pages, or an
+/// image) lets them go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B3_API void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b3World_HoldBodies)
+/// Purr: whether the world holds bodies (b3World_HoldBodies), and none of them woke since
 B3_API bool b3World_IsHolding( b3WorldId worldId );
 
 /// Purr: the joints the next step measures (b3JointMeasures), which that step takes and no other: the request is
@@ -258,6 +259,11 @@ B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
 /// and must hold until the step returns. None of the world's state, as b3World_MeasureJoints isn't.
 /// A limit over the step's own (B3_MAX_ROTATION) raises that too, up to B3_MAX_FAST_ROTATION.
 B3_API void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int count );
+
+/// Purr: the static and kinematic bodies that are belts in the next step, and in no other. What touches one is rubbed, held and
+/// pushed as by a body that goes this fast, on top of how fast it does go. By their bodies and then their shapes, the lowest first, each once. The array
+/// is the caller's, and must hold until the step returns. None of the world's state: no image has it. It wakes nothing.
+B3_API void b3World_MoveBelts( b3WorldId worldId, const b3Belt* belts, int count );
 
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
 /// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes
@@ -594,6 +600,19 @@ B3_API b3WorldId b3World_StructLoad( int worldId, const void* in );
 /// After a struct was put back, or a build took the arena over from another: the scratch this process has
 /// (the stack, the workers' arenas, the mutex), this build's callbacks and constants.
 B3_API void b3World_Relink( b3WorldId worldId, b3EnqueueTaskCallback* enqueue, b3FinishTaskCallback* finish, void* context );
+/// Leaves the slot of a world whose state's memory its owner lets go of whole: the scratch is freed, and nothing of the
+/// state is read, written or freed.
+B3_API void b3World_Abandon( b3WorldId worldId );
+/// Memory whose bytes were copied from `from` to `to`.
+typedef struct b3MovedRange
+{
+	const void* from;
+	const void* to;
+	size_t size;
+} b3MovedRange;
+/// After a struct was put back whose state's memory was copied to another address, all of it or a part: every pointer of
+/// the state's into one of the ranges points to the same place in its copy. Other pointers stay.
+B3_API void b3World_Rebase( b3WorldId worldId, const b3MovedRange* moved, int count );
 /// Says through b3SetTouchHooks what of the state may have been written since the last time: the bodies, shapes
 /// and contacts the snapshot track marked, with their manifolds, and the rest of the state whole, but for what
 /// holds nothing between steps. Then starts the marks over, as an image does. A world that had something done
@@ -1089,6 +1108,21 @@ B3_API float b3Shape_GetRestitution( b3ShapeId shapeId );
 
 /// Set the shape base surface material. Does not change per triangle materials.
 B3_API void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMaterial );
+
+/// Purr: how the shape's friction and restitution become one with another shape's (b3SurfaceMaterial::mixing), of every
+/// material it has. What touches it is woken, and mixed anew at the next step.
+B3_API void b3Shape_SetMixing( b3ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b3SurfaceMaterial::mixing
+B3_API uint32_t b3Shape_GetMixing( b3ShapeId shapeId );
+
+/// Purr: how the shapes that say nothing of it themselves mix (b3SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box3D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B3_API void b3World_SetMixing( b3WorldId worldId, uint32_t mixing );
+
+/// Purr: what b3World_SetMixing was told last
+B3_API uint32_t b3World_GetMixing( b3WorldId worldId );
 
 /// Get the base shape surface material.
 B3_API b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId );

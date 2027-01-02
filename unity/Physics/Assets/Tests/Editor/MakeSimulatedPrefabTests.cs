@@ -10,6 +10,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using NUnit.Framework;
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Editor;
@@ -22,6 +23,7 @@ using Directory = System.IO.Directory;
 using File = System.IO.File;
 using Match = System.Text.RegularExpressions.Match;
 using Object = UnityEngine.Object;
+using Path = System.IO.Path;
 
 namespace Yard.EditorTests
 {
@@ -212,6 +214,76 @@ namespace Yard.EditorTests
             InScene("Level", SceneManager.GetActiveScene(), 6);
         }
 
+        // Unity looks by halves for the place of a new change among an instance's, which those of a body destroyed in the
+        // asset had out of order: one in four of these lost what it changed as the prefab was saved again
+        [Test]
+        public void WhatManyBodiesOfOneChangedStaysAsThePrefabChanges([Values] Way way)
+        {
+            const int count = 30;
+            var made = new GameObject("Train");
+            for (var i = 0; i < count; i++)
+            {
+                var wagon = new GameObject("Wagon" + i);
+                wagon.transform.SetParent(made.transform);
+                wagon.AddComponent<Rigidbody>().mass = 5;
+            }
+            var train = Placed(Saved(made), "Train");
+            for (var i = 0; i < count; i++)
+            {
+                var wagon = train.transform.Find("Wagon" + i);
+                wagon.name = "Coach" + i;
+                var body = wagon.GetComponent<Rigidbody>();
+                body.mass = 10 + i;
+                body.angularDamping = 0.25f;
+                body.isKinematic = true;
+            }
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), At("Level.unity")));
+            Assert.IsTrue(AssetDatabase.CopyAsset(At("Level.unity"), At("Closed.unity")));
+            Assert.AreEqual(count / 2, PurrBodies.MakeSimulated(Enumerable.Range(0, count / 2).Select(i => Prefab("Train").transform.Find("Wagon" + i).gameObject).ToList(), true));
+            AssetDatabase.SaveAssets();
+            MakeSimulated("Train", way);
+            StageUtility.GoToMainStage();
+
+            void Have(string where, float damping = 0)
+            {
+                var root = Root("Train");
+                for (var i = 0; i < count; i++)
+                {
+                    var coach = "Coach" + i;
+                    Assert.AreEqual((10f + i, 0.25f, true, damping), (Mass(root, coach), Field<PurrRigidbody>(root, "m_AngularDamping", coach).floatValue,
+                        Field<PurrRigidbody>(root, "m_IsKinematic", coach).boolValue, Field<PurrRigidbody>(root, "m_LinearDamping", coach).floatValue), $"{coach} in {where}");
+                }
+            }
+            void Changes(float mass)
+            {
+                var prefab = PrefabUtility.LoadPrefabContents(At("Train.prefab"));
+                foreach (var body in prefab.GetComponentsInChildren<PurrRigidbody>()) Set(body, "m_Mass", mass);
+                PrefabUtility.SaveAsPrefabAsset(prefab, At("Train.prefab"));
+                PrefabUtility.UnloadPrefabContents(prefab);
+            }
+            void Set(PurrRigidbody body, string field, float value)
+            {
+                using var fields = new SerializedObject(body);
+                fields.FindProperty(field).floatValue = value;
+                fields.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Have("the open scene");
+            Changes(6);
+            Have("the open scene, with the prefab changed");
+            // ...and what is changed on the new ones, by hand
+            foreach (var body in Root("Train").GetComponentsInChildren<PurrRigidbody>()) Set(body, "m_LinearDamping", 0.5f);
+            Changes(7);
+            Have("the open scene, changed by hand", 0.5f);
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
+            foreach (var (level, damping) in new[] { ("Closed", 0f), ("Level", 0.5f) })
+            {
+                EditorSceneManager.OpenScene(At(level + ".unity"));
+                Have(level, damping);
+                Changes(8 + damping);
+                Have(level + ", with the prefab changed", damping);
+            }
+        }
+
         // Truck.prefab's own mass, changed once it is simulated
         static void TrucksMass(float mass)
         {
@@ -254,6 +326,12 @@ namespace Yard.EditorTests
         public void OneUndoBringsEverybodysBack([Values(Way.PrefabMode, Way.Asset)] Way way)
         {
             Trucks();
+            using (var fields = new SerializedObject(Root("Truck").GetComponent<Rigidbody>()))
+            {
+                fields.FindProperty("m_Interpolate").intValue = (int)RigidbodyInterpolation.Interpolate; // (the package's has no field for it)
+                fields.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene()));
             var files = new[] { "BigTruck.prefab", "HugeTruck.prefab", "PlainTruck.prefab", "Convoy.prefab", "Closed.unity" };
             var before = files.Select(file => File.ReadAllText(At(file))).ToArray();
             MakeSimulated("Truck", way);
@@ -269,7 +347,7 @@ namespace Yard.EditorTests
                 var level = SceneManager.GetActiveScene();
                 Assert.AreEqual((2f, 51f, 71f), (UnitysMass(Root("Truck", level)), UnitysMass(Root("BigTruck", level)), UnitysMass(Root("Convoy", level), "Second")));
                 var truck = Root("Truck", level).GetComponent<Rigidbody>();
-                Assert.AreEqual((0.25f, true), (truck.angularDamping, truck.isKinematic));
+                Assert.AreEqual((0.25f, true, RigidbodyInterpolation.Interpolate), (truck.angularDamping, truck.isKinematic, truck.interpolation));
                 Assert.AreSame(truck, Root("Towed", level).transform.Find("Door").GetComponent<HingeJoint>().connectedBody, "the towed one's door holds to the other truck again");
                 Assert.IsNull(Root("Truck", level).GetComponent<PurrRigidbody>());
 
@@ -421,6 +499,27 @@ namespace Yard.EditorTests
         {
             Trucks();
             using (File.Open(At("Closed.unity"), FileMode.Open, FileAccess.Read, FileShare.Read)) IsSaid(".+[^.]");
+        }
+
+        // ...and one that another program has open for a moment, as Windows Search does, is written once it's let go
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void AFileThatIsLockedForAMomentIsWritten()
+        {
+            Trucks();
+            string file = At("Closed.unity"), beside = Path.GetFullPath(file) + ".purr.tmp";
+            var before = File.ReadAllBytes(file);
+            var held = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var other = new Thread(() =>
+            {
+                for (var waited = 0; waited < 30000 && !File.Exists(beside); waited++) Thread.Sleep(1);
+                Thread.Sleep(100);
+                held.Dispose();
+            });
+            other.Start();
+            try { MakeSimulated("Truck", Way.PrefabMode); }
+            finally { other.Join(); }
+            CollectionAssert.AreNotEqual(before, File.ReadAllBytes(file));
+            Assert.IsEmpty(Directory.GetFiles(Folder, "*.tmp"));
         }
 
         static void IsSaid(string why)

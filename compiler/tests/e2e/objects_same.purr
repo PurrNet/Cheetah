@@ -1,0 +1,113 @@
+// Whether two of a view's or a handler's references are to one object of the match's, however each came by it: kept from an
+// earlier frame, read now, of the world the server has confirmed, an event's, or one the match has no more. And maps, sets and
+// lists of them, which go by the same
+shared struct Row
+{
+    int id;
+}
+
+singleton Bag
+{
+    int ticks;
+    List<Row> rows;
+}
+
+event Hit
+{
+    Row row;
+    Row other;
+}
+
+event Died
+{
+    Row row;
+}
+
+local singleton Fx
+{
+    Row selected;
+    Row last;
+    List<Row> seen;
+    Map<Row, int> hits;
+    Set<Row> met;
+    bool viewSame;
+    bool sureSame;
+    bool hitSame;
+    bool hitOther;
+    bool twice;
+    int twiceCount;
+    int hitAt;
+    int hitTotal;
+    int viewTotal;
+    int sureTotal;
+    int metCount;
+    int deaths;
+    int seenDeaths;
+    int clears;
+    int wrong;
+    int freshHits;
+    int hitCount;
+}
+
+[Tick]
+system Play(mut Bag bag)
+{
+    bag.ticks += 1;
+    if (bag.ticks == 1) for (int i = 0; i < 4; i++) bag.rows.Add(Row { id = i + 1 });
+    Send(Hit { row = bag.rows[0], other = bag.rows[2] });
+    Send(Hit { row = bag.rows[1], other = null });
+    if (bag.ticks == 8)
+    {
+        Send(Died { row = bag.rows[1] });
+        bag.rows.RemoveAt(1);
+    }
+    if (bag.ticks == 9) bag.rows.Insert(1, Row { id = 90 }); // It has the slot of the one that went
+}
+
+local event(Hit hit) OnHit(mut Fx fx)
+{
+    if (hit.other != null) fx.hitSame = fx.selected == hit.row;
+    else fx.hitOther = fx.selected == hit.row;
+    if (hit.other == null && fx.last == hit.row) fx.wrong += 1; // The one before it this tick was another's
+    fx.twice = hit.row == hit.row && hit.row != hit.other;
+    fx.last = hit.row;
+    if (fx.last != hit.row) fx.wrong += 1;
+    fx.hits[hit.row] = fx.hits[hit.row] + 1;
+    fx.met.Add(hit.row);
+    fx.hitAt = fx.seen.IndexOf(hit.row);
+    if (fx.seen.Contains(hit.row) != (fx.hitAt >= 0)) fx.wrong += 1;
+    fx.hitTotal = fx.hits[hit.row];
+}
+
+local event(Died died) OnDied(mut Fx fx)
+{
+    fx.deaths += 1;
+    if (fx.seen.Remove(died.row)) fx.seenDeaths += 1;
+    if (fx.selected == died.row)
+    {
+        fx.clears += 1;
+        fx.selected = null;
+    }
+}
+
+view Look(mut Fx fx, Bag bag)
+{
+    if (bag.ticks == 3 && fx.seen.count == 0)
+    {
+        fx.selected = bag.rows[1];
+        foreach (var row in bag.rows) fx.seen.Add(row);
+    }
+    fx.viewSame = fx.selected == bag.rows[1] && fx.selected != bag.rows[0];
+    fx.viewTotal = fx.hits[bag.rows[0]];
+    fx.freshHits = fx.hits[bag.rows[1]];
+    fx.metCount = fx.met.count;
+    fx.hitCount = fx.hits.count;
+}
+
+view Sure(mut Fx fx, verified Bag bag)
+{
+    fx.sureSame = fx.selected == bag.rows[1];
+    fx.sureTotal = fx.hits[bag.rows[0]];
+}
+
+scene Main;

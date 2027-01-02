@@ -35,6 +35,7 @@ const PIXELS_PER_METER := 100.0
 var errors: Array[Dictionary] = []
 var _called_local := {} # Class.method already diagnosed at its simulated call
 var sides := PurrLowerSides.new()   # which side each helper is on, and what is wrong where the two meet
+var filters := PurrLowerFilters.new()   # the functions that say what a client predicts, and what is wrong with each
 var _keeping := {}   # what `angles` found this time: whose angles are kept
 var _late := []       # ...and in which scenes, of those only a scene's fields name
 var _found_changes = null   # while a function is read for what it changes of the match (first_change): [{does, line}]
@@ -54,7 +55,9 @@ var physics := false
 var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
+var curves := PurrLowerCurves.new()   # what the match's animations set of it beside bones
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
+var belts := false          # Whether code sets how fast what is on a body is carried (PurrLowerBelt)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
 var rays_asked := false    # Whether code asks or sets a RayCast (PurrLowerRay)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
@@ -87,6 +90,12 @@ var levels_finder: Callable
 var pedals_finder: Callable
 ## What a node that a script names is in them (PurrGDParser.kind_finder)
 var kind_finder: Callable
+## What the scenes have at a path that a script names a node by: takes the script's file, the path, and whether it's from the
+## scene's root; gives what PurrLowerNode.reach says, for each node that has the script or each scene the match opens
+var node_finder: Callable
+var reached_from_scene := {}   # the paths from the scene's root that simulated code finds nodes by
+var node_fields := {}          # a class: the fields made for the nodes its code names by their paths (PurrLowerNode)
+var _component_ends := {}      # a class: the line of the Purr its component closes at
 ## The scripts of the project's own Resource classes, [{path, text, header}] (PurrBuild.resource_scripts)
 var resource_scripts: Array = []
 ## The class of the Resource at a res:// path, "" where there's none, and what finds the project's files of the classes it's given
@@ -161,6 +170,9 @@ var max_rewind := 0.0
 ## How clients keep up with the match (Project Settings > Cheetah > Prediction): which of Purr's Prediction, in its order
 const PREDICTIONS: Array[String] = ["Rollback", "Delay", "Owned"]
 var prediction := 0
+## How far from this player's nodes a client predicts with Rollback, in the world's own units (Project Settings > Cheetah >
+## Prediction Range; 0 predicts everything)
+var prediction_range := 0.0
 ## Whether players hear each other's inputs before their ticks (Project Settings > Cheetah > Early Inputs)
 var early_inputs := true
 ## Compiled view lambdas for godot.json: {"Godot.Views.V0": {fn, params, body, verified}}
@@ -231,7 +243,6 @@ var _signals := {}
 var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
-var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
 var moves := PurrLowerCarried.moves("")   # what the game's own code moves (PurrLowerCarried.moves)
 var typed := {}   # the types of the nodes it moves or frees, by the words the Purr names each by (PurrLowerWho)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
@@ -261,18 +272,22 @@ var _early := []         # each handler of early_spawned: [its class, its functi
 var _workers := {}       # "<Class>.<func>": the call that starts it (`worker`, `start_worker`), of each worker (_find_workers)
 var _super_targets := {} # "<Class>.<func>": an ancestor's handler a child calls with `super`, written as a helper too
 var _function_names := {}   # every simulated script's functions, by name (has_function)
+# What a call asks of all of _classes at once. Kept as each is added, and only add_class and add_function add one
+var _named := {}         # a function's name: [[class, function], ...], those of _classes in their order (functions_named)
+var _under := {}         # a class: those that extend it, itself or by another, in their order (under)
+var _of_file := {}       # a script's path: the first class of it (class_of)
+var _grown := 0          # goes up with each one added: what else is kept of all of them holds until then
 var nobody: PurrLowerNobody   # the number each place that holds a player has for nobody
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
-var _shared_names := {}  # ...and those it is handed where they are because it changes the caller's by another name
 var _player_types := {}    # "<kind>:<scope>": promoted ctx type holding PlayerID (field, static, local, param, ret, signal, view_call)
 var _match_result := {}    # `#@match_result`: {file, line, names: [[class, name, line, col]]}
 var statics_set := {}      # "<class>.<name>": a static variable simulated code sets or changes
 var _player_found := {}    # "<kind>:<scope>": candidate ctx type discovered in this pass
 var _ctx_script: Script = load("res://addons/purr/build/purr_lower_ctx.gd")   # PurrLowerCtx (_ctx_of)
 var _view_events: Array = []  # [{name, fields: [{name, purr}], file, line}] for namespace Godot.Views
-var _tick_entries: Array = [] # [{cls, fn, sys_name}]: every tick, for `.after(...)`/`.before(...)` of a function or a class
-var _event_entries := {}      # purr_event: [{cls, fn, sys_name}] for event handler ordering
+var _entries := {}       # "<its event, none for a tick>:<function>": {class: its handlers [[how many are before it, sys_name], ...]}, for `.after(...)`/`.before(...)`
+var _entry_names := {}   # "<its event>:<class>": the functions of its handlers
 var _behavior_trees := {}     # "<Class>.<field>": {cls, field, place, run, root, leaves, runs: {class: its Run}, bad, file, line, col}
 var _animator_classes := {}       # cls: true (classes that declare a PurrAnimator field and need Animator.Animated)
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
@@ -288,6 +303,7 @@ var angles := PurrLowerAngles.new()   # which nodes keep the angles code sets on
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
+var _inherits := {}               # ...and what _inherited says of the scripts
 
 
 ## The physics package's namespace: Box2D for a 2D game, Box3D for a 3D one
@@ -336,7 +352,8 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
 	# same int (index + 1, 0 for none). Owner decision.
-	for again in 8:
+	# Each pass finds one step of a player handed on from place to place, so they end: it may take many
+	for again in 64:
 		var next := _player_types.duplicate()
 		var keeps := _keeping
 		var late := _late
@@ -349,20 +366,23 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			if merged != "" and merged != next.get(k, ""):
 				next[k] = merged
 				changed = true
-		if not changed:
+		if not changed or again >= 8 and next == _player_types:   # (which nodes keep their angles may go back and forth)
 			break
 		var tokens := _tokens
+		var inherits := _inherits
 		for name in given:
 			set(name, _kept(given[name]))
 		_tokens = tokens
+		_inherits = inherits
 		_player_types = next
 		angles.kept = keeps
 		angles.late = late
 		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
-		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
+		if again == 63 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
 			_stopped(doing, "which fields hold a player didn't settle")
 	_tokens = {}
+	_inherits = {}
 	return ok
 
 
@@ -559,6 +579,7 @@ static func _inherited(scripts: Array, tokens := {}) -> Dictionary:
 func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
 	_changed_taps.clear()
 	sides = PurrLowerSides.new()
+	filters = PurrLowerFilters.new()
 	nobody = PurrLowerNobody.new()
 	_enums = OWN_ENUMS.duplicate()
 	for type in shared_types:
@@ -573,7 +594,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
-	var inherited := _inherited(scripts, _tokens)
+	if _inherits.is_empty():
+		_inherits = _inherited(scripts, _tokens)
+	var inherited := _inherits
 	for s in scripts:
 		_file = s.path
 		var parser := PurrGDParser.new()
@@ -596,9 +619,12 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for c in parsed:
 		if c.get("extends_path", "") != "" and by_file.has(c.extends_path):
 			c.extends = by_file[c.extends_path].name
+	PurrLowerNode.settle_types(self, parsed)
 	PurrLowerMade.prepare(parsed)
 	if not PurrLowerFunctions.new().prepare(self, parsed):
 		return false
+	for c in parsed:
+		_part_names[_comp_name(c.name)] = true
 	for c in parsed:
 		for holder in [c] + c.classes:
 			_escape_locals(holder, texts[c.name])
@@ -607,6 +633,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_find_written(parsed)
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
 		return false
+	if texts.values().any(func(text: String) -> bool: return "Packed" in text):
+		PurrLowerPacked.new().prepare(self, parsed, texts.values())
 	var ordered := []
 	var system_scripts := []
 	var waiting := parsed.duplicate()
@@ -631,6 +659,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	for c in waiting:
+		if _systems.has(c.extends):
+			_file = c.file
+			_error(c.line, 1, "PGD0098", "%s can't extend %s, which is a system itself. Write `extends SimulatedSystem`, and keep what both need in a simulated node's script as a `static func`." % [c.name, c.extends])
 	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
 	var inferred := true
 	while inferred:
@@ -647,7 +679,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_check_joined_names(ordered + system_scripts)
 	_find_written(ordered + system_scripts)
 	order = PurrLowerOrder.new(self)
-	_find_shared(ordered + system_scripts)
 	_input_taken(ordered + system_scripts)
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
@@ -706,7 +737,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
 		late_join_setting(late_joiners, late_join_limit),
 		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
-		prediction_setting(prediction),
+		prediction_setting(prediction, prediction_range),
 		"" if early_inputs else " earlyInputs = false;",
 		world_settings(flat_places)], "", 0)
 	_emit("scene Main { }", "", 0)
@@ -751,6 +782,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_settle_sides()
 	_emit_by_class()
 	resources.emit()
+	PurrLowerNode.declare(self, _component_ends)
+	if not reached_from_scene.is_empty():
+		_emit(PurrLowerNode.singleton(self), "", 0)
 	_find_scenes()
 	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
@@ -768,6 +802,14 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	var animated := curves.text(box() if physics else "")
+	if animated != "":
+		_emit(animated, "", 0)
+	if curves.monitors:
+		_helpers_used["Layers"] = true
+		layers_of_others = true
+	for put: Dictionary in curves.unset:
+		_warn({"file": _scene_file(), "line": 0, "col": 0, "code": "PGD0092", "message": put.unset})
 	var late: Array = _scene_index.keys().slice(made.size())
 	if not late.is_empty():
 		_keeping = angles.settled(self, before + made + late.map(_nodes_made))
@@ -775,7 +817,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for of: Array in unmet:
 		if not unmet[of].is_empty():
 			_file = _classes[of[0]].file
-			_error(unmet[of][0].line, unmet[of][0].col, "PGD0130" if unmet[of][0].has("rays") else PurrLowerAgent.CODE, unmet[of][1])
+			_error(unmet[of][0].line, unmet[of][0].col, "PGD0130" if unmet[of][0].has("rays") else PurrLowerNode.CODE if unmet[of][0].has("nodes") else PurrLowerAgent.CODE, unmet[of][1])
 	_file = ""
 	if tiles.used:
 		_emit(tiles.text(self), "", 0)
@@ -788,8 +830,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(follow_body(flat, carried), "", 0)
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries, _parted), "", 0)
-	if _parted:
-		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -816,6 +856,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_from.insert(scenes_at + i, {"file": "", "line": 0})
 	text = PurrLowerLayers.resolve(self, "\n".join(_out) + "\n", {"kept": _helpers_used.has("Layers"), "masked": rays_masked, "tagged": layers_of_others})
 	text = PurrLowerOff.resolve(self, text)
+	text += "\n// plain values: \n"   # a script's classes and containers are objects, each of them
 	lines = _from
 	_check_local_methods(ordered)
 	nobody.objects = data.object_of
@@ -879,10 +920,10 @@ func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) 
 
 # `local`: what of this machine's the line uses, where that is what's wrong (PurrLowerSides)
 func _error(line: int, col: int, code: String, message: String, local := "") -> void:
-	message = _word_marks().sub(message, "", true)   # an escaped local is said as the script has it
-	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(message)}
+	message = _unmarked(message)   # an escaped local is said as the script has it
+	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(data.as_written(message) if data != null else message)}
 	if local != "":
-		e.local = _word_marks().sub(local, "", true)
+		e.local = _unmarked(local)
 	if not errors.has(e):   # an ancestor's function copied for a child is lowered twice: each problem said once
 		errors.append(e)
 
@@ -891,7 +932,7 @@ func _error(line: int, col: int, code: String, message: String, local := "") -> 
 func say(e: Dictionary) -> void:
 	e = e.duplicate()
 	e.erase("local")
-	e.message = gd_words(_word_marks().sub(e.message, "", true))
+	e.message = gd_words(data.as_written(_unmarked(e.message)))
 	if not errors.has(e):
 		errors.append(e)
 
@@ -944,6 +985,7 @@ func host_names() -> Dictionary:
 	for own in _inputs.values():
 		for f in own.funcs:
 			names["%s_%s" % [own.name, f.name]] = "%s.%s" % [own.name, f.name]
+	names.merge(filters.names)
 	# ...and what runs a behavior tree, by the variable that holds it
 	for key: String in _behavior_trees:
 		for run: String in _behavior_trees[key].runs.values():
@@ -963,6 +1005,8 @@ static func gd_words(message: String) -> String:
 
 
 func _emit(s: String, file: String, line: int, col := 1) -> void:
+	if s.contains(PART):
+		s = s.replace(PART, "")
 	for part in s.split("\n"):
 		_out.append(part)
 		_from.append({"file": file, "line": line, "col": col})
@@ -1041,8 +1085,8 @@ func _declare_components() -> void:
 		var sent := {}
 		for member: String in of.members:
 			(signals if shared_events.has(of.members[member]) else sent)[member] = {"name": member, "purr": of.members[member]}
-		_classes[name] = _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
-			"local_fields": local_fields, "chain": [name], "purr": true, "signals": signals, "sent": sent})
+		add_class(name, _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
+			"local_fields": local_fields, "chain": [name], "purr": true, "signals": signals, "sent": sent}))
 	_tokens[PurrGDParser.COMPONENTS] = names
 
 
@@ -1081,11 +1125,63 @@ func signal_event(sig: String) -> String:
 	return sig if _signals.get(sig, {}).has("called") else "Godot.Signals." + sig
 
 
+## Declares a class of the match: the one way into `_classes`
+func add_class(cls: String, its: Dictionary) -> void:
+	var again := _classes.has(cls)
+	_classes[cls] = its
+	_grown += 1
+	if again:   # (in the place of another of its name)
+		_index_all()
+	else:
+		_index(cls)
+
+
+## A function more of a class that's declared
+func add_function(cls: String, f: Dictionary) -> void:
+	_classes[cls].funcs.append(f)
+	_grown += 1
+	if _named.has(f.name):
+		_index_all()
+	else:
+		_named[f.name] = [[cls, f]]
+
+
+func _index_all() -> void:
+	for kept: Dictionary in [_named, _under, _of_file]:
+		kept.clear()
+	for cls: String in _classes:
+		_index(cls)
+
+
+func _index(cls: String) -> void:
+	for f: Dictionary in _classes[cls].get("funcs", []):
+		_named.get_or_add(f.name, []).append([cls, f])
+	for of: String in _classes[cls].chain:
+		if of != cls:
+			_under.get_or_add(of, []).append(cls)
+	_of_file.get_or_add(_classes[cls].file, cls)
+
+
+## Every function of this name the match's classes have, as [class, function], in the order of the classes
+func functions_named(name: String) -> Array:
+	return _named.get(name, [])
+
+
+## The classes that extend `cls`, itself or by another
+func under(cls: String) -> Array:
+	return _under.get(cls, [])
+
+
+## The first class of a script, "" for none
+func class_of(path: String) -> String:
+	return _of_file.get(path, "")
+
+
 # One of _classes, with `its` own: a script's class and a .purr file's component each say what they have, and have none of the rest
 static func _class_with(its: Dictionary) -> Dictionary:
 	return its.merged({"animators": {}, "agents": {}, "statics": {}, "local_statics": {}, "signals": {}, "funcs": [], "consts": {}, "enums": {},
 		"parent": "", "overridden": {}, "copies": {}, "cmd_by_class": {}, "bindings": [], "commands": [], "bound_sim": {}, "bound_local": {},
-		"cmd_names": {}, "view_calls": {}})
+		"cmd_names": {}, "view_calls": {}, "filters": {}})
 
 
 ## A type as purr tells the lowering of one (shared_type_lowered), as a script writes it
@@ -1141,9 +1237,9 @@ func _declare(c: Dictionary) -> void:
 	for k in c.consts:
 		consts[k.name] = k
 	var enums := _register_enums(c)
-	_classes[c.name] = _class_with({"name": c.name, "named": c.named, "file": c.file, "line": c.line, "base": base, "fields": fields,
+	add_class(c.name, _class_with({"name": c.name, "named": c.named, "file": c.file, "line": c.line, "base": base, "fields": fields,
 		"local_fields": local_fields, "animators": animators, "agents": agents, "statics": statics, "local_statics": local_statics, "signals": signals,
-		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain})
+		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain}))
 	# What it writes again of its ancestors': their function runs for every entity of theirs but this class's
 	for f in c.funcs:
 		f["cls"] = c.name
@@ -1656,6 +1752,11 @@ static func moving_body(cls: String) -> String:
 	return base if base in ["SimulatedRigidBody3D", "SimulatedVehicleBody3D", "SimulatedCharacterBody3D", "SimulatedRigidBody2D", "SimulatedCharacterBody2D"] else ""
 
 
+## ...or one of its bodies that never move, or only by code, which has what a belt has (PurrLowerBelt)
+static func native_body(cls: String) -> bool:
+	return moving_body(cls) != "" or cls in PurrLowerBelt.BODIES
+
+
 ## The lowering's own type of a GDScript type: TYPES' names, "Entity:<Class>" or "Entity", "PackedScene",
 ## "Enum:<Class>.<Enum>", "Array[<ctx>]", "Dictionary[<ctx>, <ctx>]"
 func _ctx_type(t: String, ctx_cls := "") -> String:
@@ -1686,8 +1787,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle, PurrLowerTiles)
 	if t == PurrLowerTiles.DATA:
 		return t
-	if moving_body(t) != "":
-		return "Entity:" + t   # ...and a body's speed
+	if native_body(t):
+		return "Entity:" + t   # ...and a body's speed, or its belt's
 	if t in NODE_TYPES:
 		return "Entity"
 	if t == ("KinematicCollision2D" if flat else "KinematicCollision3D"):
@@ -1836,9 +1937,9 @@ func _find_written(classes: Array) -> void:
 					continue
 				var key := _written_key(c.name, f.name)
 				for pi in f.params.size():
-					if not (by_reference(f.params[pi].type) or data.by_reference(c.name, f.name, pi, f.params[pi].type)) or _written.get(key, {}).has(pi):
+					if not (by_reference(f.params[pi].type) or data.types.has(f.params[pi].type)) or _written.get(key, {}).has(pi):
 						continue
-					var at := _written_at(f.body, f.params[pi].name)
+					var at := _changed_at(f.body, f.params[pi].name)
 					if at < 0:
 						continue
 					var set_at := _set_at(f.body, f.params[pi].name)
@@ -1853,80 +1954,7 @@ func _find_written(classes: Array) -> void:
 					more = true
 
 
-# `draw(hand)`, where `draw` changes the field `hand` as it runs, or `mix(a, a)` where `mix` changes one of the two: in
-# Godot the parameter and the field are one array, so it's handed over where it is, as one the function changes is
-func _find_shared(classes: Array) -> void:
-	_shared_names = {}
-	for c in classes:
-		for f in c.funcs:
-			if f.read:
-				var other_names := {}   # `var mine := hand`: `mine` is `hand` too
-				for pair in _ctx_script._all_stmts(f.body):
-					if pair[0].k == "var" and pair[0].value != null:
-						var of := PurrLowerOrder.own_name(pair[0].value)
-						if of != "":
-							other_names[pair[0].name] = other_names.get(of, of)
-				_share_in(f.body, classes, other_names)
-
-
-func _share_in(node, classes: Array, other_names: Dictionary) -> void:
-	if node is Array:
-		for part in node:
-			_share_in(part, classes, other_names)
-		return
-	if not node is Dictionary:
-		return
-	if node.get("k", "") == "call" and node.callee.k in ["name", "attr"] and not node.args.is_empty():
-		var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
-		if has_function(fn):
-			var names: Array = node.args.map(func(a: Dictionary) -> String: return other_names.get(PurrLowerOrder.own_name(a), PurrLowerOrder.own_name(a)))
-			for i in names.size():
-				if names[i] == "":
-					continue
-				var twice := false
-				for other in written_by_name(fn):
-					twice = twice or other != i and other < names.size() and names[other] == names[i]
-				if twice or order.of(fn).get(names[i], 0) & PurrLowerOrder.EDITED != 0:
-					_share(classes, fn, i, names[i], twice)
-	for key in node:
-		if node[key] is Array or node[key] is Dictionary:
-			_share_in(node[key], classes, other_names)
-
-
-func _share(classes: Array, fn: String, pi: int, name: String, twice: bool) -> void:
-	for c in classes:
-		for f in c.funcs:
-			if f.name != fn or not f.read or pi >= f.params.size() or not by_reference(f.params[pi].type) or _set_at(f.body, f.params[pi].name) >= 0:
-				continue
-			if not twice and order.sets_first(f, name):   # the parameter is the old array by then, and only it is
-				continue
-			var key := _written_key(c.name, fn)
-			_written[key] = _written.get(key, {}).merged({pi: true})
-			_shared_names[fn] = _shared_names.get(fn, {}).merged({pi: true})
-
-
 # The first line that changes what `name` holds in place, -1 for none
-func _written_at(node, name: String) -> int:
-	var at := _changed_at(node, name)
-	for other in _named_again(node, name):   # `var mine := list`, and `mine` changed
-		var found := _changed_at(node, other)
-		if found >= 0 and (at < 0 or found < at):
-			at = found
-	return at
-
-
-# The locals given an array another name holds, `var mine := list`: the same one
-func _named_again(node, name: String) -> Array:
-	var out := []
-	for pair in _ctx_script._all_stmts(node):
-		var s: Dictionary = pair[0]
-		if s.k == "var" and s.value != null and not out.has(s.name):
-			var from := PurrLowerLists.written(s.value)
-			if from.k == "name" and (from.id == name or out.has(from.id)):
-				out.append(s.name)
-	return out
-
-
 func _changed_at(node, name: String) -> int:
 	var at := -1
 	if node is Dictionary:
@@ -1974,13 +2002,13 @@ func handed_written(node) -> Dictionary:
 	if node is Dictionary:
 		if node.get("k", "") == "call" and node.callee.k in ["name", "attr"]:
 			var fn: String = node.callee.id if node.callee.k == "name" else node.callee.name
-			var taken: Dictionary = _written_names.get(fn, {}).merged(_shared_names.get(fn, {}))
+			var taken: Dictionary = written_by_name(fn)
 			for i in taken:
 				if i < node.args.size() and _place_root(node.args[i]) != "":
 					out[_place_root(node.args[i])] = true
 	elif not node is Array:
 		return out
-	if _written_names.is_empty() and _shared_names.is_empty():
+	if _written_names.is_empty():
 		return out
 	for part in (node.values() if node is Dictionary else node):
 		if part is Dictionary or part is Array:
@@ -1995,8 +2023,9 @@ func _param_text(cls: String, f: Dictionary, pi: int, purr: String, pre: Array) 
 	if is_input(p.type):
 		return "%s %s" % [purr, p.name]
 	if written_params(cls, f.name).has(pi):
-		if _set_at(f.body, p.name) >= 0:
-			_error(p.get("line", f.line), p.get("col", 1), "PGD0056", "`%s` changes the `%s` it is handed, then sets `%s` to another. Give the other a name of its own: `var next_%s := ...`." % [f.name, p.name, p.name, p.name])
+		if _set_at(f.body, p.name) >= 0:   # changed, then set to another: the caller has the first
+			pre.append("mut %s %s = %s__given;" % [purr, p.name, p.name])
+			return "mut %s %s__given" % [purr, p.name]
 		return "mut %s %s" % [purr, p.name]
 	# A node's fields set (`wheel.brake = 3.0`) are the node's: the parameter still names it
 	var changed: bool = _set_at(f.body, p.name) >= 0 if param_ctx_type(cls, f.name, pi, p.type).begins_with("Entity") \
@@ -2243,13 +2272,14 @@ func _validate_bindings(c: Dictionary) -> void:
 		info.commands.append({"fn": fn_name, "dev": dev, "secret": secret, "with_sender": with_sender, "with_ownership": with_ownership, "line": cmd.line, "col": cmd.col})
 	for vc in c.get("view_calls", []):
 		_bind_view_call(c, info, vc, false)
+	filters.declare(self, c, info)
 	# Refuse callback names nothing runs (`_tick`, `_spawned`, `_player_joined`, `_player_left`, `_on_<signal>`)
 	for f in c.funcs:
 		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false):
 			continue
 		if info.bound_sim.has(f.name) or info.bound_local.has(f.name) or attempted_bound.has(f.name) or _is_inherited_bound(info, f.name):
 			continue
-		if info.view_calls.has(f.name):
+		if info.view_calls.has(f.name) or info.filters.has(f.name):
 			continue
 		if f.name == "_tick":
 			_error(f.line, 1, "PGD0097", "Nothing runs `_tick`. Write `#@simulate` on the line above it to run it every tick.")
@@ -2435,7 +2465,7 @@ func _validate_system_bindings(c: Dictionary) -> void:
 			_error(b.line, b.col, "PGD0122", "%s keeps nothing of the match. Declare the static variable in a node's script, with `#@match_result` above it." % c.name)
 			continue
 		if bkind not in ["on", "local", "verified", "changed", "changed_local", "changed_verified"]:
-			_error(b.line, b.col, "PGD0097", "A SimulatedSystem's functions take `#@simulate`, `#@on(Probe.damaged)` and `#@on_changed(hp)`.")
+			_error(b.line, b.col, "PGD0097", "A SimulatedSystem's functions take `#@simulate`, `#@on(Probe.damaged)`, `#@on_changed(hp)` and `#@should_predict`.")
 			continue
 		if b.args.size() != 2:
 			_error(b.line, b.col, "PGD0097", "`Simulated.%s` needs a %s and a static function. Write `%s` above the function instead." % [bkind, "field's name" if bkind.begins_with("changed") else "signal", AS_MARK[bkind].replace("damaged", "Probe.damaged")])
@@ -2468,9 +2498,11 @@ func _validate_system_bindings(c: Dictionary) -> void:
 		sys.bound_sim[fn_name] = true
 		sys.bindings.append({"kind": resolved.kind, "purr_event": resolved.purr_event, "sig_name": resolved.sig_name,
 			"filter_cls": resolved.get("filter_cls", ""), "fn": fn_name, "order": orders, "line": b.line, "col": b.col})
+	filters.declare_static(self, c, sys)
 	# Refuse `_on_<signal>` / `_tick` / `_spawned` / `_player_*` statics on SimulatedSystem
 	for f in c.funcs:
-		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name):
+		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name) \
+				or c.filters.any(func(m: Dictionary) -> bool: return m.name == f.name):
 			continue
 		if f.name.begins_with("_on_") or f.name in ["_tick", "_spawned", "_player_joined", "_player_left"]:
 			_error(f.line, 1, "PGD0097", "Nothing runs `%s`. Write `%s` on the line above it." % [f.name, "#@simulate" if f.name == "_tick" else "#@on(Simulated%s)" % f.name.replace("_player", ".player") if f.name.begins_with("_player") else "#@on(Probe.%s)" % f.name.trim_prefix("_on_").trim_prefix("_")])
@@ -2594,7 +2626,7 @@ func _system_view(sys: Dictionary, f: Dictionary, signal_info: Dictionary, verif
 		var op: String = tokens[i + 3].text
 		if field.begins_with("_"):
 			continue
-		var state := field in ["position", "global_position", "rotation", "global_rotation", "linear_velocity", "angular_velocity", "velocity", "quaternion", "scale", "owner_id"]
+		var state := field in ["position", "global_position", "rotation", "global_rotation", "linear_velocity", "angular_velocity", "velocity", "quaternion", "scale", "owner_id"] or PurrLowerBelt.FIELDS.has(field)
 		if _classes.has(names[tok.text]):
 			state = state or declaring(names[tok.text], "fields", field) != ""
 		if (state and op in _ctx_script._VIEW_ASSIGN_OPS) or (op == "(" and (field.begins_with("apply_") or field in ["move_and_slide", "give_ownership", "remove_ownership"])):
@@ -2859,8 +2891,9 @@ func _inherit_bindings(ordered: Array) -> void:
 
 # Assign unique Purr system/handler names and index tick/event handlers so `@after`/`@before` resolve in any file order
 func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
-	_tick_entries.clear()
-	_event_entries.clear()
+	_entries.clear()
+	_entry_names.clear()
+	var before := 0
 	var owners: Array = []
 	for c in ordered:
 		if _classes.has(c.name):
@@ -2875,13 +2908,10 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			var count: int = seen.get(base_name, 0)
 			seen[base_name] = count + 1
 			b["sys_name"] = base_name if count == 0 else "%s_%d" % [base_name, count]
-			if b.kind in ["tick", "agent_safe"]:
-				_tick_entries.append({"cls": info.name, "fn": b.fn, "sys_name": b.sys_name})
-			else:
-				var ev: String = b.purr_event
-				if not _event_entries.has(ev):
-					_event_entries[ev] = []
-				_event_entries[ev].append({"cls": info.name, "fn": b.fn, "sys_name": b.sys_name})
+			var on := _entry_of(b)
+			_entries.get_or_add(on + b.fn, {}).get_or_add(info.name, []).append([before, b.sys_name])
+			_entry_names.get_or_add(on + info.name, []).append(b.fn)
+			before += 1
 
 	# A child can run a copied handler, an override or the nearest ancestor's system
 	for info in owners:
@@ -2889,17 +2919,32 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			for o in b.order:
 				if o.kind != "func":
 					continue
-				var entries: Array = _tick_entries if b.kind in ["tick", "agent_safe"] else _event_entries.get(b.purr_event, [])
-				o.owner = _order_owner(info, o.target, entries)
+				o.owner = _order_owner(info, _entries.get(_entry_of(b) + o.target, {}))
 
 
-func _order_owner(info: Dictionary, target: String, entries: Array) -> String:
+# What the handlers that a binding's order can name are kept by: those of its event, or the ticks
+static func _entry_of(binding: Dictionary) -> String:
+	return ":" if binding.kind in ["tick", "agent_safe"] else binding.purr_event + ":"
+
+
+func _order_owner(info: Dictionary, entries: Dictionary) -> String:
 	var chain: Array = info.get("chain", [info.name])
 	for i in range(chain.size() - 1, -1, -1):
-		for entry in entries:
-			if entry.cls == chain[i] and entry.fn == target:
-				return entry.cls
+		if entries.has(chain[i]):
+			return chain[i]
 	return info.name
+
+
+# The handlers `fns` of a class and of those that extend it, in the order they were declared
+func _entries_under(on: String, cls: String, fns: Array) -> Array:
+	var out := []
+	for fn: String in fns:
+		var its: Dictionary = _entries.get(on + fn, {})
+		var below := under(cls)
+		for one: String in ([cls] + below).filter(func(c: String) -> bool: return its.has(c)) if below.size() < its.size() else its.keys().filter(func(c: String) -> bool: return _is_under(c, cls)):
+			out.append_array(its[one])
+	out.sort()
+	return out.map(func(e: Array) -> String: return e[1])
 
 
 func _signal_events() -> void:
@@ -2964,8 +3009,9 @@ func _check_joined_names(classes: Array) -> void:
 func check_name(at: Dictionary) -> void:
 	if at.name in ["Godot", "Math", "Debug", "Random"] and at.get("k", "") != "func":
 		_error(at.line, at.col, "PGD0102", "`%s` is a name the match's own code uses. Rename it, for example to `my_%s`." % [at.name, at.name.to_lower()])
-	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
-			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")) or (at.name.begins_with(PurrGDParser.NAV_FIELD) and not at.has("navs")):
+	if (at.name.begins_with("purr_") and not at.has("part")) or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
+			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")) or (at.name.begins_with(PurrGDParser.NAV_FIELD) and not at.has("navs")) \
+			or (at.name.begins_with(PurrLowerNode.FIELD) and not at.has("made")):
 		_error(at.line, at.col, "PGD0102", "`%s` is reserved in simulated code. Rename it, for example to `my_%s`." % [at.name, at.name])
 
 
@@ -2993,9 +3039,68 @@ static func _word_marks() -> RegEx:
 	return _words_marked
 
 
-static func _escape_locals(c: Dictionary, source: String) -> void:
+static func _unmarked(said: String) -> String:
+	return _word_marks().sub(said, "", true).replace(PART, "")
+
+
+# ---- Names that are a part's ----
+# What a function of the match is handed has a name of its own in the Purr: `body`, `time`, `enemy` for an Enemy's fields
+# (_params). A parameter or a local a script calls that is `purr_of_body` in its tree, which no script can write
+# (check_name). Where it's written it is `body` again, and `my_body` in a function that is handed a `body` (_emit_body). The
+# same of a name the lowering gives something within a line: `world.Edit<Enemy>(other, edited) { ... }`.
+
+const PART := "purr_of_"
+const PARTS := ["body", "character", "vehicle", "layers", "filter", "transform", "time", "timeScale", "devices", "world", "physics",
+	"viewTime", "chunksStreaming", "anim", "pathAgent", "keptAngles", "me", "sender", "playerInput", "sceneLoads", "edited", "v", "given0", "given1", "given2"]
+var _part_names := {}   # the names of the classes' fields, _comp_name
+static var _part_declared: RegEx
+static var _part_handed: RegEx
+static var _part_given: RegEx
+
+
+func _is_part(name: String) -> bool:
+	return name in PARTS or _part_names.has(name) or name.begins_with("every") or name.ends_with("Statics")
+
+
+## A function's own `name` as its tree has it
+func local_name(name: String) -> String:
+	return PART + name if _is_part(name) else word(name)
+
+
+# Whether a script may declare a parameter or a local of a part's name: what comes after `var`, `for`, `(`, a comma or alone
+func _declares_part(source: String) -> bool:
+	if _part_declared == null:
+		_part_declared = RegEx.create_from_string("(?m)\\b(?:var|for)\\s+(\\w+)|(?:^|[(,])[ \\t]*(\\w+)\\s*(?=[:,)=])")
+	return _part_declared.search_all(source).any(func(m: RegExMatch) -> bool: return _is_part(m.get_string(1) + m.get_string(2)))
+
+
+# A function's text with its own names apart from those of what it's handed, which `head` ends with, and of the lowering's own
+static func _told_apart(head: String, texts: Array) -> Array:
+	if not texts.any(func(text: String) -> bool: return text.contains(PART)):
+		return texts
+	if _part_handed == null:
+		_part_handed = RegEx.create_from_string("query \\([^)]*\\)| (\\w+)(?=[,)])")
+		_part_given = RegEx.create_from_string(", (edited)\\)|\\bfloat2 (v) = |\\bvar (given\\d) = ")
+	var others := {}
+	for m in _part_handed.search_all(head):
+		others[m.get_string(1)] = true
+	for text: String in texts:
+		for m in _part_given.search_all(text):
+			others[m.get_string(1) + m.get_string(2) + m.get_string(3)] = true
+	for name: String in others:
+		if name == "" or not texts.any(func(text: String) -> bool: return text.contains(PART + name)):
+			continue
+		var own := "my_" + name
+		while texts.any(func(text: String) -> bool: return text.contains(own)):
+			own += "_"
+		var named := RegEx.create_from_string("\\b%s\\b" % (PART + name))
+		texts = texts.map(func(text: String) -> String: return named.sub(text, own, true))
+	return texts
+
+
+func _escape_locals(c: Dictionary, source: String) -> void:
 	_word_marks()
-	if _words_named.search(source) == null:
+	if _words_named.search(source) == null and not _declares_part(source):
 		return
 	for f in c.funcs:
 		if not f.read:
@@ -3007,14 +3112,16 @@ static func _escape_locals(c: Dictionary, source: String) -> void:
 
 
 # A declaration's name, and that it's one from here on
-static func _escape_name(at: Dictionary, held: Dictionary) -> void:
+func _escape_name(at: Dictionary, held: Dictionary) -> void:
 	held.erase(at.name)
-	if PurrWords.WORDS.has(at.name):
-		held[at.name] = true
-		at.name = "@" + at.name
+	var own := local_name(at.name)
+	if own != at.name:
+		held[at.name] = own
+		at.name = own
+		at["part"] = true
 
 
-static func _escape_suite(body: Array, outer: Dictionary) -> void:
+func _escape_suite(body: Array, outer: Dictionary) -> void:
 	var held := outer.duplicate()
 	for s: Dictionary in body:
 		match s.k:
@@ -3046,8 +3153,9 @@ static func _escape_suite(body: Array, outer: Dictionary) -> void:
 				_escape_words(s, held)
 
 
-# The names in an expression that are the function's own. What a lambda of a view holds is its text, which stays
-static func _escape_words(e: Variant, held: Dictionary) -> void:
+# The names in an expression that are the function's own. What a lambda of a view holds is its text, which stays, and the
+# words of it, which are marked as the names are
+func _escape_words(e: Variant, held: Dictionary) -> void:
 	if e is Array:
 		for part in e:
 			_escape_words(part, held)
@@ -3057,15 +3165,19 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 	match e.get("k", ""):
 		"name":
 			if held.has(e.id):
-				e.id = "@" + e.id
+				e.id = held[e.id]
 		"bind":
 			_escape_name(e, held)
 		"lambda":
-			if e.has("value"):
-				var inside := held.duplicate()
-				for p in e.params:
+			var inside := held.duplicate()
+			for p in e.params:
+				if e.has("value"):
 					_escape_name(p, inside)
-				_escape_words(e.value, inside)
+				else:
+					inside.erase(p.name)
+			_escape_words(e.get("value"), inside)
+			if not inside.is_empty():
+				e.toks = _escaped_toks(e.toks, inside)
 		"call":
 			if e.callee.k != "name":   # a function's own name isn't a local's
 				_escape_words(e.callee, held)
@@ -3074,6 +3186,20 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 			for part in e.values():
 				if part is Dictionary or part is Array:
 					_escape_words(part, held)
+
+
+static func _escaped_toks(toks: Array, held: Dictionary) -> Array:
+	var own := {}
+	for i in range(1, toks.size()):
+		if toks[i - 1].text in ["var", "for"]:
+			own[toks[i].text] = true
+	var out := toks.duplicate()
+	for i in toks.size():
+		var t: Dictionary = toks[i]
+		if t.k == "ident" and held.has(t.text) and not own.has(t.text) and not (i > 0 and toks[i - 1].text == ".") \
+				and not (i + 1 < toks.size() and toks[i + 1].text == "("):
+			out[i] = t.merged({"text": held[t.text]}, true)
+	return out
 
 
 # What a first value makes one of, as the script writes it: `Modules.Cooldown` of `Modules.Cooldown.new()`, or ""
@@ -3207,6 +3333,7 @@ func _class(c: Dictionary) -> void:
 	_emit("\n%scomponent %s\n{" % ["[Before(Box3D.PhysicsStages.Step)]\n" if pedals else "", c.name], c.file, c.line)
 	for i in body.size():
 		_emit(body[i], c.file, from[i])
+	_component_ends[c.name] = _out.size()
 	_emit("}", c.file, c.line)
 	if not static_body.is_empty():
 		_emit("\nsingleton %sStatics\n{" % c.name, c.file, c.line)
@@ -3265,15 +3392,19 @@ func _class(c: Dictionary) -> void:
 		_file = _classes[f.cls].file if _classes.has(f.get("cls", "")) else _file
 		_command(info, f, cmd)
 		_file = file
-	# Emit helper functions (non-`_` functions not bound as event/tick/command/local)
+	# Emit helper functions (non-`_` functions not bound as event/tick/command/local), and what calls those that say what is
+	# predicted
 	for f in c.funcs + info.copies.values():
-		if not f.read or f.name.begins_with("_") or f.get("rpc", false):
+		if not f.read or f.name.begins_with("_") and not info.filters.has(f.name) or f.get("rpc", false):
 			continue
 		if info.bound_sim.has(f.name) or info.bound_local.has(f.name):
 			continue
 		var file := _file
 		_file = _classes[f.cls].file if _classes.has(f.get("cls", "")) else _file
-		if is_worker(f, info.name):
+		if info.filters.has(f.name):
+			filters.note(self, _helper_lines(info, f), info.name, f)
+			filters.emit(self, info, f)
+		elif is_worker(f, info.name):
 			_worker(info.name, _new_ctx(info, f, "helper"), f, info.file)
 		else:
 			_helper(info, f)
@@ -3434,14 +3565,6 @@ func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 		out.append("query (%s) %s" % [("%s %s" % [q, _comp_name(q)]) if n.queries[q] else "with " + q, _every(q)])
 	if ctx_kind == "helper" and n.me:
 		out.append("Entity me")
-	if not n.local_sites.is_empty():
-		for param in out:
-			if param.begins_with("with ") or param.begins_with("query "):
-				continue
-			var key: String = param.get_slice(" ", param.get_slice_count(" ") - 1)
-			if n.local_sites.has(key):
-				var at: Dictionary = n.local_sites[key]
-				_error(at.line, at.col, "PGD0102", "`%s` is already used by this simulated function. Rename it, for example to `my_%s`." % [key, key])
 	return out
 
 
@@ -3463,7 +3586,7 @@ static func animator_hash(s: String) -> int:
 
 static func _comp_name(cls: String) -> String:
 	var name := _in_name(cls.substr(0, 1).to_lower() + cls.substr(1))
-	return "sim_" + name if PurrWords.WORDS.has(name) or name.begins_with("purr_") else name
+	return "sim_" + name if PurrWords.WORDS.has(name) or name in PARTS or name.begins_with("purr_") else name
 
 
 # The query of a class's nodes in a function's parameters
@@ -3481,11 +3604,11 @@ const SCENES := "SceneLoads.Scenes"
 
 
 static func _statics_type(of: String) -> String:
-	return of if of == SCENES else of + "Statics"
+	return of if of in [SCENES, PurrLowerNode.REACHED] else of + "Statics"
 
 
 static func _statics_name(of: String) -> String:
-	return "sceneLoads" if of == SCENES else _comp_name(of) + "Statics"
+	return "sceneLoads" if of == SCENES else "godotReached" if of == PurrLowerNode.REACHED else _comp_name(of) + "Statics"
 
 
 # A PurrLowerCtx, and its Needs, made by the script loaded here: this class doesn't name PurrLowerCtx, which names it, as
@@ -3535,8 +3658,8 @@ const MUTATING_METHODS := ["append", "push_back", "push_front", "insert", "remov
 
 
 # Handlers also collect declarations on this walk, before replacing signal arguments with event fields.
-static func _event_name(preferred: String, declared: Dictionary) -> String:
-	if preferred == "" or not declared.has(preferred):
+func _event_name(preferred: String, declared: Dictionary) -> String:
+	if preferred == "" or not declared.has(preferred) and not _part_names.has(preferred):
 		return preferred
 	var name := "purrEvent"
 	while declared.has(name):
@@ -3568,10 +3691,10 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 					out.merge(_assigned(b[1], declared))
 				if s.else_body != null:
 					out.merge(_assigned(s.else_body, declared))
-			"while", "for", "for_place":
+			"while", "for":
 				if declared != null and s.k != "while":
 					declared[s.name] = true
-				_assigned_expr(s.cond if s.k == "while" else (s.iter if s.k == "for" else s.list), out)
+				_assigned_expr(s.cond if s.k == "while" else s.iter, out)
 				out.merge(_assigned(s.body, declared))
 			"return":
 				if s.value != null:
@@ -3627,11 +3750,13 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 		_calls[key] = ctx.calls
 	if ctx.firsts.has("wheels"):
 		_made_uses[key] = ctx.firsts.wheels
-	_emit(head + "\n{", file, f.line)
-	for p in pre:
-		_emit("    " + p, file, f.line)
-	for l in ctx.code:
-		_emit(l.text, file, l.line, l.get("col", 1))
+	var texts := _told_apart(head, [head] + pre + ctx.code.map(func(l: Dictionary) -> String: return l.text))
+	_emit(texts[0] + "\n{", file, f.line)
+	for i in pre.size():
+		_emit("    " + texts[1 + i], file, f.line)
+	for i in ctx.code.size():
+		var l: Dictionary = ctx.code[i]
+		_emit(texts[1 + pre.size() + i], file, l.line, l.get("col", 1))
 	_emit("}", file, f.line)
 
 
@@ -3642,7 +3767,7 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var befores := []
 	var afters := []
 	var is_tick: bool = binding.kind in ["tick", "agent_safe"]
-	var entries: Array = _tick_entries if is_tick else _event_entries.get(binding.purr_event, [])
+	var on := _entry_of(binding)
 	var place := ""
 	var animation := ""
 	if binding.kind == "agent_safe":
@@ -3661,18 +3786,17 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 				place = "(First)" if o.dir == "before" else "(Last)"
 		elif o.kind == "func":
 			# ...and those that run in its place, for the classes under its own that write it again
-			var matched := entries.filter(func(e: Dictionary) -> bool: return e.fn == o.target and _is_under(e.cls, o.owner))
+			var matched := _entries_under(on, o.owner, [o.target])
 			if matched.is_empty():
 				_error(o.line, o.col, "PGD0098", "`@%s(%s)` needs `%s` to run on `%s` too, in %s." % [o.dir, o.target, o.target, binding.sig_name, info.name])
 			else:
-				list.append_array(matched.map(func(e: Dictionary) -> String: return e.sys_name))
+				list.append_array(matched)
 		elif o.kind == "class":
-			var its := entries.filter(func(e: Dictionary) -> bool: return e.cls == o.target).map(func(e: Dictionary) -> String: return e.fn)
-			var matched := entries.filter(func(e: Dictionary) -> bool: return e.fn in its and _is_under(e.cls, o.target))
+			var matched := _entries_under(on, o.target, _uniq(_entry_names.get(on + o.target, [])))
 			if matched.is_empty():
 				_error(o.line, o.col, "PGD0098", "`@%s(%s)` has nothing to order: %s has no `%s` handler." % [o.dir, o.target, o.target, binding.sig_name])
 			else:
-				list.append_array(matched.map(func(e: Dictionary) -> String: return e.sys_name).filter(func(n: String) -> bool: return n != binding.sys_name))
+				list.append_array(matched.filter(func(n: String) -> bool: return n != binding.sys_name))
 	var attrs := "[Tick%s]\n" % place if is_tick else ""
 	for line in _order_lines(befores, afters):
 		attrs += line + "\n"
@@ -3764,7 +3888,8 @@ static func _withouts(info: Dictionary, name: String) -> Array:
 func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, fields: Array, binding: Dictionary) -> void:
 	var declared := {}
 	var ctx := _new_ctx(info, f, "event", declared)
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	if f.params.size() != fields.size():
 		_error(f.line, 1, "PGD0053", "`%s` must take %d parameter%s to match its signal: %s." % [f.name, fields.size(), "" if fields.size() == 1 else "s", ", ".join(fields) if not fields.is_empty() else "none"])
 		return
@@ -3791,14 +3916,25 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 			var sp_t := _ctx_type(sp.type)
 			if t == "" or t == p.type or has_player_type(sp_t):
 				t = sp_t
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	ctx.run(f.body)
 	if event == "EarlySpawned":
 		_early.append([info.name, f.name, _file])
 	var attrs := _order_attrs(info, binding)
 	var head := "%sevent(%s%s)" % ["async " if ctx.awaits else "", event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], [])
+	_emit_body(ctx, f, info.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_params(info, ctx.needs, "event") + _withouts(info, f.name))], own)
+
+
+# A value an event brings, `amount`: `e.amount`, or a variable of its own where the handler changes it, as an event can't be.
+# An array or a dictionary is the same one there
+func _event_value(ctx: RefCounted, name: String, type: String, event: String, field: String, own: Array) -> void:
+	var purr := purr_of_ctx(type) if ctx.assigned.has(name) else ""
+	ctx.locals[name] = type
+	ctx.event = event
+	if purr != "":
+		own.append("mut %s %s = %s.%s;" % [purr, name, event, field])
+	else:
+		ctx.renamed[name] = "%s.%s" % [event, field]
 
 
 # A handler of early_spawned that uses a wheel or a collision shape, itself or in a helper it calls: the scene's links
@@ -3977,7 +4113,7 @@ func _command(info: Dictionary, f: Dictionary, cmd: Dictionary) -> void:
 		cases.append([of, made, ctx.awaits])
 	var any := "%s_%s" % [info.name, _unused_name(f.name + "_any")]
 	var passed := values.map(func(v: String) -> String: return v.get_slice(" ", v.get_slice_count(" ") - 1))
-	_emit("%s\n{\n    %s(%s);\n}" % [head, any, ", ".join(passed)], _file, f.line)
+	_emit("%s\n{\n    %s(%s);\n}" % _told_apart(head, [head, any, ", ".join(passed)]), _file, f.line)
 	_pick_class(info.name, any, values, "void", cases, _file, f.line)
 	_by_class["%s.%s" % [info.name, f.name]] = {"fn": any, "variants": [], "names": cases.map(func(one: Array) -> String: return one[1]) + [any]}
 
@@ -4054,7 +4190,7 @@ func _pick_class(of: String, fn: String, params: Array, ret: String, cases: Arra
 
 
 static func _is_plain_helper(info: Dictionary, f: Dictionary) -> bool:
-	return f.read and not f.name.begins_with("_") and not f.get("rpc", false) \
+	return f.read and (not f.name.begins_with("_") or info.filters.has(f.name)) and not f.get("rpc", false) \
 		and not info.bound_sim.has(f.name) and not info.bound_local.has(f.name)
 
 
@@ -4086,6 +4222,7 @@ func _side_of(ctx: RefCounted, cls: String, f: Dictionary, from: int) -> void:
 		if spawns == 0 and RegEx.create_from_string("\\bSpawn\\(").search(l.text):
 			spawns = l.line
 	sides.roots.erase(ctx.side)
+	filters.note(self, ctx, cls, f)
 	sides.helpers["%s.%s" % [cls, f.name]] = {"name": f.name, "cls": cls, "f": f, "file": _file, "from": from, "to": _out.size(),
 		"errs": errors, "sites": ctx.side.sites, "viewed": ctx.side.viewed, "spawns": spawns}
 
@@ -4130,25 +4267,30 @@ func _helper_lines(info: Dictionary, f: Dictionary, fn_name := "") -> RefCounted
 func _scene_changes_in(node, out: Array) -> void:
 	if node is Array:
 		for item in node:
-			_scene_changes_in(item, out)
+			if item is Dictionary or item is Array:
+				_scene_changes_in(item, out)
 	elif node is Dictionary:
-		if node.get("k", "") == "call" and _ctx_script.scene_change_of(node) != "":
+		var k: String = node.get("k", "")
+		if k == "call" and _ctx_script.scene_change_of(node) != "":
 			out.append(node)
-		elif node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) in ["current_scene", "owner"]:
+		elif k == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) in ["current_scene", "owner"]:
 			keeps_any = keeps_any or node.callee.name == "add_sibling"   # (beside the scene's root is under the tree's)
 			if PurrLowerMade.tree_of(node.callee.obj) == "current_scene":
 				_scene_changes_in(node.args, out)   # (it reads nothing of the scene)
 				return
+		elif k == "call" and PurrLowerNode.path_of(node).get("from", "") == "scene":   # (the scene's fill says which)
+			_scene_changes_in(node.args, out)
+			return
 		# `get_tree().current_scene`, read: the match's scene, which SceneLoads keeps (PurrLowerCtx._scene_read)
-		elif node.get("k", "") == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
+		elif k == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
 			levels_used = true
-		elif node.has("k") and PurrLowerMade.tree_of(node) == "root":
+		elif k != "" and PurrLowerMade.tree_of(node) == "root":
 			keeps_any = true
 		# `Match.time_since_level_load`: the match's time since it last changed scene, which SceneLoads keeps
-		elif node.get("k", "") == "attr" and node.name == "time_since_level_load" and node.obj.get("k", "") == "name" and node.obj.id == "Match":
+		elif k == "attr" and node.name == "time_since_level_load" and node.obj.get("k", "") == "name" and node.obj.id == "Match":
 			levels_used = true
 		for key in node:
-			if key != "toks":
+			if key != "toks" and (node[key] is Dictionary or node[key] is Array):
 				_scene_changes_in(node[key], out)
 		# ...and in a view's lambda (`Simulated.view(func(): ...)`), whose body is kept as its tokens
 		var toks = node.get("toks")
@@ -4191,20 +4333,29 @@ func _find_levels(classes: Array) -> void:
 
 # Every function is lowered: says where the match's side and this machine's meet, and takes out what only this machine calls
 func _settle_sides() -> void:
+	filters.settle(self)
 	for tree: Dictionary in _behavior_trees.values():
 		for cls: String in tree.runs:
 			var at := {"file": tree.file, "sites": [], "viewed": []}
 			for m: String in tree.leaves:
 				at.sites.append({"key": "%s.%s" % [nearest_run(cls, m)[0], m], "line": tree.line, "col": tree.get("col", 1)})
 			sides.roots.append(at)
-	var out := sides.settle(self)
-	out.sort_custom(func(a: String, b: String) -> bool: return sides.helpers[a].from > sides.helpers[b].from)
-	for key: String in out:
-		var h: Dictionary = sides.helpers[key]
-		_out = _out.slice(0, h.from) + _out.slice(h.to)
-		_from = _from.slice(0, h.from) + _from.slice(h.to)
+	var gone := {}
+	for key: String in sides.settle(self):
+		gone[key] = sides.helpers[key]
+	var cuts := gone.values()
+	cuts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from < b.from)
+	var out := PackedStringArray()   # (put together once, as each cut by itself would copy all that is written)
+	var from := []
+	var at := 0
+	for h: Dictionary in cuts + [{"from": _out.size(), "to": _out.size()}]:
+		out.append_array(_out.slice(at, h.from))
+		from.append_array(_from.slice(at, h.from))
+		at = h.to
+	_out = out
+	_from = from
 	for key: String in _by_class.keys():
-		if _by_class[key].variants.any(func(v: Array) -> bool: return out.has("%s.%s" % [v[0], v[1].name])):
+		if _by_class[key].variants.any(func(v: Array) -> bool: return gone.has("%s.%s" % [v[0], v[1].name])):
 			_by_class.erase(key)
 
 
@@ -4215,7 +4366,9 @@ func _check_local_methods(classes: Array) -> void:
 		for f in _classes[cls].funcs:
 			if f.read and not sides.changes(self, "%s.%s" % [cls, f.name]).is_empty():
 				sides.names[f.name] = true
-	var changing: Array = sides.names.keys()
+	var changing := PurrLowerNames.new(sides.names.keys())
+	var named := PurrLowerNames.new(_classes.keys())
+	var holders := PurrLowerNames.new(nobody.holders(self))
 	for c in classes:
 		if not _classes.has(c.name):
 			continue
@@ -4243,7 +4396,7 @@ func _check_local_methods(classes: Array) -> void:
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text) or nobody.named_in(self, s.text):
+		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any_in(s.text)) and _names_a_body(s.text, named) or holders.any_in(s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -4254,13 +4407,8 @@ func _check_local_methods(classes: Array) -> void:
 
 # Whether a script names a type whose velocity or contacts are the match's: a receiver is followed from its type's name
 # (_check_physics_read), so one that names none has nothing to say. Most of a game's plain scripts are left at that.
-func _names_a_body(source: String) -> bool:
-	if source.contains("SimulatedCharacterBody") or source.contains("SimulatedRigidBody") or source.contains(PurrLowerVehicle.BASE):
-		return true
-	for cls: String in _classes:
-		if source.contains(cls):
-			return true
-	return false
+func _names_a_body(source: String, classes: PurrLowerNames) -> bool:
+	return source.contains("SimulatedCharacterBody") or source.contains("SimulatedRigidBody") or source.contains(PurrLowerVehicle.BASE) or classes.any_in(source)
 
 
 static func has_physics_read(source: String) -> bool:
@@ -4332,7 +4480,7 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 		var owner := declaring(cls, table, field)
 		if owner == "":
 			return
-		held = cls if not ray or table == "fields" else ""   # (a `_` field's ray is this machine's)
+		held = cls if table == "fields" or not ray and not PurrLowerBelt.FIELDS.has(t.text) else ""   # (a `_` field's ray or belt is this machine's)
 		cls = _classes[owner][table][field].type
 		first += 2
 	var base: String = _classes[cls].base if _classes.has(cls) else cls
@@ -4351,7 +4499,10 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 		if base == PurrLowerVehicle.BASE:
 			_error(t.line, t.col, "PGD0115", "`%s` of a simulated car is the match's, and this machine's node doesn't have it. Save it in a simulated field in the tick (`sample = %s`) and read that field here." % [t.text, t.text])
 		return
-	if contact or t.text == "velocity":
+	if PurrLowerBelt.FIELDS.has(t.text):
+		if base not in PurrLowerBelt.BODIES or held == "" and not _classes.has(cls):   # One no simulated node holds is this machine's own
+			return
+	elif contact or t.text == "velocity":
 		if base not in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:
 			return
 	elif base != "SimulatedRigidBody2D" and base not in RIGID_3D:
@@ -4418,7 +4569,7 @@ func _check_view_access(cls: String, tokens: Array, called_local := false, heard
 						break
 		elif _found_changes == null and not called_local and t.k == "ident" and sides.names.has(t.text):
 			_check_view_call(cls, tokens, i - 1, names, inner)
-		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in _RAY_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
+		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in _RAY_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"] or belts and PurrLowerBelt.FIELDS.has(t.text)):
 			_check_physics_read(cls, tokens, i - 1, names, inner)
 		elif not called_local and cls != "" and t.k == "op" and (t.text in _ctx_script._VIEW_ASSIGN_OPS or t.text == "**="):
 			_check_view_target(cls, tokens, i - 2, names, inner)
@@ -4543,7 +4694,7 @@ func _handed_to_own(tokens: Array, at: int) -> bool:
 		if tokens[j].text == called and tokens[j - 1].k == "kw" and tokens[j - 1].text == "func":
 			return true
 	var declared := RegEx.create_from_string("(?m)^[ \\t]*(static[ \\t]+)?func[ \\t]+%s[ \\t]*\\(" % called)
-	return _classes.values().any(func(one: Dictionary) -> bool: return one.funcs.any(func(f: Dictionary) -> bool: return f.name == called)) \
+	return not functions_named(called).is_empty() \
 		or plain_scripts.any(func(script: Dictionary) -> bool: return declared.search(script.text) != null)
 
 
@@ -4580,6 +4731,12 @@ func _check_view_target(cls: String, tokens: Array, end: int, names: Dictionary,
 		if _found_changes != null:
 			_found_changes.append({"does": "changes `%s`" % ".".join(path), "line": at.line})
 			return
+		var found := "" if called else PurrLowerNode.assigned_at(tokens, end + 1)
+		if found != "" and path.size() == 1:   # `_ready` finds a node, as scripts of Godot do
+			_error(at.line, at.col, "PGD0099", "`%s` is the match's, so this machine's code can't set it. %s" % [path[0],
+				"Move this line to a function with `#@on(spawned)` above it." if found.contains("current_scene")
+				else "Find the node where the field is declared: `@onready var %s: %s = %s`." % [path[0], _classes.get(cls, {}).get("fields", {}).get(path[0], {}).get("type", "Node3D"), found]])
+			return
 		_error(at.line, at.col, "PGD0099", "Change `%s` in a simulated handler or send a command. Views can only read match state." % ".".join(path))
 
 
@@ -4611,13 +4768,13 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerBelt.BODIES and PurrLowerBelt.FIELDS.has(field)) or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
 		if base == PurrLowerVehicle.BASE and PurrLowerVehicle.SAID.has(field):
 			return true
-		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"]:
+		if BASES[base] != "" and (field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"] or PurrLowerBelt.FIELDS.has(field)):
 			return true
 		var kind := "local_fields" if field.begins_with("_") else "fields"
 		var owner := declaring(cls, kind, field)
@@ -4857,6 +5014,7 @@ func _scene(scene: Array, level := 0) -> void:
 	var scene_file: String = levels[level].path if level > 0 else _scene_file()
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file, true)
+	PurrLowerNode.link(self, scene, scene_file)
 	PurrLowerRay.link(self, scene, scene_file)
 	tiles.settle(scene, scene_file)
 	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _links_on), scene_file)
@@ -4877,8 +5035,12 @@ func _scene(scene: Array, level := 0) -> void:
 	_emit("" if main else "\n" + PurrLowerScene.level(level, levels[level].path), "", 0)
 	if main and menu:
 		params += MENU_PARAMS
+	if not reached_from_scene.is_empty():
+		params += ", mut %s reached" % PurrLowerNode.REACHED
 	var head := _out.size()
-	_emit("%s\n{" % ("event(EarlySpawned) FillMain(%s)" % params if main else PurrLowerScene.level_fill(level)), "", 0)
+	_emit("%s\n{" % ("event(EarlySpawned) FillMain(%s)" % params if main else PurrLowerScene.level_fill(level, not reached_from_scene.is_empty())), "", 0)
+	for line: String in PurrLowerNode.begin(self):
+		_emit("    " + line, "", 0)
 	if main and menu:
 		_emit(MENU_START, "", 0)
 	elif levels_used:
@@ -4912,13 +5074,13 @@ func _scene(scene: Array, level := 0) -> void:
 			if main:
 				_listed.append({"id": id, "lines": []})
 			return "GodotSource { node = %d }" % id,
-		"fields": _linked,
-		"links": func(n: Dictionary, names: Dictionary) -> Array: return _links(n, names),
+		"fields": func(n: Dictionary) -> Array: return _linked(n) + ([n.path] if n.has("sought") else []),
+		"links": func(n: Dictionary, names: Dictionary) -> Array: return _links(n, names) + PurrLowerNode.put(self, n, names[n.path]),
 		"joint": func(j: Dictionary, bodies: Dictionary, world: String) -> Array: return _joint(j, bodies, world),
 		# One a build while the game plays adds is spawned then, where it's alone: no parent, nothing under it, no joint
 		"done": func(n: Dictionary, its: Array, alone: bool) -> void:
 			if main:
-				_listed.append({"id": n.id, "lines": its if alone else []}),
+				_listed.append({"id": n.id, "lines": its if alone else [], "reached": PurrLowerNode.put(self, n, "row.entity")}),
 	}):
 		_emit("    " + line, "", 0)
 	for one: Dictionary in shown:   # what each number stands for, over the fill
@@ -4968,7 +5130,7 @@ func _links_on(n: Dictionary) -> Dictionary:
 # Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
 # nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and not PurrBuildTiles.has(n) and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("sought") and not n.has("moved") and not n.has("spawner") and not PurrBuildTiles.has(n) and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -5116,7 +5278,8 @@ func _node_id(path: String) -> int:
 func _listed_hash() -> int:
 	var ids := _listed.map(func(l): return l.id)
 	ids.sort()
-	var h := (str(ids) + navigation.of_scene(_scene_file())).hash() & 0x7fffffff
+	var reached := "".join(_listed.map(func(l): return "".join(l.get("reached", []))))   # (a path that code finds one by since)
+	var h := (str(ids) + reached + navigation.of_scene(_scene_file())).hash() & 0x7fffffff
 	return h if h != 0 else 1
 
 
@@ -5129,16 +5292,16 @@ func _refill() -> void:
 	if _listed.is_empty():
 		return
 	_emit("\n// The main scene's nodes as this build has them, where the match was filled from others: one added is spawned, one\n// removed destroyed\nsystem Godot_Refill(mut GodotBuilt built, query (GodotSource source) shown, query (GodotFixed fixed) still%s)\n{" % (
-		", query (with Main) own" if navigation.asked else ""), "", 0)
+		(", query (with Main) own" if navigation.asked else "") + (", mut %s reached" % PurrLowerNode.REACHED if not reached_from_scene.is_empty() else "")), "", 0)
 	_emit("    if (built.nodes == 0 || built.nodes == %d) return;\n    built.nodes = %d;" % [h, h], "", 0)
 	var cases := PackedStringArray()
 	for k in _listed.size():
 		var l: Dictionary = _listed[k]
 		if not l.lines.is_empty():
 			_emit("    mut bool seen_%d = false;" % k, "", 0)
-			cases.append("            case %d: seen_%d = true; break;" % [l.id, k])
+			cases.append("            case %d: seen_%d = true; %sbreak;" % [l.id, k, "".join(l.get("reached", []).map(func(s): return s + " "))])
 		else:
-			cases.append("            case %d: break;" % l.id)
+			cases.append("            case %d: %sbreak;" % [l.id, "".join(l.get("reached", []).map(func(s): return s + " "))])
 	for q in [["shown", "source"], ["still", "fixed"]]:
 		# A scene's own entity (a level's, -2 and below: Godot.Levels) is no node
 		var gone := "if (row.%s.node >= 0) row.entity.Destroy();" % q[1] if levels_used and q[0] == "shown" else "row.entity.Destroy();"
@@ -5231,6 +5394,7 @@ func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	if body.type == "Kinematic":
 		_helpers_used["Animate3D"] = true
 		out.append("Box3D.Target")
+	out.append_array(PurrLowerBelt.components(body, "Box3D", belts))
 	var controls := body_controls_3d(body)
 	if controls != "":
 		out.append(controls)
@@ -5440,30 +5604,6 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 ## Godot.ScenePart.node: which of its scene's parts it is, and the scene's number times this
 const PART_SCENE := 65536
 
-## What stands under the root of a scene code makes goes with it (Godot.ScenePart: packages/godot/scenes.purr). `hold`:
-## whether others go with one that isn't the root, which takes them along (PurrLower.parts_hold)
-static func parts_code(hold: bool) -> String:
-	var out := """// A scene's root destroyed: what goes with it does (a body is placed in the world, under no parent)
-event(Destroyed) Godot_PartsGo(with GodotScene, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	if hold:
-		out += """
-
-event(Destroyed) Godot_HeldGo(with Godot.SceneHolds, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	return out.replace("\r", "")
-
-
 ## A 3D body's Godot settings (PurrBuild._body) as Box3D.Body's fields, [name, value] each, its type first: those it has
 ## from the start, in GDScript's games and in C#'s (PurrBuildCSharp)
 static func body_settings_3d(body: Dictionary) -> Array:
@@ -5496,13 +5636,16 @@ static func _dynamic_settings_3d(body: Dictionary, b: Array) -> void:
 		b.append(["asleep", "true"])
 
 
-## The Box3D.BodySettings a 3D body needs: its locked axes, and Can Sleep off. "" where it needs none
+## The Box3D.BodySettings a 3D body needs: its locked axes, Can Sleep off, and how slow the project lets one sleep. "" where it needs none
 static func body_controls_3d(body: Dictionary) -> String:
 	var l := PackedStringArray()
 	for k in body.get("locks", []):
 		l.append("%s = true" % k)
-	if body.type == "Dynamic" and not body.get("can_sleep", true):
+	var slow: float = body.get("sleep_speed", -1.0)
+	if body.type == "Dynamic" and (not body.get("can_sleep", true) or slow == 0.0):
 		l.append("sleeping = false")
+	elif body.type == "Dynamic" and slow > 0.0:
+		l.append("sleepSpeed = %s" % _float(slow))
 	return "Box3D.BodySettings { %s }" % ", ".join(l) if not l.is_empty() else ""
 
 
@@ -5576,6 +5719,7 @@ func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 		out.append("Box2D.Target")
 		if not body.get("animatable", false):   # a frozen RigidBody2D, which has a speed to ask for
 			out.append("Godot.Frozen2D")
+	out.append_array(PurrLowerBelt.components(body, "Box2D", belts))
 	if body.type == "Character" and n.get("class", "") != "":
 		out.append(_character(n))
 	return out
@@ -5621,7 +5765,9 @@ func _shapes_2d(n: Dictionary) -> Array:
 	var extra := []
 	var kinds := {}
 	# A OneWay is its entity's shapes' alike: the body's own where all of them are solid from the same side, else each
-	# one-way shape is a part of its own
+	# one-way shape is a part of its own. So is a Mixing: a tile map's layers each have a material. A tile that carries what's
+	# on it is always a part, as what the body carries by is each of its shapes'
+	var mixes := []
 	var ways := {}
 	for s in body.get("shapes", []):
 		if not s.has("linked"):
@@ -5631,7 +5777,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			continue   # _shapes_held said it
 		var f := PackedStringArray()
 		# A capsule as short as it's wide is a circle, but where code can make it longer
-		var kind: String = "Capsule" if shapes_sized and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
+		var kind: String = "Capsule" if PurrLowerShape.sizes_of(self, s) and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
 		if kind != s.kind:
 			s.merge({"a": s.offset, "b": s.offset})
 		match kind:
@@ -5650,7 +5796,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			"Segment":
 				f.append_array(["a = " + _float2(s.a), "b = " + _float2(s.b)])
 			"Chain":   # The outline of a TileMapLayer's tiles
-				f.append_array(["points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))), "loop = true"])
+				f.append_array(["points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))), "loop = " + ("true" if s.loop else "false")])
 		if not s.kind in ["Segment", "Chain"] and density != 1.0:
 			f.append("density = " + _float(density))
 		f.append("friction = " + _float(s.get("friction", 1.0)))
@@ -5661,15 +5807,17 @@ func _shapes_2d(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box2D.%s { %s }" % [kind, ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box2D") + PurrLowerBelt.components(s, "Box2D")
 		# Solid all around its up but straight sideways (an arc of a half turn would stop what comes at its sides)
 		var way := ["Box2D.OneWay { angle = %s, arc = 3.1 }" % _float(s.one_way)] if s.has("one_way") else []
 		if s.has("linked"):
-			linked.append([s, [text] + way])
-		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer"):
-			extra.append([text] + way + [PurrLowerLayers.part(body, s)])
+			linked.append([s, [text] + mixing + way])
+		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer") or s.has("belt") or (not own.is_empty() and mixing != mixes):
+			extra.append([text] + mixing + way + [PurrLowerLayers.part(body, s)])
 		else:
 			if own.is_empty():
-				own.append_array(way)
+				own.append_array(way + mixing)
+				mixes = mixing
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked
@@ -5784,6 +5932,7 @@ func _height_fields(n: Dictionary, takes := false, called := "") -> PackedString
 			f.append("off = true")
 		var its := "Box3D.Body { type = Box3D.BodyType.Static, position = %s, rotation = %s }, %s, Box3D.HeightFieldCollider { %s }" % [
 			_float3(place), _quat(way), PurrLowerLayers.body(n.body), ", ".join(f)]
+		its = ", ".join([its] + PurrBuildFloors.mixing(s, "Box3D") + PurrLowerBelt.components(n.body, "Box3D"))
 		if takes:
 			its = ", ".join([its, "Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [_float3(place), _quat(way), _float3(scale)],
 				"GodotCarried"] + PurrLowerCarried.sized(self, n))
@@ -5943,11 +6092,14 @@ func _shapes(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box3D.%s { %s }" % [{"Hull": "HullCollider", "Mesh": "MeshCollider"}.get(s.kind, s.kind), ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box3D")
 		if s.has("linked"):
-			linked.append([s, [text]])
+			linked.append([s, [text] + mixing])
 		elif kinds.has(s.kind):
-			extra.append([text, PurrLowerLayers.part(body)])
+			extra.append([text] + mixing + [PurrLowerLayers.part(body)])
 		else:
+			if own.is_empty():
+				own.append_array(mixing)
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked
@@ -5974,8 +6126,8 @@ func _animated(cls: String, desc: Dictionary) -> String:
 		var e := {"file": "res://" + str(desc.at) if desc.at != "" else "", "line": 0, "col": 0, "code": fault[0][0], "message": fault[1]}
 		if not errors.has(e):
 			errors.append(e)
+	desc = PurrBuildAnimator.apart(desc, baked_animators)
 	if desc.get("purr_name", "") != "":
-		baked_animators[desc.purr_name] = desc
 		var player := {"controller": desc.purr_name, "classes": Array(_classes[cls].chain)}
 		if not animator_players.has(player):
 			animator_players.append(player)
@@ -6308,6 +6460,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	var nested: Array = info.get("nested", [])
 	PurrLowerVehicle.link(self, [info] + nested, path)
 	PurrLowerShape.link(self, [info] + nested, path)
+	PurrLowerNode.link(self, nested, path, info)
 	PurrLowerRay.link(self, nested, path, info)
 	tiles.settle(nested, path, info)
 	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _links_on), path)
@@ -6430,6 +6583,9 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if _animator_classes.has(root) or not anim_desc.is_empty():
 		parts.append(_animated(root, anim_desc))
 	var comps := []
+	var animated := curves.component(self, info, {}, info.path) if PurrLowerCurves.by_itself(info) else ""
+	if animated != "":
+		parts.append(animated)
 	parts.append_array(_component_values(info, comps, {"part_node": -1}))
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
@@ -6479,7 +6635,7 @@ func _prefab(i: int, info: Dictionary) -> PackedStringArray:
 		"values": func(n: Dictionary) -> Array: return _own_values(n) + _component_values(n, scene_comps, {"part_node": shown.size()}),
 		"node_of": func(n: Dictionary) -> String:
 			if _still(n):
-				return part.call(-1)   # not shown; it goes with the root (Godot_PartsGo)
+				return part.call(-1)   # not shown; it goes with the root (Godot.TakesParts)
 			at[n.path] = shown.size()
 			shown.append(_scaled({"path": n.path, "class": PurrLowerObstacle.shown_as(navigation, n), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
 			return part.call(shown.size() - 1),
@@ -6793,9 +6949,12 @@ static func pixels(is_flat: bool) -> int:
 	return int(PIXELS_PER_METER) if is_flat else 0
 
 
-# What the game's settings say of its prediction: nothing where it's rollback, which it is by default
-static func prediction_setting(which: int) -> String:
-	return " prediction = Prediction.%s;" % PREDICTIONS[which] if which > 0 and which < PREDICTIONS.size() else ""
+# What the game's settings say of its prediction: nothing where it's rollback of everything, which it is by default. The
+# range is Rollback's alone
+static func prediction_setting(which: int, within: float) -> String:
+	if which > 0 and which < PREDICTIONS.size():
+		return " prediction = Prediction.%s;" % PREDICTIONS[which]
+	return " predictionRange = %s;" % _float(within) if within > 0.0 and is_finite(within) else ""
 
 
 # ...and of how players join late: nothing where it's Checked for as long as it is by default
@@ -6966,6 +7125,8 @@ func _declare_input(c: Dictionary) -> void:
 			_error(b.line, b.col, "PGD0117", "`#@%s` is for a node's field, and %s is the player's input. Its fields take `#@absolute`, `#@dont_extrapolate`, `#@accumulate` and `#@precision(0.01)`." % [b.kind, c.name])
 			continue
 		_error(b.line, b.col, "PGD0117", "%s is the player's input, which the match only reads. Write `#@%s` in the node's script, whose function takes the input as a parameter." % [c.name, "simulate" if b.kind == "on" else AS_MARK[b.kind].trim_prefix("#@")])
+	for m in c.filters:
+		_error(m.line, m.col, "PGD0117", "%s is the player's input, and only nodes are predicted. Put `%s` in a node's script." % [c.name, PurrLowerFilters.MARK])
 	for s in c.signals:
 		_error(s.line, s.col, "PGD0117", "%s is the player's input, which sends no signals. Declare `%s` on a simulated node and emit it in the tick that reads the input." % [c.name, s.name])
 	var consts := {}
@@ -7330,7 +7491,7 @@ func _declare_system(c: Dictionary) -> void:
 		consts[k.name] = k
 	var enums := _register_enums(c)
 	_systems[c.name] = {"name": c.name, "named": c.named, "file": c.file, "line": c.line, "consts": consts, "enums": enums, "signals": signals,
-		"funcs": c.funcs, "bindings": [], "bound_sim": {}, "called_helpers": {}, "view_calls": {}}
+		"funcs": c.funcs, "bindings": [], "bound_sim": {}, "called_helpers": {}, "view_calls": {}, "filters": {}}
 	for k in c.consts:
 		if k.type == "" and k.value != null:
 			var quiet := errors.size()
@@ -7391,7 +7552,9 @@ func _system_class(c: Dictionary) -> void:
 				_system_handler(sys, f, b.purr_event, "e", fields, types, b)
 			"chunk_event":
 				_chunk_system_handler(sys, f, b.purr_event, b)
-	# Emit any unconnected static helpers on this SimulatedSystem that were called by connected functions
+	for name: String in sys.filters:
+		filters.emit_static(self, sys, _find_func_any(c.name, name))
+	# Emit any unconnected static helpers on this SimulatedSystem that were called by those
 	var emitted_helpers := {}
 	var more := true
 	while more:
@@ -7605,7 +7768,8 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	ctx.assigned = _assigned_too(f.body, declared)
 	for p in f.params.slice(fields.size()):
 		declared[p.name] = true
-	var_name = _event_name(var_name, declared)
+	var_name = _event_name(var_name, declared.merged(ctx.assigned))
+	var own := []
 	var filter_cls: String = binding.get("filter_cls", "")
 	if filter_cls != "" and _classes.has(filter_cls) and BASES[_classes[filter_cls].base] != "":
 		ctx.sys_body_base = _classes[filter_cls].base
@@ -7620,8 +7784,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 			var pt := _ctx_type(p.type)
 			if pt != "" and not has_player_type(t):
 				t = pt
-		ctx.locals[p.name] = t
-		ctx.renamed[p.name] = "%s.%s" % [var_name, fields[i]]
+		_event_value(ctx, p.name, t, var_name, fields[i], own)
 	_name_input(ctx, f)
 	if not _bind_system_params(ctx, sys, f, fields.size()):
 		return
@@ -7634,7 +7797,7 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 	# A match's event has no target: every entity with the components it takes hears it
 	var attrs := _order_attrs(sys, binding) + ("[Each]\n" if per_row else "")
 	var head := "event(%s%s)" % [event, (" " + var_name) if var_name != "" else ""]
-	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], [])
+	_emit_body(ctx, f, sys.file, "\n%s%s %s(%s)" % [attrs, head, binding.sys_name, ", ".join(_system_params(ctx, filter_cls))], own)
 
 
 # A context for a SimulatedSystem's static function that isn't bound: its parameters are its locals
@@ -7791,10 +7954,7 @@ func _find_workers(scripts: Array, ordered: Array, system_scripts: Array) -> voi
 		var started := _workers.has("%s.%s" % [owner, l.fn])
 		if not started and _classes.has(owner):
 			# ...unless a class below writes the function again and starts its own: a node of that class runs the line too
-			for other in _classes:
-				if _classes[other].chain.has(owner) and _workers.has("%s.%s" % [other, l.fn]):
-					started = true
-					break
+			started = under(owner).any(func(other: String) -> bool: return _workers.has("%s.%s" % [other, l.fn]))
 		if not started:
 			_file = l.file
 			_error(l.line, l.col, "PGD0110", "`Simulated.worker_priority(%s, ...)` sets the priority of a worker, and nothing starts `%s`: no `Simulated.worker(%s, ...)` or `Simulated.start_worker(%s, ...)` in the project names it. Start it in this machine's code (`_process`, a local handler, a plain script), or remove this line." % [l.fn, l.fn, l.fn, l.fn])
@@ -7820,9 +7980,7 @@ func _want_worker(owner: String, f: Dictionary, starter: String) -> void:
 	_file = named
 	if not _classes.has(owner):
 		return
-	for other in _classes:
-		if other == owner or not _classes[other].chain.has(owner):
-			continue
+	for other: String in under(owner):
 		for g in _classes[other].funcs:
 			if g.name == f.name:
 				_want_worker(other, g, starter)
@@ -7859,7 +8017,7 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 		_error(f.line, 1, "PGD0109", "%s, so it has to return what it made. Give it a return type, for example `func %s(...) -> PackedFloat32Array:`." % [start, f.name])
 		return
 	if not is_worker_type(f.ret, owner):
-		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, data.written(f.ret), takes])
+		_error(f.line, 1, "PGD0109", "%s, and a worker can't return `%s`. Return %s." % [start, f.ret.trim_suffix("?"), takes])
 		return
 	if f.params.size() > WORKER_VALUES:
 		_error(f.line, 1, "PGD0109", "%s, and a worker takes %d values at most (`%s` has %d parameters). Pass some of them together, in an Array or a Dictionary." % [start, WORKER_VALUES, f.name, f.params.size()])
@@ -7871,12 +8029,12 @@ func _worker(owner: String, ctx: RefCounted, f: Dictionary, file: String) -> voi
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker is passed every value: `%s` can't have a default. Remove `= ...`, and pass it in `Simulated.%s(%s, ...)`." % [start, p.name, starter, f.name])
 			return
 		if not is_worker_type(p.type, owner):
-			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, data.written(p.type)]
+			var written: String = p.name if p.type == "" else "%s: %s" % [p.name, p.type.trim_suffix("?")]
 			_error(p.get("line", f.line), p.get("col", 1), "PGD0109", "%s, and a worker can't take `%s`. Give it %s: what a node or the match holds is passed as its values." % [start, written, takes])
 			return
 		# What it changes of what it's passed is its own: a worker has copies
 		if _assigned(f.body).has(p.name) or handed_written(f.body).has(p.name):
-			pre.append("mut %s %s = %s__given;" % [_purr_type(p.type, owner), p.name, p.name])
+			pre.append("mut %s %s = %s__given%s;" % [_purr_type(p.type, owner), p.name, p.name, ".Copy()" if by_reference(p.type) or data.holds(p.type) else ""])
 			params.append("%s %s__given" % [_purr_type(p.type, owner), p.name])
 		else:
 			params.append("%s %s" % [_purr_type(p.type, owner), p.name])

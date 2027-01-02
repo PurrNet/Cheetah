@@ -155,6 +155,7 @@ public:
 	int32 Give(int32 Count, int32 Each);
 	FString Give(const FString& What) { return TEXT("gave ") + What; }
 	FPrices Prices(const FGoods& Goods) const;
+	int32 Far(ATrader& Of) const;
 
 private:
 	void Structs();

@@ -12,6 +12,8 @@ static bool held_type(const type t)
     return (t.kind == TY_COMPONENT || t.kind == TY_SINGLETON) && t.decl;
 }
 
+static bool type_shared(const type t) { return t.kind == TY_STRUCT && t.decl && t.decl->is_shared; }
+
 static void anything(change_seen *seen, void *with)
 {
     seen(&(change){.anything = true}, with);
@@ -30,6 +32,10 @@ static void place(const expr *e, change_seen *seen, void *with)
         }
         if (e->kind == E_MEMBER && !e->property && !e->local_field) {
             if (e->field) in = e->field;
+            if (type_shared(e->object->type)) {
+                seen(&(change){.object = e->object->type.decl, .in = in}, with);
+                return;
+            }
             continue;
         }
         if (e->kind == E_INDEX) continue;
@@ -41,7 +47,8 @@ static void place(const expr *e, change_seen *seen, void *with)
         if (local->kind == S_FOREACH) place(local->value, seen, with);
         return;
     }
-    anything(seen, with); // A caller's variable, a method's own fields, or what isn't known
+    // A caller's variable, a method's own fields, or what isn't known
+    seen(&(change){.anything = true, .param = e && e->kind == E_NAME && e->bind == BIND_PARAM ? e->param : NULL}, with);
 }
 
 // Whether a function is C, or calls it, and is handed the World to change, whole. Any other C changes what it's handed and
@@ -64,6 +71,7 @@ static void routine(const expr *e, const decl *m, change_seen *seen, void *with)
     if (m->pure || m->looks) return;
     if ((!m->body && !m->is_extern) || world_in_c(m) || m->is_async || m->is_worker || m->starts_tasks || m->asks_tasks || m->acts[0]
         || m->acts[1] || m->spawns || m->loads_scenes || m->takes_action || m->borrows_queries || m->is_virtual || m->is_override || m->replaced_by
+        || mask_any(m->shared_writes) || mask_any(m->shared_allocs) || mask_any(m->shared_rcs)
         || e->args.count > m->params.count || (m->is_mut_method && !e->object)) {
         anything(seen, with);
         return;
@@ -74,7 +82,7 @@ static void routine(const expr *e, const decl *m, change_seen *seen, void *with)
     if (m->is_mut_method) place(e->object, seen, with);
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
-        if ((p->mode == PARAM_READ && !p->is_out) || p->type.kind == TY_WORLD) continue;
+        if ((p->mode == PARAM_READ && !p->is_out) || p->type.kind == TY_WORLD || p->ref) continue; // (A name it only reads: refs.h)
         if (i < e->args.count) place(e->args.items[i], seen, with);
         else anything(seen, with);
     }
@@ -204,6 +212,10 @@ bool change_meets(const change *c, const expr *e)
 {
     if (!e) return false;
     if (c->anything) return true;
+    if (c->object) {
+        if (e->kind == E_MEMBER && e->object && type_shared(e->object->type) && e->object->type.decl == c->object && (!c->in || !e->field || e->field == c->in)) return true;
+        return e->stored || meets_parts(c, e);
+    }
     if (c->local) return (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == c->local) || meets_parts(c, e);
     // (The tick's start is what it is, whatever the tick changes)
     if (held_type(e->type) && e->type.decl == c->of && !e->world_previous) return true;

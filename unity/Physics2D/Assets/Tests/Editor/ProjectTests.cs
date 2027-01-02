@@ -61,15 +61,17 @@ namespace Yard2D.EditorTests
         // The one-way platform and wall (Use One Way Grouping and Rotational Offset too), the polygons, the edges and the
         // bouncy material are baked as Unity has them: the build says nothing of any
         [Test]
-        public void NothingIsLeftOutOfTheSimulation() => SaysOnlyOfTheTiledBox("the build has nothing else to say");
+        public void NothingIsLeftOutOfTheSimulation() => SaysOnlyWhatItHasTo("the build has nothing else to say");
 
         // All it says is of one box in the Sizes2D scene, which Auto Tiling makes as wide as its sprite and whose class sizes
-        // colliders
-        static void SaysOnlyOfTheTiledBox(string what)
+        // colliders, and of the states of the Looks2D and the Hitboxes2D scene's that have no clip and leave their bones as
+        // they were
+        static void SaysOnlyWhatItHasTo(string what)
         {
             what += ":\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text));
-            Assert.AreEqual(1, PurrBuild.Messages.Count, what);
-            StringAssert.Contains("ShapedTile (\"ShapedTile\") has a BoxCollider2D with Auto Tiling whose size your code uses, ", PurrBuild.Messages.First().text, what);
+            Assert.AreEqual(3, PurrBuild.Messages.Count, what);
+            Assert.IsTrue(PurrBuild.Messages.Any(m => m.text.Contains("ShapedTile (\"ShapedTile\") has a BoxCollider2D with Auto Tiling whose size your code uses, ")), what);
+            Assert.AreEqual(2, PurrBuild.Messages.Count(m => m.text.Contains("Off has Write Defaults off in the state Still, ")), what);
         }
 
         // A checkout or a copy gives a file a new date and the same content. Unity goes by the content, so nothing is
@@ -88,7 +90,7 @@ namespace Yard2D.EditorTests
                     File.SetLastWriteTimeUtc(Path.Combine(Project, "Assets/Swings", file), DateTime.UtcNow.AddHours(-1));
             }
             Assert.IsTrue(PurrBuild.Now(), "the game builds");
-            SaysOnlyOfTheTiledBox("nothing is said of their dates");
+            SaysOnlyWhatItHasTo("nothing is said of their dates");
             CollectionAssert.AreEqual(texts, exports.Select(File.ReadAllText).ToArray(), "what was exported is as it was");
         }
 

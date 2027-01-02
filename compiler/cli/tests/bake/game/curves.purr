@@ -1,0 +1,24 @@
+// Plays the controllers of curves.purrbake, whose clip turns a hitbox on for a part of a swing and grows it: as Unity does, and as Godot
+component Hitbox { bool on; float size = 1; }
+event(EarlySpawned) Setup(with Main)
+{
+    var fighter = Spawn(Animator.Animated { controller = Animator.Controller.K_fighter });
+    Spawn(Animator.Animated { controller = Animator.Controller.K_swinger }, Hitbox { });
+    Spawn(Hitbox { }, Animator.SetByClips { animated = fighter, sets = [Animator.SetByClip { }, Animator.SetByClip { curve = 1, thing = 1, rest = 1 }] });
+}
+[After(Animator.AnimatorStages.Step)]
+system SetHitbox(mut Animator.SetByClips by, mut Hitbox hitbox, World world)
+{
+    if (!world.TryGet<Animator.Animated>(by.animated, out var a)) return;
+    hitbox.on = Animator.CurveOf(a, by.sets[0].curve, by.sets[0].rest, by.sets[0].moved) > 0;
+    hitbox.size = Animator.CurveOf(a, by.sets[1].curve, by.sets[1].rest, by.sets[1].moved);
+}
+[After(Animator.AnimatorStages.Step)]
+system SetPlayed(Animator.Animated a, mut Hitbox hitbox)
+{
+    mut float value = 0;
+    if (Animator.PlayedCurve(a, 0, value)) hitbox.on = value > 0;
+    value = 0;
+    if (Animator.PlayedCurve(a, 1, value)) hitbox.size = value;
+}
+scene Main { }

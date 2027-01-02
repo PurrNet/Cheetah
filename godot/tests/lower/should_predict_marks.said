@@ -1,0 +1,6 @@
+7:2 `#@should_predict` goes above a function, and `hidden` is a field.
+11:18 `@local` goes with `#@on` or `#@on_changed` or `#@command`. Write `#@on(damaged) @local`.
+16:2 `#@should_predict` takes nothing in brackets. Write `#@should_predict`.
+22:2 `twice` has `#@should_predict` twice. Remove one.
+27:2 There is no attribute `#@should_predicts`. Did you mean `#@should_predict`?
+32:2 `_process` is Godot's own, which it runs on this machine. Give `#@should_predict` a function of its own, like `func _near(player: int) -> bool`.

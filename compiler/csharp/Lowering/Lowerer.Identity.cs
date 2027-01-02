@@ -351,7 +351,7 @@ namespace PurrNet.Cheetah.CSharp
             // for the class (Identity.Statics).
             var record = new IdentityRecord { Type = symbol, Syntax = syntax };
             var written = new List<FieldRecord>();
-            foreach (var member in symbol.GetMembers())
+            foreach (var member in MembersInOrder(symbol))
             {
                 // What the generated part keeps for the class's shown lines is no field of the game's
                 if (InShownPart(member))
@@ -524,7 +524,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (method.AttributeLists.Count == 0 || method.Parent is ClassDeclarationSyntax || !(model.GetDeclaredSymbol(method) is IMethodSymbol m))
                 return;
-            if (!(Entries.FirstOrDefault(k => Has(m, k)) is string mark))
+            if (!(MethodMarks.FirstOrDefault(k => Has(m, k)) is string mark))
                 return;
             string kind = method.Parent is InterfaceDeclarationSyntax ? "an interface" : method.Parent is StructDeclarationSyntax ? "a struct" : "a record";
             Report(method.Identifier, "PCS0039", $"`{m.Name}` is marked [{mark}], but `{m.ContainingType.Name}` is {kind}, and only a class's methods run. Move it into a static class, or into a class that derives from SimulatedIdentity.");
@@ -553,7 +553,9 @@ namespace PurrNet.Cheetah.CSharp
         void EntryMethod(MethodDeclarationSyntax method, bool identity)
         {
             var m = model.GetDeclaredSymbol(method);
-            var kinds = Entries.Where(k => Has(m, k)).ToList();
+            if (IsHalf(m)) // (the one with the body has its attributes too)
+                return;
+            var kinds = MethodMarks.Where(k => Has(m, k)).ToList();
             if (kinds.Contains("Command") && Has(m, "Local"))
             {
                 // A console entry stays an ordinary host method, including on an identity.
@@ -602,6 +604,13 @@ namespace PurrNet.Cheetah.CSharp
                     Report(method.Identifier, "PCS0011", $"`{m.Name}` must be static here. Make it `static`, or move it into a class that derives from SimulatedIdentity.");
                     return;
                 }
+                if (kinds[0] == PredictMark && !OverrideKept(method, m, PredictMark))
+                    return;
+                if (kinds[0] == PredictMark) // (Identity.ShouldPredict)
+                {
+                    ShouldPredict(method, m);
+                    return;
+                }
                 if (GodotLifecycleMarked(method, m, kinds[0]))
                     return;
                 if (!IsGodotHost && UnityMessages.Contains(m.Name) && !MessageKept(method, m, kinds[0]))
@@ -624,6 +633,11 @@ namespace PurrNet.Cheetah.CSharp
                     Report(method.Identifier, "PCS0531", why);
                     return;
                 }
+            }
+            if (kinds[0] == PredictMark)
+            {
+                ShouldPredict(method, m);
+                return;
             }
             // Only a handler waits: a system and a view run to their end each tick or frame, and a command in the
             // tick it arrives in
@@ -867,6 +881,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (has2D) text += ", Box2D.Body";
                 if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
+                if (godotHasBelts && types.Any(t => t != null && GodotBodyKind(t) is "Static3D" or "Kinematic3D" or "Static2D" or "Kinematic2D"))
+                    text += ", " + GodotBeltComponent(has2D);
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
                 if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
@@ -1408,10 +1424,10 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append("      \"requires\": [").Append(string.Join(", ", reqList.Select(Json))).Append("],\n");
                 // Its code turns its object's collider off (Unity.Physics.Switch): the build makes each of its
                 // colliders an entity with a filter of its own
-                if (facts.Values.Any(f => Same(f.Identity, symbol) && f.ColliderSwitched))
+                if (FactsOn(symbol).Any(f => f.ColliderSwitched))
                     json.Append("      \"switchesColliders\": true,\n");
                 // ...or its CharacterController (Unity.Controller): it touches nothing then (Identity.Hides)
-                if (facts.Values.Any(f => Same(f.Identity, symbol) && f.ControllerSwitched))
+                if (FactsOn(symbol).Any(f => f.ControllerSwitched))
                     json.Append("      \"switchesController\": true,\n");
                 json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
@@ -1428,14 +1444,14 @@ namespace PurrNet.Cheetah.CSharp
                 // The script's file first, then the class's other parts by their files' names: a method of another
                 // part says which file its line is in. Its static ones too, `Class_Method` as the others: what reads a
                 // schedule names each by its C# (`Arena.Setup`)
-                var methods = facts.Values.Where(f => f.Entry && (Same(f.Identity, symbol) || f.Method.IsStatic && Same(f.Method.ContainingType, symbol)) && lowered.Contains(f.Method))
+                var methods = FactsIn(symbol).Where(f => (f.Entry || f.Predicts) && (f.Identity != null || f.Method.IsStatic) && lowered.Contains(f.Method))
                     .OrderBy(f => f.Syntax.SyntaxTree == script.SyntaxTree ? 0 : 1).ThenBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
                 // A method an `Invoke` names is called by a handler written for it, the method to whoever reads a
                 // schedule (Lowerer.Identity.Clock.cs)
                 var run = methods.Where(f => !Has(f.Method, "Command")).SelectMany(f =>
                     new[] { QualifiedMethod(f.Method) }
                     .Concat(TurnedNames(f)).Select(purr => // ...and its copies for an object turned on or off (Identity.Active)
-                    (Purr: purr, Method: f.Method, Kind: Has(f.Method, "Simulate") ? "simulate" : (Has(f.Method, "On") || Has(f.Method, "OnChanged")) ? "on" : "view", f.Syntax)))
+                    (Purr: purr, Method: f.Method, Kind: f.Predicts ? "predict" : Has(f.Method, "Simulate") ? "simulate" : (Has(f.Method, "On") || Has(f.Method, "OnChanged")) ? "on" : "view", f.Syntax)))
                     .Concat(LaterHandlers(symbol).Where(l => facts.ContainsKey(l.Method)).Select(l => (l.Purr, l.Method, Kind: "on", facts[l.Method].Syntax)));
                 json.Append("      \"methods\": [").Append(string.Join(", ", run.Select(m =>
                     "{ \"purr\": " + Json(m.Purr) + ", \"method\": " + Json(m.Method.Name) + ", \"kind\": " + Json(m.Kind)
@@ -1559,11 +1575,11 @@ namespace PurrNet.Cheetah.CSharp
                 string method(IMethodSymbol m)
                 {
                     var name = ((MethodDeclarationSyntax)m.DeclaringSyntaxReferences[0].GetSyntax()).Identifier;
-                    string kind = Has(m, "Command") ? "" : ", \"kind\": " + Json(Has(m, "Simulate") ? "simulate" : Has(m, "View") ? "view" : "on");
+                    string kind = Has(m, "Command") ? "" : ", \"kind\": " + Json(Has(m, "Simulate") ? "simulate" : Has(m, "View") ? "view" : SaysPredicted(m) ? "predict" : "on");
                     return "{ \"purr\": " + Json(QualifiedMethod(m)) + ", \"method\": " + Json(m.Name) + kind
                         + (name.SyntaxTree == at.SyntaxTree ? "" : ", \"file\": " + Json(path(name.SyntaxTree.FilePath))) + ", \"line\": " + LineOf(name) + " }";
                 }
-                var run = group.Where(m => Entries.Any(k => Has(m, k))).OrderBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree == at.SyntaxTree ? 0 : 1)
+                var run = group.Where(m => MethodMarks.Any(k => Has(m, k))).OrderBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree == at.SyntaxTree ? 0 : 1)
                     .ThenBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(m => m.DeclaringSyntaxReferences[0].Span.Start).ToList();
                 classes.Add("\n    { \"name\": " + Json(NamesOfClass(type)) + ", \"class\": " + Json(MetadataName(type)) + ", \"file\": " + Json(path(at.SyntaxTree.FilePath))
                     + ", \"line\": " + LineOf(at.Identifier) + ", \"methods\": [" + string.Join(", ", run.Where(m => !Has(m, "Command")).Select(method))
@@ -1870,7 +1886,7 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Formerly = new List<List<string>>();
                 shape.Starts = new List<string>();
                 // (code, which Unity saves none of, is the match's alone: Identity.Events.Code)
-                foreach (var field in ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
+                foreach (var field in MembersInOrder((INamedTypeSymbol)type).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
                 {
                     shape.Fields.Add(new KeyValuePair<string, int>(field.Name, ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)));
                     shape.Keys.Add(field.Name);
@@ -1903,8 +1919,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             int said = diagnostics.Count;
             string name = prefab != null ? PrefabType(type, prefab, null) : TypeName(type, null);
-            if (diagnostics.Count > said)
-                diagnostics.RemoveRange(said, diagnostics.Count - said);
+            Unsay(said);
             return name;
         }
 

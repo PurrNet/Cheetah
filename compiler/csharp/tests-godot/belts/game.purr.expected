@@ -1,0 +1,47 @@
+scene Main { }
+
+component Conveyor
+{
+    Entity<Conveyor> Next;
+    Entity Ground;
+    Entity Lift;
+    bool On;
+    float Fastest;
+}
+
+[Tick]
+system Conveyor_Step(mut Conveyor conveyor, query (with Conveyor) everyConveyor, mut World world)
+{
+    if (!world.Has<Conveyor>(conveyor.Next) || !world.Exists(conveyor.Ground) || !world.Exists(conveyor.Lift)) return;
+    world.Edit<Box3D.Belt>(this, purrEd) { purrEd.velocity = conveyor.On ? float3(2, 0, 0) : float3(0, 0, 0); }
+    world.Edit<Box3D.Belt>(this, purrEd) { purrEd.velocity *= 0.5; }
+    world.Edit<Box3D.Belt>(this, purrEd) { purrEd.spin = float3(purrEd.spin.x, 1, 0); }
+    conveyor.Fastest = Math.Max(conveyor.Fastest, Math.Length(world.Get<Box3D.Belt>(this).velocity));
+    world.Edit<Box3D.Belt>(this, purrEd) { purrEd.spin = float3(0, 0, 0); }
+    world.Edit<Box3D.Belt>(conveyor.Next, purrEd) { purrEd.velocity += purrEd.velocity * 0.1; }
+    world.Edit<Box3D.Belt>(conveyor.Next, purrEd) { purrEd.velocity = world.Get<Box3D.Belt>(this).velocity; }
+    if (world.Get<Box3D.Belt>(conveyor.Ground).velocity.x > 5.0)
+    {
+        world.Edit<Box3D.Belt>(conveyor.Ground, purrEd) { purrEd.velocity = -world.Get<Box3D.Belt>(conveyor.Lift).spin; }
+    }
+    world.Edit<Box3D.Belt>(conveyor.Lift, purrEd) { purrEd.spin = float3(0, 1, 0); }
+    foreach (var one in everyConveyor)
+    {
+        if (world.Get<Box3D.Belt>(one.entity).velocity.x > 5.0)
+        {
+            world.Edit<Box3D.Belt>(one.entity, purrEd) { purrEd.velocity = float3(0, 0, 0); }
+        }
+    }
+}
+
+[Tick]
+system Conveyor_Another(Conveyor conveyor)
+{
+    if (conveyor.On) Spawn(Conveyor, Box3D.Body, Box3D.Belt);
+}
+
+[Tick]
+system Conveyor_Stop(mut World world, with Conveyor)
+{
+    world.Edit<Box3D.Belt>(this, purrEd) { purrEd.velocity = float3(0, 0, 0); }
+}

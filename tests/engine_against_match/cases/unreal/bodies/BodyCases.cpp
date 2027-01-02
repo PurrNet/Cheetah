@@ -54,6 +54,17 @@ namespace
 			Allow(TEXT("turn"), 8, 3);
 		});
 	}
+
+	// How a Physical Material combines with another's: each Combine Mode, one whose Override box is off, and no material
+	struct FWay { const TCHAR* Name; int32 By; bool bOff; };
+	const FWay Ways[] = { { TEXT("none"), -1, false }, { TEXT("off"), 3, true }, { TEXT("average"), 0, false }, { TEXT("min"), 1, false }, { TEXT("multiply"), 2, false }, { TEXT("max"), 3, false } };
+	UPhysicalMaterial* That(const FWay& Way, float Friction, float Bounce)
+	{
+		if (Way.By < 0) return nullptr;
+		UPhysicalMaterial* Made = Material(Friction, Bounce, Way.By, Way.By);
+		Made->bOverrideFrictionCombineMode = Made->bOverrideRestitutionCombineMode = !Way.bOff;
+		return Made;
+	}
 }
 
 CASES(bodies)
@@ -96,6 +107,21 @@ CASES(bodies)
 		Watch(TEXT("box"), Put<ACrate>(V(0, 0, 0), [](ACrate& One) { One.Body->LinearDamping = 2; }), TEXT("place"));
 		InTheAir();
 	});
+	Scene(TEXT("falls/asleep"), 1, TEXT("Boxes in the air with Start Awake off: one is left alone, one is pushed and one is hit by a ball."), []
+	{
+		const auto Hangs = [](const TCHAR* Name, double X)
+		{
+			ACrate* One = Put<ACrate>(V(X, 0, 0), [](ACrate& Is) { Is.Body->bStartAwake = false; });
+			Watch(Name, One, TEXT("place"));
+			return One;
+		};
+		Hangs(TEXT("alone"), 0);
+		ACrate* Pushed = Hangs(TEXT("pushed"), 400);
+		Put<AShover>(V(0, 0, 0), [Pushed](AShover& One) { One.On = Pushed; });
+		Hangs(TEXT("hit"), -400);
+		Watch(TEXT("ball"), Put<ABall>(V(-400, 0, 200)), TEXT("place"));
+		Soft();
+	});
 	Scene(TEXT("falls/no_gravity"), 1, TEXT("A box without gravity goes straight on."), []
 	{
 		Watch(TEXT("box"), Put<APushed>(V(0, 0, 0), [](APushed& One) { One.Body->GravityScale = 0; One.Speed = V(300, 100, 50); }), TEXT("place Goes"));
@@ -134,6 +160,28 @@ CASES(bodies)
 		{
 			Floor(Material(0.2f, 0, By, By), 6000);
 			Watch(TEXT("box"), Put<APushed>(V(-500, 0, 50), [By](APushed& One) { One.Speed = V(600, 0, 0); One.Shape->SetPhysMaterialOverride(Material(0.8f, 0, By, By)); }), TEXT("place turn"));
+			Soft();
+		});
+	}
+	// Every pair of them: what slides or falls has one, and floors side by side have the others
+	for (const FWay& Its : Ways)
+	{
+		Scene(FString(TEXT("slides/pairs_")) + Its.Name, 2, FString::Printf(TEXT("Boxes of a friction of 0.8 that combines so: %s, slide on floors of 0.2 with each."), Its.Name), [Its]
+		{
+			for (int32 Lane = 0; Lane < 6; Lane++)
+			{
+				Block(TEXT("Cube"), V(0, 300 * Lane, -50), V(6000, 200, 100), FRotator::ZeroRotator, That(Ways[Lane], 0.2f, 0));
+				Watch(FString(TEXT("on_")) + Ways[Lane].Name, Put<APushed>(V(-500, 300 * Lane, 50), [Its](APushed& One) { One.Speed = V(600, 0, 0); if (UPhysicalMaterial* Has = That(Its, 0.8f, 0)) One.Shape->SetPhysMaterialOverride(Has); }), TEXT("place"));
+			}
+			Soft();
+		});
+		Scene(FString(TEXT("bounces/pairs_")) + Its.Name, 1.5, FString::Printf(TEXT("Balls that bounce 0.9, which combines so: %s, fall on floors of 0.2 with each."), Its.Name), [Its]
+		{
+			for (int32 Lane = 0; Lane < 6; Lane++)
+			{
+				Block(TEXT("Cube"), V(0, 300 * Lane, -50), V(200, 200, 100), FRotator::ZeroRotator, That(Ways[Lane], 0.5f, 0.2f));
+				Watch(FString(TEXT("on_")) + Ways[Lane].Name, Put<ABall>(V(0, 300 * Lane, 350), [Its](ABall& One) { if (UPhysicalMaterial* Has = That(Its, 0.5f, 0.9f)) One.Shape->SetPhysMaterialOverride(Has); }), TEXT("place"));
+			}
 			Soft();
 		});
 	}
@@ -309,6 +357,18 @@ CASES(bodies)
 	Pushed(TEXT("heavier"), EPush::Heavier, TEXT("Its mass is set to four times as much, and then it's pushed."));
 	Pushed(TEXT("damp"), EPush::Damp, TEXT("Its dampings are set as it flies."), [](APushed& One) { One.Speed = V(300, 0, 300); One.Spin = V(0, 0, 90); });
 	Pushed(TEXT("center"), EPush::Center, TEXT("Its center of mass is moved, and then it's pushed."));
+	const TCHAR* const Lopsided[][2] = { { TEXT("as_made"), TEXT("nothing else") }, { TEXT("shape_off"), TEXT("one is off for a while") }, { TEXT("shape_moved"), TEXT("one is elsewhere for a while") },
+		{ TEXT("larger"), TEXT("one is larger for a while") } };
+	for (int32 i = 0; i < 4; i++)
+	{
+		Scene(FString(TEXT("lopsided/")) + Lopsided[i][0], 1.2, FString::Printf(TEXT("A body of two boxes, whose weight isn't about its middle, goes and turns: %s."), Lopsided[i][1]), [i]
+		{
+			ALopsided* One = Put<ALopsided>(V(0, 0, 200), [&](ALopsided& Is) { Is.How = ELopsided(i); Is.Body->Mass = 0; });
+			for (UPrimitiveComponent* Box : { One->Shape.Get(), One->Part.Get() }) Box->SetPhysMaterialOverride(Material(0.5f, 0, -1, -1, 1, 1));
+			Watch(TEXT("body"), One, TEXT("place turn Goes Turns Middle"));
+			Allow(TEXT("place"), 5, 2);
+		});
+	}
 	Scene(TEXT("tops/given"), 0.7, TEXT("It is given 7000 degrees a second. The project's Max Angular Velocity is Unreal's own, 3600."), []
 	{
 		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); }), TEXT("Turns May"));

@@ -1,0 +1,47 @@
+{
+  "purrbake": 1,
+  "animators": {
+    "controllers": [
+      {
+        "name": "K_fighter",
+        "called": "fighter.tres",
+        "machines": [{"defaultState": 0}],
+        "layers": [{"name": "Base", "machine": 0}],
+        "states": [
+          {"name": "Idle", "motion": 0, "leaves": true},
+          {"name": "Jab", "motion": 1, "leaves": true}
+        ],
+        "motions": [{"clip": "C_idle"}, {"clip": "C_jab"}],
+        "curves": [
+          {"name": "Fist.on", "set": 0, "mixes": "Any"},
+          {"name": "Fist.size", "set": 1}
+        ],
+        "curveSets": [
+          {"clip": "C_jab", "set": 0},
+          {"clip": "C_jab", "set": 1}
+        ]
+      },
+      {
+        "name": "K_swinger",
+        "called": "swinger.tscn",
+        "machines": [{"defaultState": 0}],
+        "layers": [{"name": "Base", "machine": 0}],
+        "states": [{"name": "Jab", "motion": 0}],
+        "motions": [{"clip": "C_jab"}],
+        "curves": [
+          {"name": "Fist.on", "mixes": "Half"},
+          {"name": "Fist.size"}
+        ],
+        "curveSets": [],
+        "deterministic": true
+      }
+    ],
+    "clips": [
+      {"name": "C_idle", "called": "idle", "length": 1, "loop": true},
+      {"name": "C_jab", "called": "jab", "length": 0.5, "curves": [
+        {"name": "Fist.on", "keys": [[0, 0, true], [0.2, 1, true], [0.3, 0, true]]},
+        {"name": "Fist.size", "keys": [[0, 1, false], [0.5, 2, false]]}
+      ]}
+    ]
+  }
+}

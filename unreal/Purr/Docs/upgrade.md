@@ -51,6 +51,21 @@ version or clear it so the plugin uses its own.)
 Where you installed the plugin from **Tools > PurrNet > PurrNet Packages**, press **Update** there instead, and restart
 Unreal when it asks.
 
+## From 0.60 and older
+
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
+**Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
+yourself, give the one you want the lower **Priority Order**.
+
+**An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
+the same curve added up. Take out what made up for it.
+
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -58,6 +73,38 @@ answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where
 decided by what two players do in the same tick.
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
+**Two Physical Materials** now mix as their **Combine Modes** say, as in Unreal. That's the average of the two unless you set
+it, so bodies slide a little differently, and a ball bounces less off a floor of the default material. Set the ball's
+Restitution Combine Mode to **Max** for the bounce it had. A match saved or recorded before the update goes on by the old rule.
+
+**Kill Z** (World Settings) now works: an Actor that physics or its character movement takes below it is destroyed, as in
+Unreal, where it fell on before. A level that doesn't set it has Unreal's own, 10 km down. Untick **Enable World Bounds
+Checks** to let things fall on.
+
+**Generate Overlap Events** now counts, as in Unreal: a trigger hears a component only where both have it on. A Skeletal Mesh
+has it off by default, so hit bones that came into a trigger before no longer do until you turn it on. The build warns of a
+trigger and of hit bones that nothing is told of.
+
+**Which notifies the match hears** is now what the animation says, as in Unreal:
+
+- Of a blend space, those of the animation that shows most. Set its **Notify Trigger Mode** to **All Animations** to hear
+  the others.
+- Of an evaluator, none while its **Teleport to Explicit Time** is on, as it is by default. Turn it off to hear those on the way.
+- A notify's **Trigger Weight Threshold** and **Trigger on Follower** count.
+
+**A transition from a state to itself** is taken where its **Allow Inertialization for Self Transitions** is on. And root motion
+that turns an Actor turns it all the way while its animation blends in, as in Unreal.
+
+**A Landscape with a Collision Mip Level above 0** has its ground exactly where Unreal has it. And hit bones keep their size
+where **Skip Scale from Animation** is on, or where the mesh is scaled differently along its axes.
+
+**A constraint's Angular Rotation Offset and Scale Linear Limits** now count, as in Unreal. So do a collision shape's own
+**Collision Enabled** and **Contribute to Mass**. A linear limit with **Soft Constraint** on and no stiffness or damping holds
+nothing. Untick Soft Constraint to keep the limit.
+
+**The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
+Scale**. Nothing plays differently.
 
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.

@@ -1,8 +1,9 @@
 // Worker boundaries contain owned CPU values, never bindings or resources.
+// (One that holds others of itself, in a list say, isn't one: `depth`)
 static bool worker_value_type(const type t, const int depth)
 {
     if (depth > 128) return false;
-    if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle)) return false;
+    if (t.decl && (t.decl->callable || t.decl->asset_ref_of || t.decl->task_handle || t.decl->is_shared)) return false;
     switch (t.kind) {
     case TY_WORLD: case TY_QUERY: case TY_COMPONENT: case TY_SINGLETON:
     case TY_INPUT: case TY_RECORD: case TY_ACTION:
@@ -21,18 +22,25 @@ static bool worker_value_type(const type t, const int depth)
 // Whether a value of `t` holds an event, which another program neither gives nor reads as a value: the one thing a
 // worker takes and returns that an `[Embed]` worker can't (what its own rules refuse, a grid in a struct among it, has
 // their errors).
-static bool worker_embed_event(const type t, const int depth)
+static bool worker_embed_event_in(const type t, type_walk *been)
 {
-    if (depth > 128) return false;
     switch (t.kind) {
     case TY_EVENT: return true;
     case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT: case TY_ARRAY: case TY_LIST: case TY_MAP: case TY_SET:
+        if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return false;
+        if (!type_walk_new(been, t.decl)) return false;
         for (int i = 0; i < t.decl->fields.count; i++) {
-            if (worker_embed_event(t.decl->fields.items[i].type, depth + 1)) return true;
+            if (worker_embed_event_in(t.decl->fields.items[i].type, been)) return true;
         }
         return false;
     default: return false;
     }
+}
+
+static bool worker_embed_event(const type t)
+{
+    type_walk been = {0};
+    return worker_embed_event_in(t, &been);
 }
 
 static const char *worker_invalid_stmt(const stmt *s);
@@ -102,6 +110,7 @@ static const char *worker_effect(const decl *d)
     if (d->render_resources) return "access rendering resources";
     if (d->uses_io) return "access files or the network";
     if (d->frame_time || d->view_context) return "access frame services";
+    if (d->reads_shard) return "read the current shard. Pass the value as an argument.";
     if (d->world_local || d->world_match || d->uses_this || d->world_uses.count) return "access a live world";
     if (d->acts[0] || d->acts[1] || d->starts_tasks || d->is_async) return worker_acts;
     if (d->rolls || d->reads_seed) return worker_rolls;
@@ -187,7 +196,7 @@ static void check_embed_workers(const checker *c)
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *root = c->prog->decls.items[i];
         if (!root->is_worker || !root->embed_worker) continue;
-        if (worker_embed_event(root->result, 0)) {
+        if (worker_embed_event(root->result)) {
             diag_error_rule(root->return_type_at, "an [Embed] worker can't return an event, which another program can't read as a value");
             diag_note("return a struct with its fields, or remove '[Embed]'");
         } else {
@@ -196,7 +205,7 @@ static void check_embed_workers(const checker *c)
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
-            if (worker_embed_event(p->type, 0)) {
+            if (worker_embed_event(p->type)) {
                 diag_error_rule(p->type_at, "an [Embed] worker can't take an event, which another program can't give as a value");
                 diag_note("take a struct with its fields, or remove '[Embed]'");
             } else {

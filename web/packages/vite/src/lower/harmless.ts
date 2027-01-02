@@ -49,7 +49,7 @@ export const harmlessNames: readonly string[] = [...members, ...[...made].map(na
 const LIBRARY = /(?:^|[\\/])lib\.(?:[\w-]+\.)*d\.ts$/;
 
 /** `Physics3D.Body` of what a declaration of TypeScript's own or Cheetah's is in, with its name. */
-function fullName(declaration: ts.Node): string | null {
+export function fullName(declaration: ts.Node): string | null {
     const file = declaration.getSourceFile();
     if (!file.isDeclarationFile && !OWN_FILE.test(file.fileName) || !LIBRARY.test(file.fileName) && !OWN_FILE.test(file.fileName)) return null;
     const names: string[] = [];

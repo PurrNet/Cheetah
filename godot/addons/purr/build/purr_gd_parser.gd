@@ -29,7 +29,7 @@ var _exported_here := false   # Reading an exported variable of a Resource's, wh
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
-## misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
+## filters (the functions under `#@should_predict`: [{name, line, col}]), misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
 ## (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
 ## function names bound as simulated on ancestor scripts. `known`: the tokens of what was read before, by its text.
 func parse(source: String, file: String, inherited_bound := {}, known := {}) -> Dictionary:
@@ -48,7 +48,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_nodeless = false
 	var c := {"file": file, "name": "", "named": false, "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
-		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
+		"bindings": [], "commands": [], "view_calls": [], "filters": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
 	if not errors.is_empty():
 		return c
@@ -435,7 +435,7 @@ static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	p._toks = p.read(source, known)
 	if not p.errors.is_empty():
 		return {}
-	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "field_marks": []}
+	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "filters": [], "field_marks": []}
 	p._scan_ready(dummy)
 	p._read_attributes(dummy)
 	return p._bound_sim
@@ -586,7 +586,7 @@ func _read_attributes(c: Dictionary) -> void:
 					c.bindings.append(_rec(m, m.name, [its_name], []))
 		elif its.name in GODOTS_OWN:
 			_mark_error(first, "`%s` is Godot's own, which it runs on this machine. Give `#@%s` a function of its own, like `func %s`." % [
-				its.name, first.name, "_step(delta: float)" if first.name == "simulate" else "_hurt()"])
+				its.name, first.name, {"simulate": "_step(delta: float)", "should_predict": "_near(player: int) -> bool"}.get(first.name, "_hurt()")])
 		else:
 			var heard := {}
 			for marks: Array in its.runs:
@@ -621,6 +621,10 @@ func _read_run(c: Dictionary, its_name: Dictionary, marks: Array, heard: Diction
 	if has.has("view_call"):
 		c.view_calls.append(_rec(has.view_call, "view_call_verified" if has.has("verified") else "view_call", [its_name], []))
 		_view_calls[its_name.id] = true
+		return
+	if has.has("should_predict"):
+		c.filters.append({"name": its_name.id, "line": has.should_predict.line, "col": has.should_predict.col})
+		_bound_sim[its_name.id] = true
 		return
 	var kind: String = "" if not has.has("local") else "verified" if has.has("verified") else "local"
 	for m: Dictionary in marks:
@@ -1306,7 +1310,7 @@ func _var_decl(class_level := false) -> Dictionary:
 			v.type = _toks[_i + 1].text
 		_skip_func(false)
 		return v
-	if class_level and _is(_peek(), ":=") and _nodes_of(v, 1):
+	if class_level and _is(_peek(), ":=") and (_nodes_of(v, 1) or _any_nodes_of(v, 1)):
 		return v
 	if _is(_peek(), ":") and _is(_toks[_i + 1], "="):   # `var x: = 3`
 		_i += 1
@@ -1324,6 +1328,8 @@ func _var_decl(class_level := false) -> Dictionary:
 		# initializer so `$PurrAnimator` isn't parsed as match code.
 		if class_level and v.type in PurrLower.PARTS_OF_NODE:
 			_skip_func(false)
+			return v
+		if class_level and _is(_peek(), "=") and _any_nodes_of(v, 1):
 			return v
 		if _accept("="):
 			v.value = _expr()
@@ -1485,6 +1491,43 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 	return true
 
 
+# A field that holds any other node of the scene, or several, by their paths: `@onready var door: Door = $"../Door"`,
+# `[$Left, $Right]`. The paths go in the field's `nodes`, for the build to find in each scene (PurrLowerNode.link). false, with
+# nothing read, for any other value
+func _any_nodes_of(v: Dictionary, ahead: int) -> bool:
+	var from := _i
+	_i += ahead
+	var many := _accept("[")
+	var paths := []
+	var maybe := true
+	var said := ""
+	while not _is(_peek(), "]"):
+		maybe = maybe and "get_node_or_null" in [_peek().text, _peek(2).text]
+		var path := _node_path()
+		if path == "" or path.begins_with("/"):
+			_i = from
+			return false
+		paths.append(path)
+		if _accept("as"):
+			if _peek().k != "ident" or _peek().text in PurrLower.PARTS_OF_NODE or said != "" and said != _peek().text:
+				_i = from
+				return false
+			said = _next().text
+		if not many or not _accept(","):
+			break
+	if many and (paths.is_empty() or not _accept("]")) or _peek().k != "newline" or v.type != "" and v.type.begins_with("Array[") != many:
+		_i = from
+		return false
+	if v.type == "":
+		v["untyped"] = said == ""
+		v.type = ("Array[%s]" if many else "%s") % (said if said != "" else "Node")
+	v["nodes"] = paths
+	if maybe:
+		v["maybe"] = true
+	_end_line()
+	return true
+
+
 # A collision shape named where it's used, `$CollisionShape3D.disabled` or `($Door as CollisionShape3D).disabled`, at
 # the token `at`: as the field made for its path, which holds it as one the script declares would, and a RayCast named
 # there likewise, `$RayCast3D.is_colliding()`. {} with nothing read for any other node, whose type only its scene has
@@ -1594,12 +1637,13 @@ static func _literal_type(e: Dictionary) -> String:
 		"bool": return "bool"
 		"str": return "String"
 		"unary": return _literal_type(e.e)
+		"name": return "float" if e.id in ["PI", "TAU", "INF"] else ""
 		"call":
 			if e.callee.k == "name" and e.callee.id in ["Vector2", "Vector3", "Vector2i", "Vector3i", "Quaternion", "Color", "Rect2", "Rect2i", "AABB", "int", "float", "str"]:
 				return "String" if e.callee.id == "str" else e.callee.id
 		"attr":
 			if e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3"]:
-				return e.obj.id
+				return "int" if e.name.begins_with("AXIS_") else e.obj.id
 			if e.obj.k == "name" and e.obj.id == "Quaternion":
 				return "Quaternion"
 	return ""
@@ -2069,7 +2113,7 @@ func _primary() -> Dictionary:
 				_i -= 1
 				var path := _node_path()
 				if path != "":
-					return {"k": "scene_node", "text": t.text + path.trim_prefix("%"), "car": _car, "line": t.line, "col": t.col}
+					return {"k": "scene_node", "text": t.text + path.trim_prefix(t.text), "path": path, "car": _car, "line": t.line, "col": t.col}
 				if t.text == "$":
 					_i += 1
 				else:
@@ -2147,7 +2191,9 @@ func _lambda(t: Dictionary) -> Dictionary:
 	var d := 0
 	while _peek().k != "eof":
 		var cur: Dictionary = _peek()
-		if d == 0 and (_is(cur, ")") or _is(cur, "]") or _is(cur, ",") or cur.k == "newline"):
+		if d == 0 and (_is(cur, ")") or _is(cur, "]") or cur.k == "newline"):
+			break
+		if d == 0 and _is(cur, ",") and not PurrLowerViews.new(body_toks + [cur], _source.substr(body_start, cur.end - body_start), body_start).is_pattern(body_toks.size()):
 			break
 		if _is(cur, "(") or _is(cur, "[") or _is(cur, "{"):
 			d += 1

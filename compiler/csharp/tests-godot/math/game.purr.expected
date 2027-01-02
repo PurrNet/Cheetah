@@ -63,6 +63,8 @@ singleton Sums
     quaternion arcFar;
     int order;
     int orderFlat;
+    int halfFlat;
+    int halfDeep;
     int hashCell;
     int hashAt;
     int hashZero;
@@ -157,6 +159,8 @@ system Logic_Step(mut Sums s)
     if (Godot.Order(int2(1, 5), int2(1, 5)) >= 0) s.orderFlat |= 2;
     if (Godot.Order(int3(1, 5, 2), int3(1, 5, 1)) > 0) s.orderFlat |= 4;
     if (Godot.Order(v, side) < 0) s.orderFlat |= 8;
+    s.halfFlat = Godot.LengthSq(int2(3, 4)) / 2;
+    s.halfDeep = Godot.LengthSq(int3(1, 2, 2)) / 2;
     s.hashCell = Godot.Hash(int3(1, 2, 3));
     s.hashAt = Godot.Hash((w + float3(0, 1, 0)));
     s.hashZero = Godot.Hash(float3(0, 0, 0));

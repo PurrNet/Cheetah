@@ -1,7 +1,7 @@
 What a class's method hands out where the object is a list's element.
 
 ### OutOfElement
-public class Unit
+public class OutUnit
 {
     public int hp = 20;
     public void Hurt(int amount, out int dealt) { dealt = amount; hp -= dealt; }
@@ -9,7 +9,7 @@ public class Unit
 }
 public class It
 {
-    List<Unit> units = new List<Unit> { new Unit(), new Unit() }; Unit one = new Unit(); int total;
+    List<OutUnit> units = new List<OutUnit> { new OutUnit(), new OutUnit() }; OutUnit one = new OutUnit(); int total;
     void Run()
     {
         units[0].Hurt(3, out int dealt); total += dealt;

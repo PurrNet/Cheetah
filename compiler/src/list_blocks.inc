@@ -413,10 +413,36 @@ static void lb_usage(const loc at, const int form, const char *wrong)
     diag_note("write it like '%s'", list_forms[form].example);
 }
 
+// A list in an object of the match's: that object, by a name of its own. The block can put another where it was, and goes on
+// with the one it began with
+static expr *lb_held_object(const expr *list, stmts_of *before, const int depth)
+{
+    expr *const held = lb_copy(list), *part = held;
+    while ((part->kind == E_MEMBER || part->kind == E_INDEX) && !is_kept(part->object->type)) part = part->object;
+    if (part->kind != E_MEMBER && part->kind != E_INDEX) return NULL;
+    expr *const object = part->object;
+    if (object->kind == E_NAME && object->bind == BIND_LOCAL && !object->local->is_mut) return held;
+    sb name = {0};
+    sb_printf(&name, "purr_list%d", depth);
+    const str kept = {name.data, (int)name.len};
+    object->prechecked = true;
+    stmt *const local = lb_local(object->at, kept, object->type, object);
+    local->is_mut = false;
+    vec_push(*before, local);
+    part->object = lb_name(object->at, kept);
+    part->object->bind = BIND_LOCAL;
+    part->object->local = local;
+    part->object->type = local->type;
+    part->object->prechecked = true;
+    return held;
+}
+
 // The list as what's read again each round: each index on the way to it worked out once, and one that's no variable kept
-static expr *lb_held(expr *list, stmts_of *before, const int depth, const bool written)
+static expr *lb_held(const checker *c, expr *list, stmts_of *before, const int depth, const bool written)
 {
     if (list->bind == BIND_CONST || list->bind == BIND_ASSET) return lb_copy(list);
+    expr *const object = c->prog->objects && !copies_objects(c) ? lb_held_object(list, before, depth) : NULL;
+    if (object) return object;
     bool place = true;
     const expr *root = list;
     for (; root->kind == E_MEMBER || root->kind == E_INDEX; root = root->object) {
@@ -544,7 +570,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     // (Next().Fold(More(), ...) runs Next first, as its loop, which is below what it starts from, wouldn't)
     // (and a list that waits is there before the answer is, whose name a list method in it may have too: a wait keeps one of a name)
     const bool begins = expr_waits(e->object) || (form == LIST_FOLD && !lb_runs_nothing(e->args.items[0]));
-    expr *over = places || begins ? lb_held(e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
+    expr *over = places || begins ? lb_held(c, e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
 
     // The answer, before the first element
     type said = T_BOOL_;
@@ -583,12 +609,12 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_SELECT:
-        said = gives;
+        said = c->prog->objects ? kept_here(c, gives, PLACE_LOCAL, at) : gives;
         gives = list_of(c->prog, said);
         vec_push(all, lb_local(at, answer, gives, lb_expr(E_LIST, at)));
         break;
     case LIST_FOLD:
-        said = gives;
+        said = gives = kept_here(c, gives, PLACE_LOCAL, at);
         answer = e->args.items[1]->name; // The game's own name for it, which the block reads
         vec_push(all, lb_local(e->args.items[1]->at, answer, gives, e->args.items[0]));
         break;
@@ -649,7 +675,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         lb_flow f = {.c = c, .said = folds ? answer : (str){said_text.data, (int)said_text.len}, .returned = {returned_text.data, (int)returned_text.len}};
         lb_run(&f, own.items, own.count, &run);
         if (f.asks) vec_push(round, lb_local(at, f.returned, T_BOOL_, lb_bool(at, false)));
-        if (!folds) vec_push(round, lb_local(at, f.said, said, lb_expr(E_DEFAULT, at)));
+        if (!folds) vec_push(round, lb_local(e->block->at, f.said, said, lb_expr(E_DEFAULT, at)));
         for (int i = 0; i < run.count; i++) vec_push(round, run.items[i]);
         value = folds ? NULL : lb_name(at, f.said);
     }
@@ -717,7 +743,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         loop->step = lb_set(at, lb_name(at, place), lb_int(at, 1));
         loop->step->op = down ? T_MINUS_ASSIGN : T_PLUS_ASSIGN;
     } else {
-        loop = lb_stmt(S_FOREACH, at);
+        loop = lb_stmt(S_FOREACH, one->at); // (Each local is somewhere else: what it keeps is told by where, objects.h)
         loop->name = one->name;
         loop->name_at = one->at;
         loop->value = over;
@@ -748,4 +774,97 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     e->block = lb_block(at, &all);
     e->lhs = result;
     return diag_error_count() == errors ? gives : T_ERR;
+}
+
+// The checked expression `e`, a list, a map or an array nobody has a name for yet, whose elements are plain values: the
+// same with each an object in a store, as the type `want` has it (objects_check.inc)
+static type made_again(checker *c, expr *e, const type want)
+{
+    const loc at = e->at;
+    const type plain = e->type;
+    const int depth = ++c->list_blocks;
+    sb was_text = {0}, now_text = {0}, one_text = {0};
+    sb_printf(&was_text, "purr_was%d", depth);
+    sb_printf(&now_text, "purr_now%d", depth);
+    sb_printf(&one_text, "purr_one%d", depth);
+    const str was = str_from(was_text.data), now = str_from(now_text.data), one = str_from(one_text.data);
+    expr *held = NEW(expr);
+    *held = *e;
+    moved_expr(c, e, held);
+    held->prechecked = true;
+    stmts_of all = {0}, round = {0};
+    vec_push(all, lb_local(at, was, plain, held));
+    vec_push(all, lb_local(at, now, want, lb_expr(E_DEFAULT, at)));
+    stmt *loop;
+    if (plain.kind == TY_ARRAY) {
+        loop = lb_stmt(S_FOR, at);
+        loop->init = lb_local(at, one, T_INT_, lb_int(at, 0));
+        loop->init->loop_var = true;
+        loop->cond = lb_binary(at, T_LT, lb_name(at, one), lb_int(at, plain.decl->array_length));
+        loop->step = lb_set(at, lb_name(at, one), lb_int(at, 1));
+        loop->step->op = T_PLUS_ASSIGN;
+        expr *value = lb_at(at, lb_name(at, was), one);
+        value->taken = true;
+        vec_push(round, lb_set(at, lb_at(at, lb_name(at, now), one), value));
+    } else {
+        loop = lb_stmt(S_FOREACH, at);
+        loop->name = one;
+        loop->name_at = at;
+        loop->typed = loop->names_same = true; // (Its name is no developer's)
+        loop->value = lb_name(at, was);
+        expr *value = lb_name(at, one);
+        if (plain.kind == TY_MAP) {
+            expr *key = lb_expr(E_MEMBER, at), *part = lb_expr(E_MEMBER, at), *place = lb_expr(E_INDEX, at);
+            key->object = lb_name(at, one);
+            key->member = str_from("key");
+            part->object = value;
+            part->member = str_from("value");
+            part->taken = true;
+            place->object = lb_name(at, now);
+            place->lhs = key;
+            vec_push(round, lb_set(at, place, part));
+        } else {
+            value->taken = true;
+            vec_push(round, lb_call(at, lb_name(at, now), "Add", value));
+        }
+    }
+    loop->then_stmt = lb_block(at, &round);
+    vec_push(all, loop);
+    push_scope(c);
+    const int errors = diag_error_count();
+    for (int i = 0; i < all.count; i++) check_stmt(c, all.items[i]);
+    expr *result = lb_name(at, now);
+    check_expr_any(c, result);
+    pop_scope(c);
+    c->list_blocks--;
+    memset(e, 0, sizeof *e);
+    *e = *lb_expr(E_BLOCK, at);
+    e->end = held->end;
+    e->block = lb_block(at, &all);
+    given_take_outs(held, e->block); // (The code after the line names them)
+    e->lhs = result;
+    e->prechecked = true;
+    return e->type = diag_error_count() == errors ? want : T_ERR;
+}
+
+// `purr_value { ...; return count; }`: a front end's own lines, where what they leave is read. They run in their turn in
+// the line, as a list method's loop does, so a front end never asks what may run before what. The `return` is the last.
+static type check_value_block(checker *c, expr *e)
+{
+    stmt *last = e->block->stmts.count ? e->block->stmts.items[e->block->stmts.count - 1] : NULL;
+    if (!last || last->kind != S_RETURN || !last->value) {
+        diag_error_purr(e->at, "a 'purr_value' ends with the 'return' of its value");
+        e->lhs = lb_expr(E_DEFAULT, e->at);
+        return T_ERR;
+    }
+    e->lhs = last->value;
+    e->own_lines = true;
+    e->block->stmts.count--;
+    const int unused = c->unused.count;
+    push_scope(c);
+    for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
+    const type gives = check_expr(c, e->lhs);
+    pop_scope(c);
+    c->unused.count = unused; // A local of these lines that nothing reads is none the developer could take out
+    return gives;
 }

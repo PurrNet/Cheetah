@@ -119,6 +119,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void Rebind() { Purr::OnlySimulated(TEXT("Rebind")); }
 
+	/** What a curve of the animations comes to now, through blends and layers, as an Anim Instance's Get Curve Value. 0 where nothing that plays has it. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Animator")
+	float GetCurveValue(FName Curve) const;
+
 	/** As the Animation Blueprint names it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Animator")
 	FString GetCurrentStateName(int32 Layer = 0) const;
@@ -241,10 +245,12 @@ private:
 	friend class FPurrAnimators;
 	friend class UPurrAnimInstance;
 	friend struct FPurrAnimInstanceProxy;
+	bool IsDrawn() const;                           // Else its mesh leaves its bones as they are, and no pose is made for them
 	void Show(TSharedPtr<Purr::FAnimatorShown> Is); // The match's, this frame
 	void Hear(FAnimNotifyQueue& Queue);             // The notifies its animations went past since the last frame
 
 	TSharedPtr<Purr::FAnimatorShown> Shown; // Null until the match shows it
+	FString Blueprint;                      // The Animation Blueprint in whose place the match's pose is
 	mutable TWeakObjectPtr<USkeletalMeshComponent> Playing;
 	UPROPERTY(Transient)
 	TMap<int32, TObjectPtr<UAnimSequenceBase>> Sequences; // Those shown so far, by their hash

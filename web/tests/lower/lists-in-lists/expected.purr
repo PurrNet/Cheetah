@@ -1,0 +1,230 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "lists-in-lists";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Board
+{
+    List<List<int>> cells;
+    List<List<bool>> seen;
+    List<List<Piece>> hands = [default, default];
+    List<List<float>> heights = [[1.0, 2.0], [3.0]];
+    int turn;
+    string said;
+}
+
+int Board_next() given (mut Board purrSelf)
+{
+    purrSelf.turn += 1;
+    return purrSelf.turn % 2;
+}
+
+int Board_at(float x, float y) given (Board purrSelf)
+{
+    return (((int(Math.Floor(y)) >= 0 && int(Math.Floor(y)) < purrSelf.cells.count) ? ((int(Math.Floor(x)) >= 0 && int(Math.Floor(x)) < purrSelf.cells[int(Math.Floor(y))].count) ? purrSelf.cells[int(Math.Floor(y))][int(Math.Floor(x))] : null) : null) ?? -1);
+}
+
+int Board_fill() given (mut Board purrSelf)
+{
+    mut List<List<float>> open = [[0.0, 0.0]];
+    mut int size = 0;
+    while (open.count > 0)
+    {
+        mut List<float> given1 = default;
+        given1 = open[open.count - 1];
+        open.RemoveAt(open.count - 1);
+        float x = given1[0];
+        float y = given1[1];
+        if (Board_at(x, y) != 5)
+        {
+            continue;
+        }
+        purrSelf.cells[int(y)][int(x)] = -1;
+        size += 1;
+        foreach (var given2 in purrConst_AROUND())
+        {
+            float dx = given2[0];
+            float dy = given2[1];
+            open.Add([x + dx, y + dy]);
+        }
+    }
+    return size;
+}
+
+event(EarlySpawned) Board_start(with Main)
+{
+    Board_spawn(Spawn(Board { hands = default, heights = default }, Transform));
+}
+
+event(Spawned) Board_play(mut Board purrSelf)
+{
+    purrSelf.cells[1][2] = 3;
+    purrSelf.cells[0][0] += 4;
+    purrSelf.cells[1].Add(7);
+    purrSelf.cells.Add([5, 6]);
+    purrSelf.hands[0].Add(Piece { kind = 1, hp = 3 });
+    purrSelf.hands[0][0].hp -= 1;
+    purrSelf.heights[1].Add(0.5);
+    purrSelf.cells[2].Add(8);
+    foreach (var cells in purrSelf.cells)
+    {
+        foreach (var cell in cells)
+        {
+            purrSelf.turn += cell;
+        }
+    }
+    foreach (var given3 in purrSelf.cells)
+    {
+        int first = given3[0];
+        var second = (given3.count > 1) ? given3[1] : null;
+        purrSelf.turn += first * ((second ?? 1));
+    }
+    int purrAt6 = Board_next();
+    purrSelf.cells[purrAt6].RemoveAt(purrSelf.cells[purrAt6].count - 1);
+    int purrAt8 = Board_next();
+    purrSelf.cells[purrAt8].Add(Board_next());
+    mut float i = 1.0;
+    int purrAt10 = int(i);
+    var was = purrAt<int>(int(--i), purrSelf.cells[purrAt10]);
+    int purrAt11 = Board_next() + 5;
+    int width = ((purrAt11 >= 0 && purrAt11 < purrSelf.cells.count) ? purrSelf.cells[purrAt11].count : 0);
+    purrSelf.said = "" + ((was != null ? $"{was!}" : "undefined")) + " " + (width) + " " + (Board_at(1.5, 0.5)) + " " + (purrJoinText(",", purrFlat<int>(purrSelf.cells).Select<string>(purrItem) { return "" + (purrItem); })) + " " + (purrJoinText(",", purrSelf.seen.Select<int>(r) { return r.count; }.Select<string>(purrItem) { return "" + (purrItem); }));
+    List<List<int>> next = purrSelf.cells.Select<List<int>>(r) { return r.Select<int>(v) { return v + 1; }; };
+    purrSelf.cells = next;
+    purrSelf.cells.Sort(a, b) { return a.count < b.count; }
+    int purrAt13 = Board_next();
+    purrSelf.cells[purrAt13].Add(5);
+    purrSelf.cells[purrAt13].Add(6);
+    mut List<int> purrPicks15 = purrPlaces(purrSelf.cells.count);
+    purrPicks15.Sort(purrAt16, purrAt17) { return purrSelf.cells[purrAt16][0] < purrSelf.cells[purrAt17][0]; }
+    int purrAt18 = 0 < purrPicks15.count ? purrPicks15[0] : -1;
+    purrSelf.said += " " + (purrJoinText(",", purrSelf.cells[purrAt18].Select<string>(purrItem) { return "" + (purrItem); }));
+    purrSelf.turn = Board_fill();
+}
+
+void Board_constructor() given (mut Board purrSelf)
+{
+    purrSelf.cells = purrConst_LEVEL().Select<List<int>>(row) { return purrInts(row); };
+    purrSelf.seen = purrPlaces(2).Select<List<bool>>(purrUnused1) { return purrPlaces(3).Select<bool>(purrUnused2) { return false; }; };
+    purrSelf.hands = [default, default];
+    purrSelf.heights = [[1.0, 2.0], [3.0]];
+    purrSelf.turn = 0;
+    purrSelf.said = "";
+}
+
+T? purrAt<T>(int at, List<T> list) { return at >= 0 && at < list.count ? list[at] : null; }
+
+/// The items of every list in `lists`, in one.
+List<purrItem> purrFlat<purrItem>(List<List<purrItem>> lists)
+{
+    mut List<purrItem> all = [];
+    foreach (List<purrItem> one in lists) foreach (purrItem item in one) all.Add(item);
+    return all;
+}
+
+/// A list of numbers that are all whole.
+List<int> purrInts(List<float> all)
+{
+    mut List<int> ints = [];
+    foreach (var item in all) ints.Add(int(item));
+    return ints;
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// 0, 1 and on to count - 1, as TypeScript's Array(count).keys().
+List<int> purrPlaces(int count)
+{
+    mut List<int> all = [];
+    for (mut int i = 0; i < count; i++) all.Add(i);
+    return all;
+}
+
+Entity<Board> Board_spawn(Entity<Board> purrMade)
+{
+    Board_constructor() at purrMade;
+    return purrMade;
+}
+
+List<List<float>> purrConst_AROUND()
+{
+    return [purrConst_AROUND_0, purrConst_AROUND_1, purrConst_AROUND_2, purrConst_AROUND_3];
+}
+
+const List<float> purrConst_AROUND_0 = [1.0, 0.0];
+
+const List<float> purrConst_AROUND_1 = [-1.0, 0.0];
+
+const List<float> purrConst_AROUND_2 = [0.0, 1.0];
+
+const List<float> purrConst_AROUND_3 = [0.0, -1.0];
+
+List<float> purrConst_AROUND_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_AROUND_0,
+        1 => purrConst_AROUND_1,
+        2 => purrConst_AROUND_2,
+        3 => purrConst_AROUND_3,
+        _ => default
+    };
+}
+
+float purrConst_AROUND_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_AROUND_0[j],
+        1 => purrConst_AROUND_1[j],
+        2 => purrConst_AROUND_2[j],
+        3 => purrConst_AROUND_3[j],
+        _ => 0.0
+    };
+}
+
+List<List<float>> purrConst_LEVEL()
+{
+    return [purrConst_LEVEL_0, purrConst_LEVEL_1];
+}
+
+const List<float> purrConst_LEVEL_0 = [1.0, 0.0, 1.0];
+
+const List<float> purrConst_LEVEL_1 = [0.0, 2.0, 0.0];
+
+List<float> purrConst_LEVEL_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_LEVEL_0,
+        1 => purrConst_LEVEL_1,
+        _ => default
+    };
+}
+
+float purrConst_LEVEL_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_LEVEL_0[j],
+        1 => purrConst_LEVEL_1[j],
+        _ => 0.0
+    };
+}
+
+struct Piece
+{
+    int kind;
+    int hp;
+}

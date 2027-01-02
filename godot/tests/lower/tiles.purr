@@ -79,8 +79,8 @@ system Digger__step(mut Digger digger, mut Box2D.Body body, mut Godot.Character2
 [Each]
 event(PlayerJoined e) Digger__opened(Digger digger, mut World world)
 {
-    mut Entity node__59_8 = digger.floors[Godot.At(Digger_next(), digger.floors.count)];
-    world.Edit<Godot.TileMapLayer>(node__59_8, edited) { edited.enabled = Digger_next() > 0; }
+    mut Entity into__59_8 = digger.floors[Godot.At(Digger_next(), digger.floors.count)];
+    world.Edit<Godot.TileMapLayer>(into__59_8, edited) { edited.enabled = Digger_next() > 0; }
 }
 
 int Digger_next() given (mut Digger digger)
@@ -102,6 +102,9 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
     physics.gravity = float2(0.0, 980.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box2D.Mix.Minimum;
+    physics.bounceMix = Box2D.Mix.Added;
+    physics.keepsSpeed = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;
@@ -152,3 +155,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

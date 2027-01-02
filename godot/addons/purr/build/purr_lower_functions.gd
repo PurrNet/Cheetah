@@ -43,7 +43,7 @@ func prepare(lower: PurrLower, scripts: Array) -> bool:
 				if not f.read or not _keeps(f.body):
 					continue
 				_f = f
-				_again = PurrLowerData._set_again(f.body)
+				_again = _set_again(f.body)
 				var types := {}
 				for p in f.params:
 					types[p.name] = p.type if p.type != "" or p.get("default") == null else PurrGDParser._literal_type(p.default)
@@ -51,6 +51,20 @@ func prepare(lower: PurrLower, scripts: Array) -> bool:
 			holder.funcs.append_array(_made)
 	_lower = null
 	return lower.errors.size() == had
+
+
+# The names a function sets after it declares them
+static func _set_again(at: Variant, out := {}) -> Dictionary:
+	if at is Array:
+		for one in at:
+			_set_again(one, out)
+	elif at is Dictionary:
+		if at.get("k", "") == "assign" and at.target.k == "name":
+			out[at.target.id] = true
+		for one in at.values():
+			if one is Array or one is Dictionary:
+				_set_again(one, out)
+	return out
 
 
 func _err(at: Dictionary, message: String) -> void:

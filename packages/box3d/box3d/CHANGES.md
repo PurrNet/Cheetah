@@ -11,6 +11,54 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### A body whose center of mass moves (2027-01-02)
+
+A body's linear velocity is its center of mass's. Where the center moves (a shape comes, goes or is another size, or the
+mass is set), upstream gives a spinning body the speed of the point that's the center now, `v + w x d`. So a body given a
+speed and a spin as it's made goes another way once its shapes are on it. PhysX (Unity 6000.0.85f2) and Jolt (Godot 4.7.2)
+leave its velocity as it is, whatever moves the center, and so does this.
+
+- **`b3UpdateBodyMassData`** and **`b3Body_SetMassData`** (`body.c`) move the center and no more.
+- A kinematic body that's made dynamic goes by its center from then on and had gone by its place. Where its speed is the one it
+  was sent at, the package turns the one into the other (`sync_body`, `../bridge.c`).
+
+What it must keep: a body that doesn't spin, or whose center stays, has the same bits. `purr_box3d_lopsided` and
+`purr_box3d_sent` hold it.
+
+### Bodies whose surface goes while they stay (2026-12-31)
+
+Upstream's own conveyor belt is `b3SurfaceMaterial::tangentVelocity`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's
+speeds in the world, about its place, which a turntable needs too, and code sets them from one tick to the next.
+
+- **`b3World_MoveBelts( worldId, belts, count )`** (`box3d.h`, `physics_world.c`) says which bodies are belts in the next step, and in
+  no other: `b3Belt` (`types.h`) is a body, one of its shapes or all, and the two speeds. None of the world's state: no image has it.
+- **`b3LayBelts`** (`solver.c`) gives each a `b3BodyState` of its own behind those of the awake bodies, with the body's speed and the
+  belt's. A contact of one is prepared with that state's index (`b3ContactState`, `contact_solver.c` and `contact_solver_wide.inl`) in
+  place of its body's, so the solve itself is untouched. Its mass is none there, so nothing writes it.
+- **`b3IntegratePositionsTask`** has the state of a belt that moves itself go as far as its body does, and no further: a speed
+  along the contact's normal throws nothing, as with Jolt.
+
+What it must keep: a step with no belts has the same bits, and what it costs is a count that's 0. `purr_box3d_belts` holds it.
+
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, go by the one of the two whose way ranks higher, and mix those that say nothing in a way of their own.
+
+- **`b3SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b3MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes the place of the struct's named padding, so no struct is larger.
+- **`b3MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b3Shape_SetMixing`** and `b3Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step, which a contact at rest would otherwise reuse (`b3_relativeTransformValid`). It sets every material the shape has.
+
+- **`b3World_SetMixing`** says it for every shape whose own is 0, and `b3World_GetMixing` what it was told. Another way wakes every
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+
+What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
+same bits, and its images the same bytes. `purr_box3d_mixing` holds every two ways, in a world of each, to what a sliding and a
+falling body need, across images and changes as a match runs.
+
 ### What a joint says it holds (2026-12-30)
 
 `b3Joint_GetConstraintForce`, `b3Joint_GetConstraintTorque` and the start of a wheel's solve, as upstream repaired them in
@@ -315,19 +363,38 @@ writer still goes by `setsTouched`.
 Held bodies (2026-11-04): `b3World_HoldBodies` and `b3World_IsHolding`
 (`box3d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b3TrySleepIsland`, which
-says what it writes), and it and each sleeping set of given bodies alone is
-marked `held` (`b3SolverSet`, in the solver sets' array, which every resident
-commit marks). `b3World.holding` says the world has any, until its resident
-pages or an image (`world_snapshot.c`) restore one that holds nothing; neither
-flag is in an image. While the world holds bodies, `b3LinkContact`
-(`island.c`) takes a contact that starts touching a held body as one with a
-static body, without waking its set or merging its island, in the awake body's
-island alone: the solver already takes a body that isn't awake as one with no
-mass (`b3DecodeAwakeIndex`). `b3TrySleepIsland` leaves an island that touches a
-held body awake. `b3SplitIsland` connects only the base island's own bodies,
-and gives a contact the awake body's island, where upstream took any body with
-an island: the same for a world that holds nothing.
+given body falls asleep in a set marked `held` (`b3SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b3SleepIsland`,
+what `b3TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b3PartHeld`).
+Which are left awake for what they do to the others is `b3KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B3_REACH_LEAST` and `B3_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.) Neither flag
+is in an image, and `b3World.holding` says the world has any, until its
+resident pages or an image (`world_snapshot.c`) restore one that holds nothing.
+Waking a set (`b3WakeSolverSet`) links anew the contacts its bodies have with
+ones that were awake, which are in the awake one's island alone and in a color
+that took this one as static; and `heldWoke` then says there's something to
+hold again, before which the sets that awake islands touch are woken
+(`b3WakeTouched`), so a contact is never between two sleeping sets. While the
+world holds bodies, `b3LinkContact` (`island.c`) takes a contact that starts
+touching a held body as one with a static body, without waking its set or
+merging its island, in the awake body's island alone: the solver already takes
+a body that isn't awake as one with no mass (`b3DecodeAwakeIndex`).
+What is for the whole world leaves a held set asleep (2027-01-01): sleeping
+turned off (`b3World_EnableSleeping`) and another way to mix
+(`b3World_SetMixing`). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b3RelinkHeldJoints`), and it wakes when the other is turned off
+(`b3Body_Disable`). A held set that a joint makes one with a sleeping set that isn't held is held no more
+(`b3MergeSolverSets`). What else wakes one, as a floor turned off does, has the
+bridge give the far bodies again in that step.
+`b3TrySleepIsland` leaves an island that touches a held body awake.
+`b3SplitIsland` connects only the base island's own bodies, and gives a contact
+the awake body's island, where upstream took any body with an island: the same
+for a world that holds nothing.
 
 Hull limits (2026-10-25): `b3CreateHull` (`hull.c`) builds a hull again with a
 smaller vertex budget when the one it built has more faces or half edges than
@@ -446,6 +513,19 @@ needed: two runs of one tick can have different local pages.
   keeps the scratch this process has after every step, so restoring old
   pages doesn't restore old system allocations. A build taking over an arena
   makes scratch of its own and supplies its own callbacks.
+- **A state can go to another arena (2026-12-31).** A client that predicts
+  has a state at each end of what it guesses, and each stays in an arena of
+  its own (`purr/resident.h`, Several arenas of a kind). They have the one
+  world slot: turning to another arena is `b3World_StructLoad` and
+  `b3World_Relink`, with the same scratch. Where a page restored into an
+  arena was made in another, `b3World_Rebase` (`world_snapshot.c`) sets every
+  pointer of the state's to the same place in its copy: a new field of the
+  state's that is a pointer goes there too. It comes before
+  `b3World_Relink`, which writes to the workers' contexts by them. A released
+  block's link in `block_allocator.c` is the distance to the next one
+  (`b3NextFree`), so the lists needn't be walked. `b3World_Abandon`
+  (`physics_world.c`) empties the slot and leaves the state's memory as it
+  is, where `b3DestroyWorld` frees each block of it.
 - **`world_snapshot.c`: `b3World_TouchChanged` reuses the image writer's
   marks.** It marks the bodies, shapes and contacts that may have changed,
   with their materials and manifolds, and the other arrays that may have

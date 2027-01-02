@@ -87,7 +87,7 @@ public class It
     }
 }
 
-### LoopArrayCopiedFirst: refused PCS0550
+### LoopArrayCopiedFirst
 public class It
 {
     int[] a = new int[3];
@@ -186,5 +186,21 @@ public class It
         Fill(); sum = 0; foreach (int x in a.Where(x => x > 1)) { a[2] = 50; sum += x; } Say($"{sum}");
         Fill(); sum = 0; foreach (int x in a.Select(x => x * 2)) { a[2] = 50; sum += x; } Say($"{sum}");
         Fill(); sum = 0; foreach (int x in a.Reverse()) { a[0] = 50; sum += x; } Say($"{sum}");
+    }
+}
+
+### LoopCopiedMore
+public class It
+{
+    int[] a = { 1, 2, 3 };
+    List<int> l = new List<int> { 4, 5 };
+
+    void Set(int[] all) { all[2] = 9; }
+    void Run()
+    {
+        int sum = 0; foreach (int x in a.ToArray()) { a[2] = 50; sum += x; } Say($"{sum} {a[2]}");
+        sum = 0; foreach (int x in l.ToArray()) { l.Add(x); sum += x; } Say($"{sum} {l.Count}");
+        sum = 0; foreach (int x in a.ToList()) { Set(a); sum += x; } Say($"{sum} {a[2]}");
+        int[] mine = a; sum = 0; foreach (int x in mine.ToArray()) { a[1] = 70; sum += x; } Say($"{sum} {mine[1]}");
     }
 }

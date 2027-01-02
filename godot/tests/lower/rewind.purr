@@ -16,22 +16,22 @@ component Marksman
 system Marksman__step(mut Marksman marksman, mut Box3D.Body body, Box3D.Physics physics, ViewTime viewTime)
 {
     body.rewind = true;
-    bool space_ok = physics.Rewind(viewTime, out var space);
-    if (!space_ok)
+    bool space__ok = physics.Rewind(viewTime, out var space);
+    if (!space__ok)
     {
         return;
     }
-    bool shot_found = space.Raycast(body.position, body.position + float3(0, 0, -1) * 10.0, out var shot);
-    if (shot_found)
+    bool shot__found = space.Raycast(body.position, body.position + float3(0, 0, -1) * 10.0, out var shot);
+    if (shot__found)
     {
         marksman.hit_y = shot.point.y;
         marksman.seen = shot.entity;
     }
-    mut float hull_radius = 0.5;
-    hull_radius = 1.5;
+    mut float hull__radius = 0.5;
+    hull__radius = 1.5;
     float3 around__at = body.position;
     quaternion around__rot = body.rotation;
-    space.Overlap(Box3D.Sphere { radius = hull_radius }, around__at, around__rot, out mut var crowd, false);
+    space.Overlap(Box3D.Sphere { radius = hull__radius }, around__at, around__rot, out mut var crowd, false);
     crowd.Remove(this);
     if ((crowd.count > 0))
     {
@@ -41,9 +41,9 @@ system Marksman__step(mut Marksman marksman, mut Box3D.Body body, Box3D.Physics 
         }
     }
     float3 fall__at = body.position;
-    bool moved_hit = space.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var moved_cast, body, false, true);
-    float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
-    marksman.drop = moved_fraction * 4.0;
+    bool moved__hit = space.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var moved__cast, body, false, true);
+    float moved__fraction = moved__hit ? moved__cast.fraction : 1.0;
+    marksman.drop = moved__fraction * 4.0;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
@@ -51,6 +51,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -62,3 +64,5 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

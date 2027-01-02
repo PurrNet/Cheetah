@@ -1,5 +1,6 @@
 ## What a script's own frame code sees of its data classes: real objects of them, with the match's values, in a list, a
-## dictionary, a variable that holds none at times, and another data class; and a view handed one.
+## dictionary, a variable that holds none at times, and another data class; and a view handed one. And what a view block can have
+## in it.
 ##   godot --headless --fixed-fps 120 --path <project> --script res://tests/data/play.gd -- [rows]
 ## `rows`: the runner's GDScript writes the fields, as it does on the web.
 extends SceneTree
@@ -10,6 +11,7 @@ var runner: PurrRunner
 var kept: Object    # the slot a view might hold on to
 var empty := 0
 var full := 0
+var glided := 0     # the frames that showed the slot worn between two ticks
 var frames := 0
 var claimed := false
 
@@ -36,7 +38,7 @@ func _process(_delta: float) -> bool:
 		return false
 	frames += 1
 	if frames > 600:
-		return _fail("only %d frames had a slot in the hand, and %d none" % [full, empty])
+		return _fail("only %d frames had a slot in the hand, %d none, and %d one between two ticks" % [full, empty, glided])
 	var pack: DataPack = current_scene.get_node("Pack")
 	var t := pack.ticks
 	if pack.slots.size() != (3 if t < 30 else 2) or pack.slots.any(func(s): return not s is DataPack.Slot):
@@ -72,8 +74,21 @@ func _process(_delta: float) -> bool:
 	# A field's numbers glide from one tick to the next, as every float's do
 	if pack.zone.position.x < t - 1 or pack.zone.position.x > t or pack.zone.size != Vector2(3, 4) or pack.cells != Rect2i(1, 2, 3, t):
 		return _fail("tick %d: zone is %s, and cells %s" % [t, pack.zone, pack.cells])
-	if pack.rooms != [room] or slot.room != room or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
-		return _fail("tick %d: rooms is %s, a slot's room %s, and plots %s" % [t, pack.rooms, slot.room, pack.plots])
+	# ...and those of a data class that a field holds, from what the field showed the tick before: at tick 30 that's
+	# another one's
+	var high := t if t < 30 else t - 29
+	var was := t - 1 if t <= 30 else t - 30
+	for one: DataPack.Slot in [pack.worn, pack.pouch.best]:
+		if one.item != slot.item or one.at.y < mini(was, high) or one.at.y > maxi(was, high) or not _between(one.room, AABB(Vector3(t - 1, 1, 2), room.size), room):
+			return _fail("tick %d: the slot worn is %s" % [t, inst_to_dict(one)])
+	glided += 1 if absf(pack.worn.at.y - roundf(pack.worn.at.y)) > 0.1 and absf(pack.pouch.best.at.y - roundf(pack.pouch.best.at.y)) > 0.1 else 0
+	# In an array each number is the last tick's, however deep, though it's the same slot. So it is in a field that can be
+	# null
+	for one: DataPack.Slot in [slot, pack.bags[0].best, pack.maybe]:
+		if one.item != slot.item or one.at.y != high or one.room != room:
+			return _fail("tick %d: a slot in an array, or in a field that can be null, is %s" % [t, inst_to_dict(one)])
+	if pack.rooms != [room] or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
+		return _fail("tick %d: rooms is %s, and plots %s" % [t, pack.rooms, pack.plots])
 	if pack._seen != "%s %s" % [room, Vector2(t + 3, 6)]:
 		return _fail("tick %d: the view was handed \"%s\"" % [t, pack._seen])
 	if not claimed:
@@ -88,16 +103,54 @@ func _process(_delta: float) -> bool:
 	var wrong := _nobody(current_scene.get_node("Nobody"))
 	if wrong != "":
 		return _fail("tick %d: %s" % [t, wrong])
-	if empty < 30 or full < 30 or t < 45 or land._said == "" or not told:
+	if empty < 30 or full < 30 or glided < 10 or t < 45 or land._said == "" or not told:
 		return false
 	if land._said != WORKED:
 		return _fail("the workers' data classes came back as\n  %s\nand not\n  %s" % [land._said, WORKED])
+	var got: Dictionary = current_scene.get_node("Blocks")._got
+	if got != BLOCKS:
+		return _fail("the view blocks got\n  %s\nand not\n  %s" % [got, BLOCKS])
+	if current_scene.get_node("Blocks/Part")._got != "Part of Blocks":
+		return _fail("a component's view block got `%s` and not `Part of Blocks`" % current_scene.get_node("Blocks/Part")._got)
+	# In a project with GDScript's warnings as errors too, which its parser knows a frame later
+	strict += 1
+	if strict == 1:
+		ProjectSettings.set_setting("debug/gdscript/warnings/untyped_declaration", 2)
+	if strict < 3:
+		return false
+	if not _others_shown():
+		return _fail("a view that can't be compiled took the others with it")
 	print("data classes shown: %d ticks, by %s" % [t, "the extension" if runner._shown_here else "GDScript"])
 	quit(0)
 	return true
 
 
 var told := false   # each kind of this machine's code was handed a player and nobody
+
+
+var strict := 0   # the frames since warnings are errors
+
+
+# What blocks.gd's view blocks get
+const BLOCKS := {"nodes": ["3 left", false, false], "values": [2, 3, 0.5, 7.5, 0.5, 4, 0.25], "mood": "CHASE, was REST", "bound": 6, "lambdas": [[3, 6], 21, 9, -1, 3], "small": 3,
+	"parameters": [[-3, 1, 2], [8, -8], [9, 3, 6]], "size": 5, "most": [4, 2], "loud": [0.25, 0.0, ["not what `log(1.0)` calls"], "6"], "says": ["two\n\tlines", ["3", "1", "2"], &"root", Node.PROCESS_MODE_ALWAYS], "tween": Vector3.UP}
+
+
+# Whether a view still shows beside one that can't be compiled. The game has none of its own after it
+func _others_shown() -> bool:
+	Engine.print_error_messages = false
+	runner._load_views({"Bad": {"fn": "v0", "params": [], "body": "var n: _None = 1"}, "Good": {"fn": "v1", "params": ["a0"], "body": "Engine.set_meta(&\"shown\", a0)"}})
+	Engine.print_error_messages = true
+	runner._run_view("Bad", {}, true, false)
+	runner._run_view("Good", {"a0": 7}, true, false)
+	return Engine.get_meta(&"shown", 0) == 7
+
+
+# Each number of `one` from `was` to `now`
+func _between(one: AABB, was: AABB, now: AABB) -> bool:
+	var low := AABB(was.position.min(now.position), was.size.min(now.size))
+	var high := AABB(was.position.max(now.position), was.size.max(now.size))
+	return one.position.clamp(low.position, high.position) == one.position and one.size.clamp(low.size, high.size) == one.size
 
 
 # What this machine's code reads where the match has nobody: the number the script has for it. What's wrong, "" for nothing

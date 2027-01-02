@@ -1,0 +1,68 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Gun
+{
+    int hits = 0;
+    float far = 0.0;
+}
+
+[Tick]
+system Gun__step(mut Gun gun, Box3D.Body body, Box3D.Physics physics)
+{
+    float3 ray_from = body.position;
+    float3 ray_to = ray_from + float3(0, 1, 0);
+    float3 ray__from = ray_from;
+    float3 ray__to = ray_to;
+    bool hit__found = physics.Raycast(ray__from, ray__to, out var hit);
+    bool hit_found = hit__found;
+    if (hit_found)
+    {
+        gun.hits += 1;
+        gun.far = Math.Distance(ray_from, hit.point);
+    }
+    float ball_radius = 2.0;
+    mut float ball__radius = 0.5;
+    ball__radius = ball_radius;
+    float3 query__at = body.position;
+    quaternion query__rot = body.rotation;
+    bool moved__hit = physics.Cast(Box3D.Sphere { radius = ball__radius }, query__at, query__rot, query__at + float3(0, 1, 0), out var moved__cast, default, false, true);
+    float moved__fraction = moved__hit ? moved__cast.fraction : 1.0;
+    float moved_fraction = moved__fraction;
+    gun.far += moved_fraction;
+}
+
+[Tick]
+system Gun__look(mut Gun gun, Box3D.Physics physics, ViewTime viewTime)
+{
+    bool past__ok = physics.Rewind(viewTime, out var past);
+    bool past_ok = past__ok;
+    if (past_ok)
+    {
+        gun.hits += 1;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

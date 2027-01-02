@@ -71,10 +71,10 @@ func connect_(node: Node3D, from: String, to: String, settings := {}) -> void:
 
 
 # [purr's exit code, what it said] of the object's animator baked
-func baked(d: Dictionary, uses := [], events := [], host := "godot") -> Array:
+func baked(d: Dictionary, uses := [], events := [], host := "godot", all := [d]) -> Array:
 	var folder := "user://animator_bake"
 	DirAccess.make_dir_recursive_absolute(folder)
-	check(PurrBuildAnimator.write([d], folder, host, [{"controller": d.purr_name, "classes": ["Guard"]}], uses, events) == "", "the bake's files are written")
+	check(PurrBuildAnimator.write(all, folder, host, [{"controller": d.purr_name, "classes": ["Guard"]}], uses, events) == "", "the bake's files are written")
 	var out := []
 	var code := OS.execute(OS.get_environment("PURR"), ["bake", ProjectSettings.globalize_path(folder.path_join(PurrBuildAnimator.FILE))], out, true)
 	return [code, "".join(out)]
@@ -89,6 +89,72 @@ func faults(node: Node3D, code: String, words: Array) -> void:
 	node.free()
 
 
+# Those of one name that share an AnimationTree have a controller each where they differ, and one where they don't
+func one_tree_of_many() -> void:
+	var space := AnimationNodeBlendSpace1D.new()
+	space.callv("add_blend_point", [plays("walk"), 0.0, -1] + (["walk"] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
+	var first := object({"Move": space}, {"walk": animation(1.0)})
+	var others := [object({}, {"walk": animation(1.0)}), object({}, {"walk": animation(2.0)}), object({}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "speed"}}), object({}, {"walk": animation(2.0)})]
+	for it: Node3D in others:
+		(it.get_child(2) as AnimationTree).tree_root = (first.get_child(2) as AnimationTree).tree_root
+	var taken := {}
+	var made := ([first] + others).map(func(it: Node3D) -> Dictionary: return PurrBuildAnimator.apart(PurrBuildAnimator.describe(it), taken))
+	var names := made.map(func(d: Dictionary) -> String: return d.purr_name)
+	var one: String = names[0]
+	check(names == [one, one, one + "_2", one + "_3", one + "_2"], "a controller for each kind of them: %s" % [names])
+	check(PurrBuildAnimator.component_expr(made[2]) == "Animator.Animated { controller = Animator.Controller.%s_2 }" % one, "each plays its own: " + PurrBuildAnimator.component_expr(made[2]))
+	var got := baked(made[2], [], [], "godot", taken.values())
+	check(got[0] == 0 and got[1].count("length = 2") == 1 and got[1].count("length = 1") == 2, "purr takes all three: " + got[1])
+	for it: Node3D in [first] + others:
+		it.free()
+
+
+func line(nodes: Array, settings := {}) -> AnimationNodeBlendSpace1D:
+	var space := AnimationNodeBlendSpace1D.new()
+	for i in nodes.size():
+		space.callv("add_blend_point", [nodes[i], float(i), -1] + ([str(i)] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
+	for s: String in settings:
+		space.set(s, settings[s])
+	return space
+
+
+# How a blend space's animations go on in the match, by its settings. Nothing says so where they're always as far through as
+# each other (tests/spaces/ plays them beside Godot's own)
+func how_spaces_go() -> void:
+	var old := not "sync_mode" in AnimationNodeBlendSpace1D.new()
+	var reads := "First" if old else "Last"
+	var none := {"sync": false} if old else {"sync_mode": 0}
+	var on := {"sync": true} if old else {"sync_mode": 1}
+	var all := [   # Its settings, how long its second animation is, and how they go on
+		[none, 1.0, {"kind": "Blend1D", "goes": "Between" if old else "Shown", "reads": reads}],
+		[on, 1.0, {"kind": "Blend1D"}],
+		[on, 0.5, {"kind": "Blend1D", "goes": "All", "reads": reads}],
+		[none.merged({"blend_mode": 1}), 1.0, {"kind": "Nearest", "goes": "Shown", "reads": reads}.merged({"carries": "Seconds"} if old else {})],
+		[on.merged({"blend_mode": 1}), 1.0, {"kind": "Nearest"}],
+		[on.merged({"blend_mode": 2}), 1.0, {"kind": "Nearest", "goes": "All", "carries": "Place", "reads": reads}],
+	]
+	if not old:
+		all.append_array([[{"sync_mode": 2}, 1.0, {"kind": "Blend1D"}], [{"sync_mode": 2}, 0.5, {"kind": "Blend1D", "reads": reads}],
+			[{"sync_mode": 3, "cyclic_length": 1.0}, 1.0, {"kind": "Blend1D"}], [{"sync_mode": 3, "cyclic_length": 1.5}, 0.5, {"kind": "Blend1D", "cycle": 1.5, "reads": reads}]])
+	for one: Array in all:
+		var guard := object({"Move": line([plays("walk"), plays("run")], one[0])}, {"walk": animation(1.0), "run": animation(one[1])}, {"blend_parameters": {"Move": "speed"}})
+		var d := PurrBuildAnimator.describe(guard)
+		var goes: Dictionary = d.motions[-1].duplicate()
+		goes.erase("parameterX")
+		goes.erase("children")
+		check(d.faults.is_empty() and goes == one[2], "with %s and a run of %s s: %s, %s" % [one[0], one[1], goes, d.faults])
+		var got := baked(d)
+		check(got[0] == 0 and ("blendClocks" in got[1]) == (one[2] != {"kind": "Blend1D"}), "purr takes it: " + got[1])
+		guard.free()
+	# One in another that has times of its own has its own time there, which the other then has to keep
+	var under := object({"Move": line([plays("walk"), line([plays("walk"), plays("walk")], none)], on)}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x", "Move_1": "y"}})
+	check(PurrBuildAnimator.describe(under).motions[-1].get("goes") == "All", "one that holds another's times keeps them: %s" % [PurrBuildAnimator.describe(under).motions[-1]])
+	under.free()
+	if not old:
+		faults(object({"Move": line([plays("walk"), line([plays("walk")])], {"sync_mode": 2})}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x", "Move_1": "y"}}),
+			"PGD0204", ["BlendSpace1D `Move` of `Guard`", "a Cyclic Sync Mode", "Independent"])
+
+
 # Called by a clip's method keys, as Godot plays them
 class Heard extends Node3D:
 	var at := 0
@@ -99,7 +165,7 @@ class Heard extends Node3D:
 
 
 # Where a clip as baked has the bone, and which of its events it passes, against Godot's own AnimationTree, a tick at a time
-func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, length := 1.0) -> void:
+func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, length := 1.0, rig := {}) -> void:
 	var a := animation(length)
 	a.loop_mode = loop as Animation.LoopMode
 	a.track_set_enabled(0, enabled)
@@ -112,6 +178,8 @@ func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, le
 		state.set(s, settings[s])
 	var guard := object({"Walk": state}, {"walk": a}, {}, Heard.new())
 	connect_(guard, "Start", "Walk", {"advance_mode": 2})
+	for s: String in rig:
+		guard.get_child(0).set(s, rig[s])
 	var d := PurrBuildAnimator.describe(guard)
 	check(d.faults.is_empty() and d.clips.size() == 1, "%s: no fault: %s" % [what, d.faults])
 	var clip: Dictionary = d.clips[0]
@@ -126,7 +194,7 @@ func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, le
 		guard.at = tick
 		tree.advance(1.0 / 60.0)   # The first is where it starts
 		var time := tick / 60.0
-		var godot: float = (guard.get_child(0) as Skeleton3D).get_bone_pose_position(0).x
+		var godot: float = (guard.get_child(0) as Skeleton3D).get_bone_global_pose(0).origin.x
 		var here := time
 		if clip.loop:
 			here = fposmod(time, clip.length)
@@ -163,6 +231,32 @@ func played() -> void:
 						more.merged({"use_custom_timeline": true, "timeline_length": timeline, "start_offset": offset, "loop_mode": loop}))
 	as_godot("back and forth, of no whole frames", 2, {}, true, LENGTH)
 	as_godot("tracks switched off", 1, {}, false)
+	as_godot("a skeleton with a Motion Scale, as a retargeted model has", 0, {}, true, 1.0, {"motion_scale": 0.4})
+	as_godot("a bone that's off", 0, {}, true, 1.0, {"bones/0/enabled": false})
+	as_godot("a skeleton with Show Rest Only", 0, {}, true, 1.0, {"show_rest_only": true})
+	root_as_godot()
+
+
+# How far root motion goes, of a skeleton with a Motion Scale, against Godot's own
+func root_as_godot() -> void:
+	var guard := object({"Walk": plays("walk")}, {"walk": animation(1.0)}, {"apply_root_motion": true})
+	connect_(guard, "Start", "Walk", {"advance_mode": 2})
+	(guard.get_child(0) as Skeleton3D).motion_scale = 0.4
+	var tree := guard.get_child(2) as AnimationTree
+	tree.root_motion_track = ^"Rig:Root"
+	var clip: Dictionary = PurrBuildAnimator.describe(guard).clips[0]
+	tree.anim_player = ^"../AnimationPlayer"
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	root.add_child(guard)
+	tree.active = true
+	var gone := Vector3.ZERO
+	for tick in 90:
+		tree.advance(1.0 / 60.0)
+		gone += tree.get_root_motion_position()
+	var last: int = 24 + (clip.frames - 1) * 28
+	var ours := Vector3(clip.bytes.decode_float(last), clip.bytes.decode_float(last + 4), clip.bytes.decode_float(last + 8))
+	check(gone.length() > 1.0 and ours.is_equal_approx(gone), "root motion goes %s in Godot, and %s in the match" % [gone, ours])
+	guard.free()
 
 
 # A skeleton is bound by the names it's given, again when they're another controller's, of as many bones or not
@@ -247,6 +341,16 @@ func _initialize() -> void:
 	check(d.faults.is_empty(), "a 2D blend space is taken: %s" % str(d.faults))
 	got = baked(d)
 	check(got[0] == 0 and "MotionKind.Triangles2D" in got[1] and "position = float2(0, 2)" in got[1] and "triangles = 1" in got[1], "its triangle: " + got[1])
+	guard.free()
+	# ...where the AnimationTree's own parameters are in the scene, from the start, as its conditions
+	guard = object({"Move": space, "Hold": plays("walk")}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x,y"}})
+	connect_(guard, "Move", "Hold", {"advance_mode": AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO, "advance_condition": &"armed"})
+	for child in guard.get_children():
+		if child is AnimationTree:
+			child.set("parameters/Move/blend_position", Vector2(0.5, 1.5))
+			child.set("parameters/conditions/armed", true)
+	d = PurrBuildAnimator.describe(guard)
+	check(d.controller.parameters.map(func(p: Dictionary) -> Array: return [p.name, p.get("value", 0.0)]) == [["x", 0.5], ["y", 1.5], ["armed", 1.0]], "its parameters at first: %s" % str(d.controller.parameters))
 	guard.free()
 	faults(object({"Move": space}, {"walk": animation(1.0)}), "PGD0204", ["BlendSpace2D `Move`", "Blend Parameters", "move_x,move_y"])
 
@@ -346,6 +450,8 @@ func _initialize() -> void:
 	check(PurrBuildAnimator.describe(guard).is_empty(), "a tree with no PurrAnimator isn't the match's")
 	guard.free()
 	bones_bind()
+	one_tree_of_many()
+	how_spaces_go()
 	await process_frame   # (a tree plays from the first frame on)
 	played()
 	if not failed:

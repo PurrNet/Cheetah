@@ -361,6 +361,33 @@ test("the registry's Godot C# needs purr-cs in every archive, which the packagin
     assert.match(readFileSync(join(ROOT, "cmake/package.cmake"), "utf8"), /compiler\/csharp\/Cli\/purr-cs\.csproj/);
 });
 
+test("tools/release.mjs --notes keeps a release's notes under GitHub's limit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "purr-release-notes-"));
+    try {
+        const hash = "0123456789abcdef0123456789abcdef01234567";
+        const change = (i, text) => `* change ${i} ${text} ([${hash.slice(0, 7)}](https://github.com/PurrNet/Cheetah/commit/${hash}))`;
+        const write = (count, text) => {
+            const notes = "# notes\n\n" + Array.from({ length: count }, (_, i) => change(i, text)).join("\n");
+            const run = spawnSync(process.execPath, [join(ROOT, "tools/release.mjs"), "--notes", join(dir, "notes.md")],
+                { input: JSON.stringify(notes), encoding: "utf8" });
+            assert.equal(run.status, 0, run.stderr);
+            const written = readFileSync(join(dir, "notes.md"), "utf8");
+            assert.ok(Buffer.byteLength(written) < 125000);
+            return { notes, written };
+        };
+        const few = write(3, "é `$(x)`");
+        assert.equal(few.written, few.notes + "\n");
+        const many = write(1200, "x".repeat(60)).written;
+        assert.ok(many.includes("change 1199 ") && many.includes(" (0123456)") && !many.includes("/commit/"));
+        const more = write(1200, "x".repeat(80)).written;
+        assert.ok(more.includes("change 1199 ") && !more.includes("0123456"));
+        const most = write(1200, "é".repeat(200)).written;
+        assert.ok(most.startsWith("# notes\n\n* change 0 ") && /\n\* and more: .*\n$/.test(most));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test("tools/release.mjs --targets and .github/validate-plan.mjs read from registry.json", () => {
     const targetsRun = spawnSync(process.execPath, [join(ROOT, "tools/release.mjs"), "--targets", "--json"], {
         encoding: "utf8"

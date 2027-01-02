@@ -10,6 +10,7 @@ public class Bodies3D : Cases3D
         Falls();
         Bounces();
         Slides();
+        Pairs();
         Damping();
         Tops();
         Masses();
@@ -100,6 +101,38 @@ public class Bodies3D : Cases3D
             var rough = Made("Rough", 0.4f, 0.6f);
             Of(Ground(), rough);
             Watch(Script(Script(Of(Body(Ball("Ball", V(0, 1.5f), radius)), rough), "BodyReader"), "Spinner", "speed", speed, "spin", V(0, 0, spin), "when", 2), "place spin");
+        }
+    }
+
+    // Every pair of materials by how they combine, and none: what slides or falls has one, and five floors side by side have
+    // the others. What slides is a ball that can't turn, as Unity's default friction brakes a box's face twice
+    void Pairs()
+    {
+        var ways = new PhysicsMaterialCombine?[] { null, Average, Minimum, Multiply, Maximum };
+        foreach (var its in ways)
+        {
+            var called = its?.ToString() ?? "None";
+            Scenario($"slides/pairs_{called.ToLower()}", 2.5f, $"Balls that can't turn, their friction 0.8 and Friction Combine {called}, slide at 5 m/s on floors of 0.2 with each and with no material.", Place(0.1f, 2));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(0, -0.5f, 3 * i), V(40, 1, 2));
+                if (ways[i] is { } how) Of(floor, Made("Floor" + name, 0.2f, 0, null, how));
+                var ball = Body(Ball(name, V(0, 0.5f, 3 * i)));
+                ball.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
+                if (its is { } way) Of(ball, Made("Skid", 0.8f, 0, null, way));
+                Watch(Script(ball, "Spinner", "speed", V(5, 0)), "place");
+            }
+            Scenario($"bounces/pairs_{called.ToLower()}", 2, $"Balls with a Bounciness of 0.8 and a Bounce Combine of {called} fall on floors of 0.4 with each and with no material.", Place(0.15f, 3));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(3 * i, -0.5f), V(2, 1, 2));
+                if (ways[i] is { } how) Of(floor, Made("Floor" + name, 0.6f, 0.4f, null, Average, how));
+                var ball = Body(Ball(name, V(3 * i, 2.5f)));
+                if (its is { } way) Of(ball, Made("Bouncy", 0.6f, 0.8f, null, Average, way));
+                Watch(ball, "place");
+            }
         }
     }
 
@@ -373,7 +406,21 @@ public class Bodies3D : Cases3D
             var it = Body(Box("Body", V(1, 2), V(1, 1, 1), V(0, 30, 0)), 2.5f, false);
             Box("Part", V(2, 0), V(1, 1, 1), default, it);
             it.GetComponent<Rigidbody>().linearDamping = 0.4f;
-            Watch(Script(Script(it, "BodyReader"), "Spinner", "speed", V(1, 0, 2), "spin", V(0, 2, 0), "when", when), "at speed spin center worldCenter pointSpeed mass drag angularDrag kinematic falls");
+            if (when == 1) Watch(Script(it, "Lopsided", "push", V(1, 0, 2), "turn", V(0, 2, 0)), "place speed spin center worldCenter pointSpeed mass");
+            else Watch(Script(Script(it, "BodyReader"), "Spinner", "speed", V(1, 0, 2), "spin", V(0, 2, 0), "when", when), "at speed spin center worldCenter pointSpeed mass drag angularDrag kinematic falls");
+        }
+        string[] lopsided = { "as_made", "collider_off", "child_off", "larger", "woken", "hinged" };
+        for (int how = 0; how < lopsided.Length; how++)
+        {
+            Scenario("lopsided/" + lopsided[how], 1.2f, "A body of two boxes, whose weight isn't about its middle, goes and turns: " + new[] { "nothing else", "one is off for a while", "its child is off for a while",
+                "one is larger for a while", "it's off for a while, and goes and turns anew", "it's on a hinge" }[how] + ".", Number(0.1f, 2), Place(0.1f, 2), Turn(4, 2));
+            var it = Body(Box("Body", V(0, 2), V(1, 1, 1), V(0, 30, 0)), 2.5f, false);
+            var part = Box("Part", V(2, 0), V(1, 1, 1), default, it);
+            if (how == 5) it.AddComponent<HingeJoint>().axis = V(0, 1, 0);
+            // (An object goes off a tick later in the match: so slowly that a tick of it is little)
+            float slowly = how == 2 || how == 4 ? 0.3f : 1;
+            Watch(Script(it, "Lopsided", "push", V(1, 0, 2) * slowly, "turn", V(0, 3, 0) * slowly, "part", part, "how", how), "place turn speed spin center");
+            if (how == 4) Script(Thing("Waker"), "Waker", "body", it, "push", V(0.6f, 0, 0), "turn", V(0, -1.2f, 0));
         }
         Scenario("told/fastest", 0.5f, "A body's maxLinearVelocity, as Unity has it with nothing set.");
         Watch(Script(Body(Box("Body", V(1, 2), Vector3.one), 1, false), "FastestReader"), "fastest");

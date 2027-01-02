@@ -129,8 +129,8 @@ namespace PurrNet.Cheetah.Editor
             // read: a player's build of one that isn't fails, saying so (PurrMeshes)
             PurrMeshes.Export();
             // A player has the scenes as they are saved, which Unity builds it from: purr reads no copy of the editor's
-            // (PurrUnsaved), and the editor's next build writes them again
-            if (PurrUnsaved.Clear()) PurrBuild.Changed();
+            // (PurrUnsaved), and the editor's next build writes them again. It has the settings as the editor does
+            if (PurrUnsaved.WriteForPlayer()) PurrBuild.Changed();
             var development = IsDevelopment(options);
             Run(purr, where, folder, options.target, development);
             LastPurrSeconds = purrWatch.Elapsed.TotalSeconds;
@@ -367,7 +367,11 @@ namespace PurrNet.Cheetah.Editor
             var map = Path.Combine(folder, "unity.json");
             var settings = PurrProjectSettings.instance;
             var text = File.Exists(map) ? File.ReadAllText(map) : "";
-            var copied = PurrUnityMap.Parse(text.Length > 0 ? text : "{}").assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
+            var read = PurrUnityMap.Parse(text.Length > 0 ? text : "{}");
+            var copied = read.assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
+#if PURR_UNITY_ANIMATION
+            copied = copied.Concat(read.looks.Select(PurrAnimators.LooksOf));
+#endif
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
                 PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator, (int)settings.consoleKey,
                 text, string.Concat(copied))).ToString();
@@ -469,6 +473,12 @@ namespace PurrNet.Cheetah.Editor
                     if (asset != null) built.assets.Add(new PurrAssetLink { guid = row.guid, file = row.file, asset = asset });
                 }
             }
+#if PURR_UNITY_ANIMATION
+            foreach (var looks in map.looks)
+            {
+                if (PurrAnimators.Copies(looks) is { } clips) built.looks.Add(clips);
+            }
+#endif
             File.WriteAllText(Path.Combine(build.folder, "built"), BuiltOf(build.folder));
             LastSeconds += watch.Elapsed.TotalSeconds;
         }

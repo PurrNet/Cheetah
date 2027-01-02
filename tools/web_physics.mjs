@@ -32,7 +32,7 @@ const SHOWN = {
             Body: {
                 of: "Body", with: { filter: "CollisionFilter", settings: "BodySettings" },
                 set: ["impulse", "angularImpulse", "force", "torque"],
-                lacks: ["automaticCenterOfMass", "centerOfMass", "safetyFactor", "fastRotation", "contactRecycling"],
+                lacks: ["automaticCenterOfMass", "centerOfMass", "safetyFactor", "fastRotation", "contactRecycling", "unheard"],
             },
             BoxCollider: { of: "Box" },
             SphereCollider: { of: "Sphere" },
@@ -52,8 +52,8 @@ const SHOWN = {
         },
         breaks: { of: "Measured", fields: ["breakForce", "breakTorque"] },
         events: ["Touched", "Parted", "Hit", "JointBroke"],
-        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce", "dampFirst", "touchesPerBody"] },
-        lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
+        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce", "dampFirst", "touchesPerBody", "frictionMix", "bounceMix"] },
+        lacks: ["Belt", "HeightFieldCollider", "Mixing", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "SizedAbove", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
     },
     2: {
@@ -75,8 +75,8 @@ const SHOWN = {
             wheelJoint: "WheelJoint", motorJoint: "MotorJoint", ignoreCollision: "FilterJoint",
         },
         events: ["Touched", "Parted", "Hit"],
-        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "touchesPerBody"] },
-        lacks: ["Breakable", "CharacterController", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
+        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "keepsSpeed", "touchesPerBody", "frictionMix", "bounceMix"] },
+        lacks: ["Belt", "Breakable", "CharacterController", "Mixing", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody", "PieceOf", "ShapesKept", "Pieces"],
     },
 };

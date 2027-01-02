@@ -67,6 +67,7 @@ static writes_place reads_place_of(const expr *e, const reads_root *root)
             return (writes_place){true, p.off + lo * each, (hi - lo + 1) * each, false};
         }
         if (!e->field || (ot.kind != TY_STRUCT && ot.kind != TY_COMPONENT && ot.kind != TY_SINGLETON) || !ot.decl) return p;
+        if (ot.kind == TY_STRUCT && ot.decl->is_shared) return (writes_place){true, p.off, p.size, true};
         const int at = writes_field_offset(ot.decl, e->field);
         if (at < 0) return p;
         return (writes_place){true, p.off + at, type_layout(e->field->type).size, false};
@@ -91,17 +92,22 @@ static const byte_writes *code_reads(const decl *code, int index);
 // its own reads of it (purr_copy_<T>), whatever else is done with it. Marked in `r`.
 static void heap_bytes(const type t, const int base, byte_writes *r)
 {
-    // (type_has_text answers for a struct's fields, not a component's or a singleton's)
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) {
+        writes_mark(r, base, type_layout(t).size);
+        return;
+    }
+    // (type_needs_own answers for a struct's fields, not a component's or a singleton's)
     const bool fields = (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) && t.decl;
     if (!fields) {
-        if (type_has_text(t)) writes_mark(r, base, type_layout(t).size);
+        if (type_needs_own(t)) writes_mark(r, base, type_layout(t).size);
         return;
     }
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
-        const bool nested = (f->type.kind == TY_STRUCT || f->type.kind == TY_COMPONENT || f->type.kind == TY_SINGLETON) && f->type.decl;
-        if (!nested && !type_has_text(f->type)) continue;
-        if (nested && !decl_has_text(f->type.decl)) continue;
+        const bool nested = (f->type.kind == TY_STRUCT || f->type.kind == TY_COMPONENT || f->type.kind == TY_SINGLETON)
+                         && f->type.decl && !f->type.decl->is_shared;
+        if (!nested && !type_needs_own(f->type)) continue;
+        if (nested && !decl_needs_own(f->type.decl)) continue;
         const int at = writes_field_offset(t.decl, f);
         if (at < 0) {
             r->all = true;
@@ -186,7 +192,7 @@ static void expr_reads(const expr *e, const reads_root *root, byte_writes *r)
         // (By the types alone, which says so at least wherever the call does.)
         const param *taken = &callee->params.items[i];
         const bool copied = taken->mode != PARAM_MUT && type_has_list(taken->type)
-            && call_changes_lists_of(callee, e, taken->type, NULL, NULL, false);
+            && call_changes_lists_of(callee, e, taken->type, NULL, NULL, false, NULL);
         const byte_writes *sub = code_reads(callee, i);
         if (copied && p.size == type_layout(taken->type).size) heap_bytes(taken->type, p.off, r);
         else if (copied) sub = NULL;
@@ -202,11 +208,11 @@ static void expr_reads(const expr *e, const reads_root *root, byte_writes *r)
     expr_reads(e->lhs, root, r);
     expr_reads(e->rhs, root, r);
     expr_reads(e->cond, root, r);
-    for (int i = 0; i < e->written.count; i++) expr_reads(e->written.items[i], root, r);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) expr_reads(e->written.items[i], root, r);
     for (int i = 0; i < e->inits.count; i++) expr_reads(e->inits.items[i].value, root, r);
     expr_reads(e->lambda_body, root, r);
     expr_reads(e->priority_arg, root, r);
-    expr_reads(e->callable_receiver, root, r);
+    if (!receiver_in_args(e)) expr_reads(e->callable_receiver, root, r);
     expr_reads(e->task_source, root, r);
     stmt_reads(e->block, root, r);
     stmt_reads(e->step, root, r);
@@ -273,7 +279,7 @@ static bool reads_some_allowed(const gen *g, const decl *d)
     const int lanes = comp_lanes(d);
     return lanes > 1 && lanes <= LANE_MASK_MOST && decl_layout(d).size <= LANE_WRITES_MOST && !d->interpolate
         && !blend_reads_heap(d) && !sharded(g)
-        && !(far_drawn(g, d) && decl_has_text(d)); // A far one's text is retagged whole (gen_far_drawn)
+        && !(far_drawn(g, d) && decl_needs_own(d)); // A far one's text is retagged whole (gen_far_drawn)
 }
 
 static bool reads_lane_mask(const decl *d, const byte_writes *r, lane_mask *mask);
@@ -296,17 +302,27 @@ static void correction_bytes(const decl *d, const int base, byte_writes *r)
 }
 
 // Whether a field of `d`, or of a struct in it, is of a type blended by its own Interpolate, or only where its [Kind] is
-// what it was
+// what it was, or a quaternion, each member of which comes of all four. (A shared object's value here is its number, which none
+// of its own way of blending reads: what it has is in its store. It can lead back to the same type, too)
 static bool blends_own_way(const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
-        if (t.kind == TY_STRUCT && t.decl && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
+        if (t.kind == TY_QUATERNION) return true;
+        if (t.kind == TY_STRUCT && t.decl && !t.decl->is_shared && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
     }
     return false;
 }
 
-// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`, and those of a [Kind]
+// Whether `r` has a byte of the `size` from `at`
+static bool reads_any(const byte_writes *r, const int at, const int size)
+{
+    for (int b = at; b < at + size && b < r->size; b++) if (r->bytes[b]) return true;
+    return false;
+}
+
+// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`, and those of a [Kind]; and
+// of a quaternion `r` has a byte of
 static void mark_own_way(const decl *d, const int base, byte_writes *r)
 {
     if (d->interpolate) {
@@ -324,13 +340,15 @@ static void mark_own_way(const decl *d, const int base, byte_writes *r)
     }
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || !f->type.decl || !field_blends(f)) continue;
-        const int at = writes_field_offset(d, f);
+        const bool turns = f->type.kind == TY_QUATERNION;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl || f->type.decl->is_shared)) || !field_blends(f)) continue;
+        const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;
             return;
         }
-        mark_own_way(f->type.decl, base + at, r);
+        if (!turns) mark_own_way(f->type.decl, base + at, r);
+        else if (reads_any(r, base + at, size)) writes_mark(r, base + at, size);
     }
 }
 
@@ -341,15 +359,16 @@ static void own_way_bytes(const decl *d, byte_writes *r)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || !f->type.decl || !field_blends(f)) continue;
+        const bool turns = f->type.kind == TY_QUATERNION;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl || f->type.decl->is_shared)) || !field_blends(f)) continue;
         const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;
             return;
         }
-        bool read = false;
-        for (int b = at; b < at + size && b < r->size; b++) read |= r->bytes[b];
-        if (read) mark_own_way(f->type.decl, at, r);
+        if (!reads_any(r, at, size)) continue;
+        if (turns) writes_mark(r, at, size);
+        else mark_own_way(f->type.decl, at, r);
     }
 }
 
@@ -426,7 +445,7 @@ static void expr_query_uses(const expr *e, query_uses *u)
     for (int i = 0; i < e->inits.count; i++) expr_query_uses(e->inits.items[i].value, u);
     expr_query_uses(e->lambda_body, u);
     expr_query_uses(e->priority_arg, u);
-    expr_query_uses(e->callable_receiver, u);
+    if (!receiver_in_args(e)) expr_query_uses(e->callable_receiver, u);
     expr_query_uses(e->task_source, u);
     stmt_query_uses(e->block, u);
     stmt_query_uses(e->step, u);
@@ -574,7 +593,7 @@ static void expr_query_passes(const expr *e, query_passes *w)
     for (int i = 0; i < e->inits.count; i++) expr_query_passes(e->inits.items[i].value, w);
     expr_query_passes(e->lambda_body, w);
     expr_query_passes(e->priority_arg, w);
-    expr_query_passes(e->callable_receiver, w);
+    if (!receiver_in_args(e)) expr_query_passes(e->callable_receiver, w);
     expr_query_passes(e->task_source, w);
     stmt_query_passes(e->block, w);
     stmt_query_passes(e->step, w);

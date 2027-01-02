@@ -52,7 +52,7 @@ func _host(runner: PurrRunner) -> bool:
 		return false
 	if joins == 0 and runner.status.get("open", false):
 		_start()
-	if pid > 0 and FileAccess.file_exists(SAID):
+	if pid > 0 and FileAccess.file_exists(SAID) and FileAccess.get_file_as_string(SAID).ends_with("}"):   # (else it is being written)
 		var said = JSON.parse_string(FileAccess.get_file_as_string(SAID))
 		if typeof(said) != TYPE_DICTIONARY:
 			return false   # still being written

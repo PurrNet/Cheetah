@@ -128,7 +128,7 @@ static int listeners_add_shape(project *p, const char *form, const char *type, c
 
 static map_field listeners_field(const char *key, const int shape)
 {
-    return (map_field){dup(key), dup(key), shape, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+    return (map_field){dup(key), dup(key), shape, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
 }
 
 // What Unity saves of a UnityEvent, as the bake reads it: m_PersistentCalls.m_Calls, each call's object (an entity's
@@ -276,7 +276,7 @@ static bool put_listeners(emitter *e, const node *n, const owned *o, const map_f
                            "%s's %s.%s calls `%s.%s` in the Inspector, which is in another assembly (%s), so it runs "
                            "on each machine outside the simulation. Move `%s` into %s", object, publisher->name, f->key,
                            type, method, other, target->name, assembly);
-        } else if (r && r->object && r->target && !r->target->emitted) {
+        } else if (r && r->object && r->target && !entity_here(e, r->target)) {
             say_warning_at(e->file->local, 0, 0,
                            "%s's %s.%s calls `%s.%s` in the Inspector on an object removed from its prefab "
                            "instance, so it isn't called. Restore the object, or remove the listener", object,

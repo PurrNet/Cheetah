@@ -10,6 +10,18 @@ struct Pair
     float b;
 }
 
+struct Held
+{
+    float reach;
+    quaternion turn;
+}
+
+struct Grip
+{
+    int side;
+    Held held;
+}
+
 enum Doing { Idle, Moving, Waiting }
 
 component Wide
@@ -18,6 +30,7 @@ component Wide
     float y;
     float3 dir;
     Pair pair;
+    Grip grip;
     float since;            // Jumps alone on the second tick
     [Snap] float radius;
     int steps;
@@ -62,6 +75,9 @@ local singleton Seen
     float pairB;
     float since;
     float radius;
+    float turnY; // One member of a quaternion in a struct in one: blended, it's of all four
+    float wholeTurnY;
+    float rowTurnY;
     float helperY;
     float wholeX;
     float wholeDirZ;
@@ -113,6 +129,7 @@ system Move(Time time, mut Wide w)
     w.radius += 1;
     w.steps += 1;
     w.at += float2(1, 2);
+    w.grip.held.turn = quaternion.AxisAngle(float3(0, 1, 0), (time.tick + 1) * 0.5);
     if (time.tick == 1)
     {
         w.since = 50;
@@ -140,6 +157,7 @@ view ReadSome(Wide w, mut Seen seen, without Hops)
     seen.pairB = w.pair.b;
     seen.since = w.since;
     seen.radius = w.radius;
+    seen.turnY = w.grip.held.turn.value.y;
     seen.helperY = Twice(w);
 }
 
@@ -152,6 +170,7 @@ view ReadAll(Wide w, mut Seen seen, without Hops)
     seen.wholeDirZ = copy.dir.z;
     seen.wholePairB = copy.pair.b;
     seen.wholeSince = copy.since;
+    seen.wholeTurnY = copy.grip.held.turn.value.y;
 }
 
 view Rows(mut Seen seen, query (Wide w, without Hops) all)
@@ -161,6 +180,7 @@ view Rows(mut Seen seen, query (Wide w, without Hops) all)
     {
         seen.queryX = row.w.x;
         seen.queryPairB = row.w.pair.b;
+        seen.rowTurnY = row.w.grip.held.turn.value.y;
         seen.queryRows += 1;
     }
 }

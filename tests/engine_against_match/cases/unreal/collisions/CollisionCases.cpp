@@ -3,6 +3,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Meeting.h"
 #include "Scene.h"
 
@@ -31,6 +32,24 @@ namespace
 		AHammer* Made = Put<AHammer>(At, Turn, Size);
 		UPrimitiveComponent* const All[] = { Made->Shaft, Made->Head, Made->Knob };
 		for (UPrimitiveComponent* One : All) One->SetPhysMaterialOverride(Material(0.7f, 0, -1, -1, 1, 1));
+		return Made;
+	}
+
+	// Two boxes side by side along X, the second as a scene sets it
+	UStaticMesh* Two(const TCHAR* Name, TFunctionRef<void(FKBoxElem&)> Set)
+	{
+		UStaticMesh* Made = Mesh(Name, { V(-100, -50, -50), V(100, -50, -50), V(100, 50, -50), V(-100, 50, 50) }, { 0, 2, 1, 0, 3, 2, 0, 1, 3, 1, 2, 3 }, false);
+		FKAggregateGeom& Is = Made->GetBodySetup()->AggGeom;
+		Is.EmptyElements();
+		for (const double X : { -50, 50 })
+		{
+			FKBoxElem One(100, 100, 100);
+			One.Center = V(X, 0, 0);
+			if (X > 0) Set(One);
+			Is.BoxElems.Add(One);
+		}
+		Made->GetBodySetup()->InvalidatePhysicsData();
+		Made->GetBodySetup()->CreatePhysicsMeshes();
 		return Made;
 	}
 
@@ -114,6 +133,27 @@ CASES(collisions)
 		Soft();
 		From(2);
 	});
+
+	Scene(TEXT("shapes/part_without_mass"), 0.2, TEXT("What a mesh of two boxes weighs, one of which has Contribute To Mass off, and where its middle is."), []
+	{
+		Watch(TEXT("mesh"), Put<ANotedMesh>(V(0, 0, 200), [](ANotedMesh& Is)
+		{
+			Is.Shape->SetStaticMesh(Two(TEXT("PartWithoutMass"), [](FKBoxElem& One) { One.SetContributeToMass(false); }));
+			Is.Shape->SetPhysMaterialOverride(Material(0.7f, 0, -1, -1, 1, 1));
+		}), TEXT("Weighs Middle*"));
+	});
+	for (const ECollisionEnabled::Type Has : { ECollisionEnabled::QueryOnly, ECollisionEnabled::PhysicsOnly })
+	{
+		const bool bAsked = Has == ECollisionEnabled::QueryOnly;
+		Scene(FString(TEXT("shapes/part_")) + (bAsked ? TEXT("asked_only") : TEXT("solid_only")), 1, TEXT("Two boxes fall on a mesh of two, the second of which is for queries or for physics alone."), [=]
+		{
+			Hears(Block(Two(bAsked ? TEXT("PartAskedOnly") : TEXT("PartSolidOnly"), [Has](FKBoxElem& One) { One.SetCollisionEnabled(Has); }), V(0, 0, 0)));
+			Watch(TEXT("first"), Falls(V(-60, 0, 150), 1), TEXT("place bHit"));
+			Watch(TEXT("second"), Falls(V(60, 0, 150), 2), TEXT("place bHit"));
+			Allow(TEXT("place"), 15, 3);
+			Allow(TEXT("flag"), 1, 3);
+		});
+	}
 
 	// Every collision profile of Unreal's own
 	for (const TCHAR* Profile : { TEXT("NoCollision"), TEXT("BlockAll"), TEXT("OverlapAll"), TEXT("BlockAllDynamic"), TEXT("OverlapAllDynamic"), TEXT("IgnoreOnlyPawn"), TEXT("OverlapOnlyPawn"), TEXT("Pawn"), TEXT("Spectator"), TEXT("CharacterMesh"),
@@ -259,6 +299,16 @@ CASES(collisions)
 		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts"));
 		Watch(TEXT("zone"), Put<AZone>(V(-300, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(500, 0, 0); }), Notes);
 	});
+	Scene(TEXT("zones/deaf"), 1.5, TEXT("A box falls through a zone whose Generate Overlap Events is off: nobody hears of it."), []
+	{
+		Watch(TEXT("box"), Falls(V(0, 0, 300)), Notes);
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 0), [](AZone& Is) { Is.Number = 2; Is.Shape->SetGenerateOverlapEvents(false); }), Notes);
+	});
+	Scene(TEXT("zones/falls_deaf"), 1.5, TEXT("A box whose own Generate Overlap Events is off falls through a zone."), []
+	{
+		Watch(TEXT("box"), Falls(V(0, 0, 300), 1, [](ANotedBox& Is) { Is.Shape->SetGenerateOverlapEvents(false); }), Notes);
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 0), [](AZone& Is) { Is.Number = 2; }), Notes);
+	});
 	Scene(TEXT("zones/over_scenery"), 1.5, TEXT("A zone that code moves comes over scenery."), []
 	{
 		Block(TEXT("Cube"), V(0, 0, 0), V(50, 50, 50));
@@ -280,6 +330,24 @@ CASES(collisions)
 		Hears(Floor());
 		Watch(TEXT("box"), Falls(V(0, 0, 180)), TEXT("Touches Parts Story"));
 		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.OffAt = 60; }), TEXT("Touches Parts Story"));
+	});
+	Scene(TEXT("zones/goes_deaf"), 1.5, TEXT("A box falls into a zone that code moves, which goes deaf with the box in it, and hears again."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 180)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(20, 0, 0); Is.DeafAt = 50; Is.HearsAt = 70; }), Notes);
+	});
+	Scene(TEXT("zones/hears_late"), 1.5, TEXT("A zone that is deaf as it's made hears from the 40th step on, with a box already in it."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(20, 0, 0); Is.Shape->SetGenerateOverlapEvents(false); Is.HearsAt = 40; }), Notes);
+	});
+	Scene(TEXT("zones/goes_deaf_still"), 1.5, TEXT("A zone that stands still goes deaf with a box at rest in it, and hears again."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 180)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.DeafAt = 60; Is.HearsAt = 75; }), Notes);
 	});
 	Scene(TEXT("zones/grows"), 1, TEXT("A zone grows over a box beside it."), []
 	{

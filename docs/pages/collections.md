@@ -370,9 +370,18 @@ the object's own array. To get one from a dictionary or make it, put the new one
 `Backpack.Slot`. `_process` and views read the same objects off the node, each with its fields and functions. A field can
 keep a player, as a script's own does: `var player := 0` in a `class Row:` of a scoreboard.
 
-An object the match changes is in one place at a time. To put it in a second, take it out of the first before anything changes it
-(`chest.append(slots[0])`, `slots.remove_at(0)`, or `slots.erase(slot)` by its variable), or make another with `Slot.new()`. One that
-nothing changes after `new()`, like a price, can be in many. `for slot in slots.duplicate():` can take out the one it is at.
+Two names are one object, as in Godot. After `last = hand` both are the same array, `chest.append(slots[0])` puts the same
+`Slot` in both arrays, and a change by either name shows in both. For an array of its own write `last = hand.duplicate()`: it
+holds the same objects. `duplicate(true)` of an array or a dictionary of Packed arrays copies those too.
+`hand += [card]` gives `hand` a new array, as in Godot, so `last` keeps the old one, where `hand.append(card)` adds to the one
+both have. A Packed array made of an `Array[T]`, or handed to a parameter that takes one, is a copy, and so is an `Array[T]`
+made of a Packed one. What a signal carries is a copy too: its handler gets the array as it was emitted, and adding to that
+leaves the sender's as it is, where Godot's handler has the same array.
+`==`, `has`, `find` and `erase` go by which object it is, not by what's in it. What your code never gives a second name is kept
+right in the script's own state. The rest is kept beside it and looked up each time, which costs a little more.
+
+What `_process` or a view keeps of such an object is still that object after the match corrects itself: one that the same line
+makes again in the same tick, for the same player, is the same object with corrected values, as a node is.
 :::
 
 :::godot
@@ -394,7 +403,8 @@ give every machine the same.
 What a dictionary's `get` and an array's `front`, `back`, `max`, `min`, `pick_random`, `pop_front`, `pop_back` and `pop_at`
 give where there's nothing can be compared with `null`, as in Godot: `if bag.get(id) == null:`, or
 `var next = line.pop_front()` and then `while next != null:`. Used as a value without asking, it's the type's zero
-(`0`, `""`).
+(`0`, `""`), and of a data class a new one: `hand.append(deck.pop_back())` of an empty `deck` adds a new `Card`, where
+Godot adds `null`.
 
 An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
 from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`
@@ -433,29 +443,41 @@ an array, passed to your own functions or changed for another (`PGD0127`).
 :::web
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
 `new Set<i32>()`. A list that a method makes needs no type, as what is put in it says it: `const best = [0, 0]`,
-`const free = []; free.push(cell);`. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
-match. An untyped `new Map()` or `new Set()`, `any[]` and a list of lists are refused (`PTS0001`).
+`const free = []; free.push(cell);`. Nor does a map or a set that starts with something: `new Map([["sword", 10], ["bow", 5]])`,
+`new Set(["a", "b"])`. Write `new Map<string, i32>([["sword", 10]])` where its numbers go into `i32`s. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
+match. An untyped `new Map()` or `new Set()` and `any[]` are refused (`PTS0001`).
+
+A list can hold lists: `grid: i32[][] = LEVEL.map(row => [...row])`, `Array.from({ length: 8 }, () => [0, 0, 0])`. Change
+one through the field, `this.grid[y]![x] = 3`, or by a name, `const row = this.grid[y]!; row.push(4);`. Ask with
+`this.grid[y]?.[x] ?? 0` where a place may be outside. Directions can be a constant, `const DIRS = [[1, 0], [0, 1]] as const;`
+or `const DIRS: [i32, i32][] = ...`, read with `for (const [dx, dy] of DIRS)`.
 
 An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
 A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
-what comes later: `const slot: Slot = { item: null, count: 0 };`.
+what comes later: `const slot: Slot = { item: null, count: 0 };`. A list of objects without a named type starts empty when you
+add a field to them while you play. With a named type it keeps its items.
 
 | Collection | What works |
 |---|---|
-| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
-| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of` |
-| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `for...of` |
+| `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `unshift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `splice(i, n, ...)` of several, `const [card] = deck.splice(i, 1);`, `hand.push(...deck.splice(0, 3));`, `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `reverse`, `fill`, `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `flat()`, `flatMap`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
+| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map([["a", 1]])`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `for (const [k, v] of [...map])` where the loop takes some out or puts some in, `[...map.keys()]` and `[...map.values()]` |
+| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set([1, 2])`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
 
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
-naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players or simulated objects.
-The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
-`concat` is refused (`PTS0002`): write `[...items, ...more]`.
+naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players, simulated objects, your own
+objects or lists. The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
+`items.concat(more)`, `Array.from(items)`, `new Array(4).fill(0)` and `Array.from({ length: 4 }, (_, i) => i * 2)` give
+a new list, and `for (const kind in STATS)`, `kind in STATS`, `Object.keys(STATS)` and `Object.values(STATS)` read a
+constant object, as `for (const [kind, stat] of Object.entries(STATS))` does.
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
-`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
+`new Map<K, V>()`), a copy (`[...this.items]`, `this.grid.map(row => [...row])`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
 changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
-the one it is at. One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
+the one it is at. What a list's `filter`, `sort`, `slice`, `find` or `reduce` picks is the list's own too, in a loop and in a variable for
+one of them: `for (const slot of this.bag.filter(s => s.count < 1)) slot.count = 9;`, `const most = [...this.bag].sort((a, b) => b.count - a.count)[0]!;`.
+So is the one that a `let most` has after a loop over the list. A list of them in a variable, `const few = this.bag.filter(...)`, is a copy to read.
+One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:
 `let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
@@ -590,9 +612,8 @@ match's is, so `Sort` and `StableSort` are the same there.
 | `StartCoroutine(Volley(targets));`, or a call of an `async PurrTask` method, where the list changes while it runs (PCS0402) | in C# the coroutine has your list; in the simulation it has a copy from when it starts | use the field in `Volley`, or `Volley(new List<int>(targets))` for a copy that stays as it is |
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
-| `Take(ref row[0])` where `Take`, or the rest of the line, uses `row` too (PCS0158) | the element is lent as a value and put back after the call | `var one = row[0]; Take(ref one); row[0] = one;` |
 | `Restock(new List<int>())` where `Restock` changes it | the change would have nowhere to go | `var made = new List<int>(); Restock(made);` |
-| `Restock(byKey[1])`, `Restock(slots[0].items)` | an element is kept as a value, changed by taking it out and putting it back | `var list = new List<int>(byKey[1]); Restock(list); byKey[1] = list;` |
+| `rows[0].Others = rows;`, a property with a `set` of its own that can take the array or list its element is in | in C# `value` is that array and shows what the `set` changes; in the simulation it's a copy from before | give it only what it needs, such as `rows.Length`, or, where the element is a struct, set it on a copy: `var row = rows[0]; row.Others = (Row[])rows.Clone(); rows[0] = row;` |
 | a comparer kept in a field or a local, or a collection made with one (`new HashSet<int>(comparer)`, PCS0143) | a comparer is .NET's own object | write it in the call, `list.Sort((a, b) => a.CompareTo(b));` or `list.Sort(new ByHealth())` ([LINQ](linq.md)); keys are compared by their value |
 | `GetEnumerator()` | an enumerator is how `foreach` walks a collection | write the `foreach` |
 | `LinkedList`, `SortedDictionary`, `SortedSet`, `PriorityQueue` | .NET's own | a `List`, `Dictionary` or `HashSet`, sorted where read in order |
@@ -605,16 +626,14 @@ match's is, so `Sort` and `StableSort` are the same there.
 |---|---|---|
 | `var items := []`, `var bag: Dictionary = {}` | the match holds a collection of one type | `var items: Array[int] = []`, `var bag: Dictionary[int, String] = {}` |
 | a method not in the table above | it isn't the match's | a `for` loop, or the call in a view or `_process` |
+| `tags.set(0, 3)`, `names.set(id, "Ada")` | it isn't the match's | `tags[0] = 3`, `names[id] = "Ada"` |
+| `var path: PackedInt32Array = rows[0]` after `var rows := [steps, packed]`, an `Array[int]` and a Packed array (`PGD0139`) | Godot copies the one and not the other | two names, or two arrays |
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)`, or one a local keeps |
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
-| `last = hand`, then `hand.append(3)`; `var pick := a if c else b`, then `pick.append(3)` (`PGD0124`) | in Godot both names hold one array or dictionary; the match keeps one in each field | one name for it, a copy, `last = hand.duplicate()`, or a new one on the next line: `hand = []` |
-| `volley(targets)`, where `volley` awaits and the array changes while it runs (`PGD0124`) | in Godot `volley` has your array; in the match it has a copy from when it starts | use the variable in `volley`, or `volley(targets.duplicate())` for a copy that stays as it is |
-| `get_hand().append(3)`, where the function returns a field (`PGD0124`) | the match gives the caller a copy | `hand.append(3)` |
-| `equipped = slots[0]`, `other.append(slots[0])` of a data class the match changes, while it stays there (`PGD0124`) | the object would be in two places | its index or its id, `equipped_at = 0`, then `slots[equipped_at]`; or move it: `other.append(slots.pop_front())` |
-| `low = slots.filter(...)`, `all = slots + more` of one the match changes (`PGD0124`) | both arrays would hold the same objects | `slots = slots.filter(...)`, a local you only read, or their indexes in the second array |
-| `slot.count += 1` after `slots.remove_at(0)` or a sort, where `var slot := slots[1]` (`PGD0125`) | another object may be there by then | change it before that line, or name `slots[i]` again |
-| `a == b`, `other.has(slot)` of data classes, where `slot` names none of `other` (`PGD0126`) | it would ask whether they are one object | compare a field that tells them apart: `a.item == b.item` |
+| `slots[0] = null`, `slots.resize(4)` of a data class (`PGD0126`) | an element is always an object | take it out, `slots.remove_at(0)`, or keep a `var used := false` in the class |
+| `seen.append(target)`, where `target` may be `null` (`PGD0126`) | an element is always an object | `if target != null:` on the line before |
+| `bag == chest`, `bags.has(bag)` of arrays of a data class (`PGD0126`) | Godot compares them object by object | a `for` loop over what's in them |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
 :::
@@ -626,8 +645,7 @@ match's is, so `Sort` and `StableSort` are the same there.
 | `this.last = this.hand; this.hand.push(3);` (`PTS0002`) | in TypeScript both fields hold one list; in the match each keeps its own | a copy, `this.last = [...this.hand];`, or a new one on the next line: `this.hand = [];` |
 | `this.equipped = this.bag[0]!;` of an object the match changes, while it stays there (`PTS0002`) | the object would be in two places | its place or its id: `this.equippedAt = 0;`, then `this.bag[this.equippedAt]!` |
 | `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | `this.slots = this.slots.filter(...)`, a variable you only read, a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
-| `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
-| `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
+| `const n = items.push(x)` | `push` gives nothing back | `items.push(x);`, then `const n = items.length;` |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |
 | `a === b` of lists, maps or sets | it would ask whether they are one object | compare their sizes and elements in a loop |
 | a list, a map or a set in an `Input` | an input is sent every tick, and holds plain values | a number for each, or a command |

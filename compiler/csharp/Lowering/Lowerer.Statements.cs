@@ -77,9 +77,6 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
-            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
-            if (LentStatement(s, depth))
-                return;
             if (code != null && IdentityStatement(s, depth))
                 return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)
@@ -108,9 +105,6 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     if (declared != null)
                         Line(depth, declared + ";");
-                    break;
-                // `if (ready && items.Any(...))`: the chain's loop under the test before it (Lowerer.Linq.cs)
-                case IfStatementSyntax i when ChainIf(i, depth):
                     break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
@@ -168,7 +162,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
                     break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
-                case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
+                case ForEachStatementSyntax fe when !dataTaken.ContainsKey(Strip(fe.Expression)) && ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
                     ChainForeach(fe, chain, depth);
                     break;
                 // `foreach (Transform child in transform)`: the entity's children, in the hierarchy's order (Identity.Children)
@@ -185,6 +179,8 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case ForEachStatementSyntax fe when code != null && RegistryOf(fe.Expression, model) != null:
                     Found(fe, false, false, depth);
+                    break;
+                case ForEachStatementSyntax fe when NamedLoop(fe, depth): // (Lowerer.Sharing.cs)
                     break;
                 case ForEachStatementSyntax fe:
                     var source = fe.Expression;
@@ -259,8 +255,8 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     Line(depth, returned);
                     break;
-                case BreakStatementSyntax _:
-                    Line(depth, "break;");
+                case BreakStatementSyntax exit:
+                    Line(depth, LeavesSpread(exit) ? OwnBreak : "break;"); // (Lowerer.Linq.Many.cs)
                     break;
                 case ContinueStatementSyntax _:
                     Line(depth, "continue;");
@@ -351,8 +347,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
                     return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
-                case BreakStatementSyntax _:
-                    return "break;";
+                case BreakStatementSyntax exit:
+                    return LeavesSpread(exit) ? null : "break;";
                 case ContinueStatementSyntax _:
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
@@ -371,11 +367,16 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // A statement written with an element out of its list is a block of its own, and so is one written with
-            // the loop of its search
+            // the loop of its search. Not one that declares a name, which is a few lines
             if (DataTakes(body) || ArrayMakes(body) || SearchKept(body, out _) != null || LastSiblingCall(body) != null)
             {
+                bool one = !NamesOut(body) && TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true;
                 Line(depth, head);
-                Statement(body, depth);
+                if (!one)
+                    Line(depth, "{");
+                Statement(body, one ? depth : depth + 1);
+                if (!one)
+                    Line(depth, "}");
                 return;
             }
             if (GodotWrites(body))
@@ -423,7 +424,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A name for the list a foreach makes and reads: the loop's variable's, with `Items`
-        string LoopLocal(ForEachStatementSyntax fe) => FreshName(fe, fe.Identifier.ValueText + "Items");
+        string LoopLocal(CommonForEachStatementSyntax fe) => FreshName(fe, (fe is ForEachStatementSyntax one ? one.Identifier.ValueText : LoopNames(fe).FirstOrDefault()?.Name ?? "loop") + "Items");
 
         void Switch(SwitchStatementSyntax sw, int depth)
         {
@@ -588,7 +589,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
+            if (!SaysNames(type) && allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
@@ -621,7 +622,7 @@ namespace PurrNet.Cheetah.CSharp
                 return SaysNoType(v.Initializer.Value) ? TypedAndLeft(v.Initializer.Value, v.Identifier.ValueText) : "_ = " + Expression(v.Initializer.Value);
             }
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
-            if (ChosenCollection(v.Initializer?.Value, local, v))
+            if (!SaysNames(type) && ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
             CopyChanged(v, local);
             if (type is INamedTypeSymbol func && func.ContainingNamespace?.ToDisplayString() == "System" && (func.Name == "Func" || func.Name == "Action") && IsMatchCode() && CodeOfPlace(local) == null)
@@ -629,7 +630,7 @@ namespace PurrNet.Cheetah.CSharp
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
+            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type) && !IsBuilder(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
             // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
             string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
@@ -729,12 +730,29 @@ namespace PurrNet.Cheetah.CSharp
             // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
             if (HandedOver(assignment.Right))
                 return;
+            // (One StringBuilder that nothing adds to can be in both)
+            if (IsBuilder(type) && ReachAnywhere(KeptAt(Strip(assignment.Left)).Of) < 0 && ReachAnywhere(KeptAt(Strip(assignment.Right)).Of) < 0)
+                return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
                 && declarator.Initializer != null && IsPlace(declarator.Initializer.Value))
                 return;
-            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code. Copy it: `{assignment.Left} = {CopyOf(type, assignment.Right.ToString())};`");
+            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code" + Unshared(assignment, type));
+        }
+
+        // ...and what to write. An element's property is given nothing that can hold the array its element is in, no copy of
+        // that array either, as purrc goes by its type (handed_its_own, compiler/src/check.c)
+        string Unshared(AssignmentExpressionSyntax assignment, ITypeSymbol type)
+        {
+            var (left, copy) = (assignment.Left, CopyOf(type, assignment.Right.ToString()));
+            if (!IsSetByCode(left) || !(Chain(left).OfType<ElementAccessExpressionSyntax>().FirstOrDefault() is ElementAccessExpressionSyntax element) || IsFixedArray(element.Expression)
+                    || !(model.GetTypeInfo(element).Type is ITypeSymbol own) || !Same(type is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)type).TypeArguments.Last(), own))
+                return $". Copy it: `{left} = {copy};`";
+            // (Written out where the element can be named twice: no call in its index, and no brackets around it)
+            return ", and an element's property takes no copy of it either. " + (own.TypeKind != TypeKind.Struct ? $"Give it only what it needs of {Describe(assignment.Right)}."
+                : element.SpanStart != left.SpanStart || !IsPlainIndex(element) ? "Set it on a copy of the element, and put that back."
+                : $"Set it on a copy of the element: `var one = {element}; one{left.ToString().Substring(element.Span.Length)} = {copy}; {element} = one;`");
         }
 
         // Is `e` a place that holds a value (a field, an element, a parameter, a local), not a value made here?
@@ -749,12 +767,12 @@ namespace PurrNet.Cheetah.CSharp
 
         static string Describe(ExpressionSyntax e) => "`" + e + "`";
 
-        // C#'s reference types that Purr holds as values: lists, maps, sets and arrays.
+        // C#'s reference types that Purr holds as values: lists, maps, sets, arrays, and a StringBuilder, which is text.
         static bool IsShared(ITypeSymbol type) =>
-            type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
+            IsBuilder(type) || type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
 
         static string CollectionKind(ITypeSymbol type) =>
-            type is IArrayTypeSymbol ? "array" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
+            type is IArrayTypeSymbol ? "array" : IsBuilder(type) ? "StringBuilder" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
 
         // (Godot's own `Array<T>`, which its nodes give, is a List in the match; of scenes it stays refused, with what to write)
         static bool IsCollection(ITypeSymbol type, string name) =>
@@ -834,6 +852,8 @@ namespace PurrNet.Cheetah.CSharp
                     Report(args[0], "PCS0121", "`Sort` needs a lambda with two parameters: `items.Sort((a, b) => a.x.CompareTo(b.x))`.");
                     return true;
                 }
+                if (!ComparisonAllowed(lambda.Body, "Sort")) // (Lowerer.Linq.Changing.cs)
+                    return true;
                 Line(depth, Expression(receiver) + ".Sort(" + lambda.ParameterList.Parameters[0].Identifier.ValueText + ", " + lambda.ParameterList.Parameters[1].Identifier.ValueText + ")");
                 Line(depth, "{");
                 bool saved = sortComparison;

@@ -99,7 +99,8 @@ typedef struct machine {
     double delay;
     line lines[8]; // By shard
     uint64_t bytes;
-    float push; // Its stick
+    float push, lift; // Its stick
+    bool hangs;       // It runs no frames
 } machine;
 
 static machine machines[PLAYERS];
@@ -131,7 +132,8 @@ static bool reach(void *user, const uint32_t shard, const uint64_t match, purr_t
 static void sample(void *user, const uint32_t tick, void *input)
 {
     (void)tick;
-    *(Controls *)input = (Controls){.x = ((const machine *)user)->push};
+    const machine *const m = user;
+    *(Controls *)input = (Controls){.move = {m->push, m->lift}};
 }
 
 static void correct(void *user, const purr_view_correction *correction)
@@ -181,18 +183,18 @@ static void frame(void)
     }
     for (uint32_t i = 0; i < PLAYERS; i++) {
         machine *m = &machines[i];
-        if (!m->client) continue;
+        if (!m->client || m->hangs) continue;
         purr_local_age_views(&m->local, 1.0f / 60.0f, purr_client_ease_seconds(purr_shard_client_home(m->client)));
         purr_shard_client_update(m->client, now);
     }
 }
 
-static void open_world(const int crowd, const uint32_t regions)
+static void open_world(const int crowd, const uint32_t regions, const uint32_t rows)
 {
     now = 0;
     net = purr_loopback_create(7);
     shards = purr_shards_create(&(purr_shards_desc){.game = &purr_game_api, .tick_rate = 60,
-        .world = {{-16, -16, 0}, {16, 16, 0}}, .split = {regions, 1, 1}, .transports = transports}, now);
+        .world = {{-16, -16, 0}, {16, 16, 0}}, .split = {regions, rows, 1}, .transports = transports}, now);
     PURR_REQUIRE(shards != NULL);
     ((purr_world *)(uintptr_t)purr_shards_world(shards, 0))->Crowd.wanted = crowd;
 }
@@ -283,7 +285,7 @@ typedef struct crossing {
 // The first player's walker from x = 5 to -8, with `crowd` drifters
 static crossing cross(const int crowd, const uint32_t regions, const double delay)
 {
-    open_world(crowd, regions);
+    open_world(crowd, regions, 1);
     join(0, delay);
     float x = 0;
     int waited = 0;
@@ -342,7 +344,7 @@ PURR_TEST(shards_a_crowd_at_the_border_holds_no_walker_up)
 // goes back. False where it shows one of them twice or not at all, or anything went wrong
 static bool play(const uint32_t regions, const double delay, const int turn, Screen seen[PLAY])
 {
-    open_world(0, regions);
+    open_world(0, regions, 1);
     ((purr_world *)(uintptr_t)purr_shards_world(shards, 0))->Crowd.posts = true;
     join(0, delay);
     for (int i = 0; i < 60; i++) frame();
@@ -401,10 +403,68 @@ PURR_TEST(shards_a_border_shows_on_no_screen)
     }
 }
 
+// Where four regions meet, the second player's walker goes left. Two units into the region there it's that one's, but
+// `before` frames short of it, it turns down into the last of the four. The first player's machine guesses that it goes on,
+// until it hears of the turn. It hangs for some frames `after` the turn, and then hears in one go that the walker left and
+// was taken. Gives in how many frames of a second after that its screen has the walker twice, or nowhere, or elsewhere
+static int turns_at_the_corner(const double delay, const int before, const int after)
+{
+    open_world(0, 2, 2);
+    join(0, delay);
+    for (int i = 0; i < 60; i++) frame();
+    join(1, delay);
+    for (int i = 0; i < 120; i++) frame();
+    machine *const me = &machines[0], *const other = &machines[1];
+    float x = 5.0f;
+    for (int i = 0; i < 300 && x > 1.0f; i++) {
+        other->push = -1.0f;
+        other->lift = i == 0 ? 1.0f : 0.0f; // Just above the border
+        frame();
+        (void)owned(1, &x);
+    }
+    other->push = 0.0f;
+    for (int i = 0; i < 30; i++) frame();
+    (void)owned(1, &x);
+    const int turn = (int)((x + 2.0f) / (4.4f / 60.0f)) - before;
+    for (int i = 0; i < turn + 40; i++) {
+        other->push = -1.0f;
+        other->lift = i < turn ? 0.0f : -1.0f;
+        me->hangs = i >= turn + after && i < turn + after + 10;
+        frame();
+        if (!me->hangs) draw(me);
+    }
+    other->push = other->lift = 0.0f;
+    int wrong = 0;
+    for (int i = 0; i < 80; i++) {
+        frame();
+        const Screen seen = draw(me);
+        (void)owned(1, &x);
+        if (i >= 20) wrong += seen.drawn != 11 || fabsf(seen.b - x) > 0.1f; // It has heard of the stop by then
+    }
+    const bool good = keeps_up(me);
+    close_world();
+    return good ? wrong : 60;
+}
+
+// A region's message goes where its server sent it, not where a machine guessed that the one of its number would go
+PURR_TEST(shards_a_walker_that_turned_at_the_corner_is_in_one_region)
+{
+    static const double delays[] = {0.02, 0.04, 0.08};
+    for (uint32_t i = 0; i < 3u; i++) {
+        for (int before = 1; before <= 2; before++) {
+            for (int after = 1; after <= 11; after += 2) {
+                const int wrong = turns_at_the_corner(delays[i], before, after);
+                PURR_CHECK(wrong == 0);
+                if (wrong) printf("%.0f ms, turned %d frames before, hung %d after: wrong in %d of 60 frames\n", delays[i] * 1000.0, before, after, wrong);
+            }
+        }
+    }
+}
+
 // Frames until a player who joins after a while has a walker, beside one who only watches from `delay` seconds away
 static int joins_beside(const double delay)
 {
-    open_world(200, 2);
+    open_world(200, 2, 1);
     join(1, delay);
     for (int i = 0; i < 240; i++) frame();
     join(0, 0.0);
@@ -427,7 +487,7 @@ PURR_TEST(shards_a_player_far_away_holds_up_no_other)
 PURR_TEST(shards_a_silent_player_holds_up_no_barge)
 {
     for (int silent = 0; silent < 2; silent++) {
-        open_world(200, 2); // What the crowd says waits behind the barge, and then goes a tick's worth at a time
+        open_world(200, 2, 1); // What the crowd says waits behind the barge, and then goes a tick's worth at a time
         ((purr_world *)(uintptr_t)purr_shards_world(shards, 0))->Crowd.cargo = 8000;
         join(0, 0.02);
         join(1, 0.02);

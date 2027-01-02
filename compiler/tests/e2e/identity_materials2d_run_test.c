@@ -17,7 +17,7 @@
 enum { TICKS = 100 };
 
 // The hash of the 100 ticks, one after another: native and web pin the same
-#define MATERIALS2D_HASH 0xddc9b5d5e2f1bf40ull
+#define MATERIALS2D_HASH 0x876f205faf4a0fecull
 
 static purr_world world;
 
@@ -210,6 +210,41 @@ PURR_TEST(identity_materials2d_run_none_is_the_bodys)
         // `==`: its material is the ice it was given, is not none, and no two that are made are one
         if (at[i].has) same += 101;
         PURR_CHECK(bare.same == same);
+    }
+    purr_world_free(&world);
+}
+
+// The three Combiners of friction 0.1 on a floor of 0.4 that says no mode: by Minimum it's 0.1 together, a meter a second
+// slower each second, so 3.4 meters along by the 50th tick; by Maximum 0.4, and 2 meters; and the one given the first and
+// then Unity's default in one tick 0.2, the square root of their product, and 3 meters. What each says is read back at
+// once, and once it's given none it has Unity's default again
+PURR_TEST(identity_materials2d_run_the_materials_mode_counts)
+{
+    purr_world_init(&world, 1.0f / 50.0f);
+    ticks(2);
+    static const struct {
+        float x, low, high;
+        int friction, bounce;
+    } is[] = {{110, 3.35f, 3.5f, 3, 0}, {120, 1.95f, 2.1f, 4, 0}, {130, 2.88f, 3.02f, 1, 4}};
+    purr_entity at[3];
+    for (int i = 0; i < 3; i++) {
+        at[i] = at_x(purr_has_Combiner, is[i].x);
+        PURR_REQUIRE(!purr_entity_is_null(at[i]));
+        const Combiner c = purr_get_Combiner(&world, at[i]);
+        PURR_CHECK(c.friction == is[i].friction && c.bounce == is[i].bounce && c.least == (i == 0));
+    }
+    ticks(48);
+    for (int i = 0; i < 3; i++) {
+        const float along = purr_get_Combiner(&world, at[i]).place.x - is[i].x;
+        printf("    the one of mode %d is %.4g along\n", is[i].friction, along);
+        PURR_CHECK(within("its way", along, is[i].low, is[i].high));
+    }
+    ticks(11);
+    for (int i = 0; i < 3; i++) {
+        const Combiner c = purr_get_Combiner(&world, at[i]);
+        PURR_CHECK(c.friction == 1 && c.bounce == 4 && !c.least);
+        const Box2D_Mixing m = purr_has_Box2D_Mixing(&world, at[i]) ? purr_get_Box2D_Mixing(&world, at[i]) : (Box2D_Mixing){0};
+        PURR_CHECK(m.friction == 0 && m.bounce == 0);
     }
     purr_world_free(&world);
 }

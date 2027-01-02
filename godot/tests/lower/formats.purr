@@ -79,3 +79,5 @@ namespace Godot
         return $"{v:X}";
     }
 }
+
+// plain values: 

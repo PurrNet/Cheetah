@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot physics state detected across the compilation
         bool godotHas3D;
         bool godotHas2D;
-        bool godotHasLayers, godotQueriesPick;
+        bool godotHasLayers, godotQueriesPick, godotHasBelts;
 
         public static SimulationHost DetectHost(Compilation compilation)
         {
@@ -181,7 +181,8 @@ namespace PurrNet.Cheetah.CSharp
                     or "IsOnWallOnly" or "IsOnCeilingOnly" or "GetFloorNormal" or "GetWallNormal" or "GetPlatformVelocity";
                 bool car = GodotSaid.ContainsKey(name) || GodotWheelStates.ContainsKey(name) || name == "GetContactBody";
                 bool ray = GodotRayMet.ContainsKey(name);
-                if (!contact && !car && !ray && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
+                bool belt = IsGodotBeltName(name);
+                if (!contact && !car && !ray && !belt && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
                 ExpressionSyntax access = id;
                 ITypeSymbol receiver = method.ContainingType;
                 if (id.Parent is MemberAccessExpressionSyntax member && member.Name == id)
@@ -215,6 +216,12 @@ namespace PurrNet.Cheetah.CSharp
                         Report(id, "PGC0010", $"`{name}` is what Godot's own physics has here, which the match doesn't use. Save the match value in a simulated field in [Simulate] (`Sample = {(IsGodotWheel(receiver) ? on + "." : "")}{name}{(symbol is IMethodSymbol ? "()" : "")};`) and read that field here.");
                     continue;
                 }
+                if (belt)
+                {
+                    if (GodotSetsBelts() && (on == null || on is ThisExpressionSyntax ? IsIdentity(method.ContainingType) : GodotRayRead(on, model)))
+                        Report(id, "PGC0010", $"`{name}` is what this machine's node has, not what the match set. Save the match value in a simulated field in [Simulate] (`Sample = {access};`) and read that field here.");
+                    continue;
+                }
                 string kind = GodotBodyKind(receiver);
                 if (contact || name == "Velocity" ? !(kind is "Character2D" or "Character3D")
                                                   : !(kind is "Dynamic2D" or "Dynamic3D")) continue;
@@ -243,6 +250,7 @@ namespace PurrNet.Cheetah.CSharp
                 bool state = set.Name is "Position" or "GlobalPosition" or "Rotation" or "GlobalRotation" or "RotationDegrees" or "GlobalRotationDegrees"
                         or "Quaternion" or "Basis" or "GlobalBasis" or "Transform" or "GlobalTransform" or "Scale"
                     || GodotBodyKind(node) != "" && set.Name is "Velocity" or "LinearVelocity" or "AngularVelocity" or "CollisionLayer" or "CollisionMask" or "Monitoring"
+                        or "ConstantLinearVelocity" or "ConstantAngularVelocity"
                     || GodotSaid.ContainsKey(set.Name) && IsGodotCar(node);
                 if (state)
                     Report(target, "PCS0506", $"`{place}` is the match's, and {(MovedToPlain(method) ? ViewKind(method) : $"`{name}`, which runs on this machine only,")} can't change it. Set it in a [Simulate], [On<T>] or [Command] method."
@@ -284,7 +292,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002) and [Rpc] misuse (PGC0005).
+        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002), [Rpc] misuse (PGC0005) and a callback
+        // that Godot never calls here (PCS0947).
         void GodotPrescan()
         {
             if (!IsGodotHost) return;
@@ -314,6 +323,11 @@ namespace PurrNet.Cheetah.CSharp
                             Report(method.Identifier, "PGC0005",
                                 $"`[Rpc]` isn't supported on `{sym.Name}.{ms.Name}`. Use `[Command] public void {ms.Name}([Sender] PlayerID sender = default)`, or `[Command, WithOwnership]`.");
                         }
+                        if (ms.IsOverride && ms.Name == "_IntegrateForces" && GodotBodyKind(sym) is "Dynamic3D" or "Dynamic2D" && !Entries.Any(k => Has(ms, k)) && !ForcesMayRun(ms))
+                        {
+                            Report(method.Identifier, "PCS0947",
+                                "`_IntegrateForces` is never called: the match moves this body, not Godot. Put its forces in a method that runs every tick, `[Simulate] void Push()`, and call `ApplyCentralForce()` there.");
+                        }
                     }
                 }
             }
@@ -322,6 +336,32 @@ namespace PurrNet.Cheetah.CSharp
                 Report(first2D.Identifier, "PGC0002",
                     $"A match can't mix 2D and 3D physics. `{first2D.Identifier.ValueText}` uses 2D and `{first3D.Identifier.ValueText}` uses 3D.");
             }
+        }
+
+        // Whether the game's own code may run a body's `_IntegrateForces`: it names it, or one that it overrides, or one that may
+        // run hands on to it (`base._IntegrateForces(state)`)
+        bool ForcesMayRun(IMethodSymbol forces)
+        {
+            foreach (var tree in GameTrees(forces.Name))
+            {
+                if (tree.All<LiteralExpressionSyntax>().Any(text => text.Token.ValueText == forces.Name)) // `body.Call("_IntegrateForces", state)`
+                    return true;
+                var m = ModelOf(tree);
+                foreach (var name in m.Named(forces.Name))
+                {
+                    var named = Definition(m.GetSymbolInfo(name).Symbol);
+                    bool runs = !(named is IMethodSymbol { ContainingType.TypeKind: TypeKind.Class }); // `MethodName._IntegrateForces`, or an interface's: any body's
+                    if (name.Parent is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
+                        runs = Same(named, forces) && !(name.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax by && by.Identifier.ValueText == forces.Name
+                            && m.GetDeclaredSymbol(by) is IMethodSymbol from && !ForcesMayRun(from));
+                    else
+                        for (var at = forces; at != null && !runs; at = at.OverriddenMethod?.OriginalDefinition)
+                            runs = Same(at, named);
+                    if (runs)
+                        return true;
+                }
+            }
+            return false;
         }
 
         // Whether the engine itself calls the method, on this machine alone: one of Unity's messages, or Godot's callbacks

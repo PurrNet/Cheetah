@@ -159,8 +159,31 @@ static inline bool purr_rows_page_own(purr_page *page)
 // component whose size isn't a multiple of 4, and for C that works a struct at
 // a time. purr_rows_set writes the lanes that differ from what's there, so
 // putting back what was read costs nothing.
+//
+// `value` is as large as the component: one that a field was added to copies past the end of a struct that wasn't given it.
+// A build with assertions stops over that, where the compiler knows how large what `value` points to is.
 void purr_rows_get(const purr_rows *rows, uint32_t component, uint32_t row, void *value);
 void purr_rows_set(purr_rows *rows, uint32_t component, uint32_t row, const void *value);
+
+// Stops over a component larger than the `room` its row is copied into or from (SIZE_MAX: the compiler can't tell)
+void purr_rows_fits(const purr_rows *rows, const char *function, uint32_t component, size_t room);
+
+#ifndef NDEBUG
+static inline void purr_rows_get_fitting(const purr_rows *rows, const uint32_t component, const uint32_t row, void *value, const size_t room)
+{
+    purr_rows_fits(rows, "purr_rows_get", component, room);
+    purr_rows_get(rows, component, row, value);
+}
+
+static inline void purr_rows_set_fitting(purr_rows *rows, const uint32_t component, const uint32_t row, const void *value, const size_t room)
+{
+    purr_rows_fits(rows, "purr_rows_set", component, room);
+    purr_rows_set(rows, component, row, value);
+}
+
+#define purr_rows_get(rows, component, row, value) purr_rows_get_fitting(rows, component, row, value, __builtin_object_size(value, 0))
+#define purr_rows_set(rows, component, row, value) purr_rows_set_fitting(rows, component, row, value, __builtin_object_size(value, 0))
+#endif
 
 // ---------------------------------------------------------------------------
 // Rows nothing wrote
@@ -358,12 +381,28 @@ void purr_rows_begin(purr_rows *rows, purr_table *table, const purr_columns *col
                      const char *system);
 void purr_rows_end(purr_rows *rows);
 
+// A sparse presence filter for extern systems: column is the sparse presence column (or UINT16_MAX if not stored).
+typedef struct purr_rows_sparse {
+    uint16_t column;
+    uint8_t need; // 0 = without (pres[i] == 0), 1 = with (pres[i] != 0)
+} purr_rows_sparse;
+
+// Next contiguous run [*run_from, *run_to) of rows in [*scan, to) matching all sparse filters.
+bool purr_rows_span_next(const purr_table *table, const purr_columns *columns, uint32_t chunk,
+                         const purr_rows_sparse *filters, uint32_t filter_count,
+                         uint32_t *scan, uint32_t to, uint32_t *run_from, uint32_t *run_to);
+
 // ...and around one that's asked by chunk: the archetypes it runs on, their numbers ascending, and then
 //
 //     purr_rows_walk_begin(&walk, ...);
 //     while (purr_rows_walk_next(&walk, &rows)) Move(&rows, &w->Physics);
 //
 // purr_rows_walk_next ends the call before, and its last, which says false, what the walk took.
+typedef struct purr_rows_sparse_slice {
+    uint32_t offset;
+    uint32_t count;
+} purr_rows_sparse_slice;
+
 typedef struct purr_rows_place {
     uint32_t archetype;
     uint32_t table; // Where the archetype's table is in the world, in bytes
@@ -387,6 +426,8 @@ typedef struct purr_rows_walk {
     void *world;
     const purr_entities *entities;
     const purr_rows_place *places;
+    const purr_rows_sparse *filters;
+    const purr_rows_sparse_slice *filter_slices;
     const char *system;
     purr_page **held;
     uint32_t place_count, component_count;
@@ -407,4 +448,7 @@ typedef struct purr_rows_walk {
 } purr_rows_walk;
 void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
                           uint32_t place_count, uint32_t component_count, purr_page **held, const char *system);
+void purr_rows_walk_begin_filtered(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
+                                   uint32_t place_count, uint32_t component_count, purr_page **held, const char *system,
+                                   const purr_rows_sparse *filters, const purr_rows_sparse_slice *filter_slices);
 bool purr_rows_walk_next(purr_rows_walk *walk, purr_rows *rows);

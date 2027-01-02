@@ -100,3 +100,5 @@ namespace Godot
     }
 }
 // No node of the scenes has a Godot.KeptAngle
+
+// plain values: 

@@ -16,6 +16,7 @@
 #include "sys.h"
 #include "purr_test.h"
 #include "unity_assets.h"
+#include "unity_doll.h"
 #include "unity_layer_matrix.h"
 #include "unity_settings_unread.h"
 #include "unity_twins.h"
@@ -303,12 +304,13 @@ PURR_TEST(unity_own_physics2d_shapes)
                            "        Box2D.Segment { a = float2(0.5, 0), b = float2(2, 0), friction = 0.4 };\n"));
     // Materials: the collider's own ("Bouncer ... friction 0.1 bounce 0.8"), its Rigidbody2D's where it has none
     // ("Slider ... friction 0 bounce 0"), its own over its Rigidbody2D's ("Both ... friction 0.1 bounce 0.8"), and one
-    // that mixes otherwise as it is ("Oddity ... friction 0.9 bounce 0.5")
+    // that combines friction by Minimum and bounciness by Average, and mixes so (Mixing) ("Oddity ... friction 0.9 bounce 0.5")
     PURR_CHECK(has(shapes, "        Box2D.Circle { density = 1.27323954, friction = 0.1, bounce = 0.8 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Box { friction = 0 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Box { friction = 0.1, bounce = 0.8 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(46, 0) };\n"
-                           "        Box2D.Box { friction = 0.9, bounce = 0.5 };\n"));
+                           "        Box2D.Box { friction = 0.9, bounce = 0.5 };\n"
+                           "        Box2D.Mixing { friction = Box2D.Mix.Minimum, bounce = Box2D.Mix.Average };\n"));
     // A one-way platform as Unity adds one (a PlatformEffector2D whose Surface Arc is 180 and whose sides, a degree
     // each, have no friction or bounce), its collider Used By Effector: the box with Box2D's OneWay, nothing said of it
     PURR_CHECK(has(shapes, "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(50, 2) };\n"
@@ -337,17 +339,9 @@ PURR_TEST(unity_own_physics2d_shapes)
                          "supported yet, so it has no effect. Instead, add other.gameObject to a List<GameObject> in "
                          "OnTriggerEnter2D, remove it in OnTriggerExit2D, and in a [Simulate] method AddForce on each "
                          "one's PurrRigidbody2D. Or add UnityOnlyPhysics to keep Unity's physics\n"));
-    // A material that combines friction by Minimum and bounciness by Average, where the simulation mixes as Unity's
-    // defaults do, Mean and Maximum: each said, with what to set
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes2D.unity: warning: Oddity (\"Oddity\") has a BoxCollider2D whose "
-                         "Physics Material 2D Odd combines friction by Minimum, but the simulation always uses Mean. "
-                         "Set the material's Friction Combine to Mean to match\n"));
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes2D.unity: warning: Oddity (\"Oddity\") has a BoxCollider2D whose "
-                         "Physics Material 2D Odd combines bounciness by Average, but the simulation always uses "
-                         "Maximum. Set the material's Bounce Combine to Maximum to match\n"));
     // ...and nothing else
     static const char *const quiet[] = {"Ell", "Pair", "Frame", "Wheel", "Block", "Spinner", "Ground", "Rounded", "Stick",
-                                        "Bouncer", "Slider", "Both", "error"};
+                                        "Bouncer", "Slider", "Both", "Oddity", "error"};
     for (size_t i = 0; i < sizeof quiet / sizeof quiet[0]; i++) PURR_CHECK(lacks(said, quiet[i]));
     unity_sources_free(&s);
 }
@@ -632,6 +626,36 @@ static int times(const char *in, const char *what)
     int count = 0;
     for (const char *at = in ? strstr(in, what) : NULL; at; at = strstr(at + 1, what)) count++;
     return count;
+}
+
+// A prefab's joints to its own root (unity_doll.h): in its own text, which code spawns, the root is `this.root`, as it has no
+// name there; in a scene that has the prefab it is the object's name. All four joints are in both
+PURR_TEST(unity_own_physics2d_joints_to_their_prefabs_root)
+{
+    char *root = scratch("doll");
+    static const unity_doll doll = {PURR_RIGIDBODY_2D_YAML, PURR_HINGE_JOINT_2D_YAML, PURR_FIXED_JOINT_2D_YAML, "m_ConnectedRigidBody"};
+    put(root, "Assets/Doll.prefab", doll_prefab(&doll));
+    put(root, "Assets/Doll.prefab.meta", DOLL_META);
+    put(root, "Assets/Shelf.unity", doll_scene);
+    put(root, "Assets/Shelf.unity.meta", DOLL_SCENE_META);
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(lacks(said, "Joint"));
+    const char *prefab = text_of(&s, "Assets/Doll.prefab"), *scene = text_of(&s, "Assets/Shelf.unity");
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = this.root, b = Head, anchorB = float2(0, 1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso, b = this.root, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso.Arm, b = Torso, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso.Arm, b = this.root, anchorB = float2(0, -2) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll, b = Doll.Head, anchorB = float2(0, 1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso, b = Doll, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso.Arm, b = Doll.Torso, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso.Arm, b = Doll, anchorB = float2(0, -2) };\n"));
+    PURR_CHECK(times(prefab, "Box2D.Joint {") == 4 && times(scene, "Box2D.Joint {") == 4);
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
 }
 
 // A prefab of one object with the simulated class Kicker, whose C# reads GetComponent<Rigidbody2D>() (its facts need a
@@ -1149,12 +1173,58 @@ PURR_TEST(unity_own_physics2d_query_settings)
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
     PURR_CHECK(says(said, ""));
     unity_sources_free(&s);
+    // What the match does its own way, said where it's changed: a mask by its bits
+    put(root, "ProjectSettings/Physics2DSettings.asset",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n  m_VelocityIterations: 8\n"
+        "  m_PositionIterations: 6\n  m_BaumgarteScale: 0.2\n  m_CallbacksOnDisable: 0\n"
+        "  m_SimulationLayers:\n    serializedVersion: 2\n    m_Bits: 4294967294\n");
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(says(said, "ProjectSettings/Physics2DSettings.asset: warning: Project Settings > Physics 2D has Position Iterations and Simulation "
+                          "Layers changed, which do nothing in the match. Reset them\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// Linear Sleep Tolerance is every dynamic body's, where the project changed it and the body may sleep
+PURR_TEST(unity_own_physics2d_sleep_tolerance)
+{
+    static const struct { const char *tolerance, *body, *settings; } cases[] = {
+        {"0.01", "", NULL},
+        {"0.02", "", NULL}, // (the package's own is above it already)
+        {"0.5", "", "sleepSpeed = 0.5"},
+        {"0.001", "", "sleepSpeed = 0.001"},
+        {"0", "", "sleepSpeed = 0"},
+        {"0.5", "  m_SleepingMode: 0\n", "sleepSpeed = 0 "},
+        {"0.5", "  m_BodyType: 1\n", NULL},
+    };
+    char *root = scratch("sleeps"), *assets = path_join(root, "Assets");
+    static char said[4096];
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char file[1024];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_LinearSleepTolerance: %s\n", cases[i].tolerance);
+        put(root, "ProjectSettings/Physics2DSettings.asset", file);
+        snprintf(file, sizeof file, "--- !u!114 &103\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+                                    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_2D_GUID ", type: 3}\n  m_Mass: 1\n%s"
+                                    "--- !u!61 &104\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1}\n",
+                 cases[i].body);
+        unitys_prefab(root, "Crate", "5ee9000000000000000000000000f002", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n", file);
+        unity_sources s;
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        const char *crate = text_of(&s, "Assets/Crate.prefab");
+        PURR_CHECK(has(crate, "Box2D.Body") && says(said, ""));
+        PURR_CHECK(cases[i].settings ? has(crate, cases[i].settings) : lacks(crate, "sleepSpeed"));
+        unity_sources_free(&s);
+    }
     free(assets);
     free(root);
 }
 
 // Max Rotation Speed as it's written, never less than Unity takes, and a number where it's none; Unity's 360 where nothing says it
-PURR_TEST(unity_own_physics2d_max_rotation_speed)
+PURR_TEST(unity_own_physics2d_max_speeds)
 {
     static const char *const turns[][2] = {{"", "360"}, {"  m_MaxRotationSpeed: 45\n", "45"}, {"  m_MaxRotationSpeed: 0\n", "0.0001"},
                                            {"  m_MaxRotationSpeed: -5\n", "0.0001"}, {"  m_MaxRotationSpeed: Infinity\n", "1e+09"}};
@@ -1170,6 +1240,21 @@ PURR_TEST(unity_own_physics2d_max_rotation_speed)
         static char said[8192];
         PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
         PURR_CHECK(has(text_of(&s, UNITY_PROJECT_PATH), line) && says(said, ""));
+        unity_sources_free(&s);
+    }
+    // ...and Max Translation Speed, where it isn't Unity's 100 meters a step, which is past Box2D's own limit
+    static const char *const speeds[][2] = {{"100", NULL}, {"2", "2"}, {"0", "0.0001"}, {"Infinity", "1e+09"}};
+    for (size_t i = 0; i < sizeof speeds / sizeof speeds[0]; i++) {
+        char file[256], line[96];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_MaxTranslationSpeed: %s\n", speeds[i][0]);
+        if (speeds[i][1]) snprintf(line, sizeof line, "        physics.engineSpeedLimit = %s;\n", speeds[i][1]);
+        put(root, "ProjectSettings/Physics2DSettings.asset", file);
+        unity_sources s;
+        static char said[8192];
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        const char *project = text_of(&s, UNITY_PROJECT_PATH);
+        PURR_CHECK((speeds[i][1] ? has(project, line) : lacks(project, "engineSpeedLimit")) && says(said, ""));
         unity_sources_free(&s);
     }
     free(assets);
@@ -1259,6 +1344,39 @@ PURR_TEST(unity_own_physics2d_shapes_said)
     PURR_CHECK(has(odd, "Box2D.Polygon { points = [float2(2, 4), float2(2, 2), float2(4, 2), float2(4, 4)], friction = 0.4 };\n"));
     // A material of Unity 2022's: its friction and bounciness, mixed as Unity's defaults mix
     PURR_CHECK(has(odd, "        Box2D.Box { friction = 0.25, bounce = 0.5 };\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// The layer settings Unity's 2D physics has on each collider and body, which do nothing in the match: each said to be set back to
+// what Unity has it at
+PURR_TEST(unity_own_physics2d_settings_that_do_nothing)
+{
+    char *root = scratch("settings");
+#define BITS(key, bits) "  m_" key ":\n    serializedVersion: 2\n    m_Bits: " bits "\n"
+    put(root, "Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        AN_OBJECT(1, "Deaf", "0", "  - component: {fileID: 102}\n", " []", "0", "{x: 0, y: 0, z: 0}")
+        A_BOX(102, 100) BITS("ForceSendLayers", "4294967294") BITS("ContactCaptureLayers", "0") BITS("ForceReceiveLayers", "4294967295")
+        AN_OBJECT(2, "Mixed", "0", "  - component: {fileID: 202}\n", " []", "0", "{x: 4, y: 0, z: 0}")
+        A_BOX(202, 200) BITS("ExcludeLayers", "32") BITS("CallbackLayers", "0")
+        AN_OBJECT(3, "Body", "0", "  - component: {fileID: 302}\n  - component: {fileID: 303}\n", " []", "0", "{x: 12, y: 0, z: 0}")
+        "--- !u!114 &302\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 300}\n  m_BodyType: 0\n  m_Simulated: 1\n"
+        "  m_UseAutoMass: 0\n  m_Mass: 1\n" BITS("IncludeLayers", "8")
+        A_BOX(303, 300) BITS("CallbackLayers", "4294967295"));
+#undef BITS
+    put(root, "Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(said, "warning: Deaf (\"Deaf\") has a BoxCollider2D with Force Send Layers and Contact Capture Layers set, which do nothing in "
+                         "the match. Set them to Everything\n"));
+    PURR_CHECK(has(said, "warning: Mixed (\"Mixed\") has a BoxCollider2D with Exclude Layers and Callback Layers set, which do nothing in the "
+                         "match. Set Exclude Layers to Nothing, and Callback Layers to Everything\n"));
+    PURR_CHECK(has(said, "warning: Body (\"Body\") has a PurrRigidbody2D with Include Layers set, which does nothing in the match. Set it to Nothing\n"));
+    PURR_CHECK(times(said, " set, which") == 3);
     unity_sources_free(&s);
     free(assets);
     free(root);
@@ -1368,8 +1486,8 @@ PURR_TEST(unity_own_physics2d_the_pieces_of_a_collider)
 // Lowerer.Unity.Physics2D.Materials.cs) has the collider's Offset and its object's axes on its body after its shape, in
 // the object's UnityCollider2DShape, through which the code moves it: left out where they're Unity's defaults, the axes
 // scaled by the object's scale. Its field of a PhysicsMaterial2D (the form "material2d") holds the friction and
-// bounciness of the asset it names, and is none where it names none or one not in the project (said); one
-// whose combine modes Box2D doesn't mix by is said as a collider's is. A circle beside the box is a part with its own
+// bounciness of the asset it names, and its combine modes where they aren't Unity's defaults, and is none where it names
+// none or one not in the project (said). A circle beside the box is a part with its own
 // UnityCollider2DShape. An object with no collider needs none. A scene's
 // instance of the prefab that sets the field to another material, or to none, has that one's numbers.
 PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
@@ -1447,7 +1565,7 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
     const char *lone = text_of(&s, "Assets/Lone.prefab");
     PURR_CHECK(has(lone, "    Box2D.Box { friction = 0.4 };\n    UnityCollider2DShape;\n"));
-    PURR_CHECK(has(lone, "ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, which = 0x3388d9b8f0e3f537 }"));
+    PURR_CHECK(has(lone, "ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, frictionCombine = 2, which = 0x3388d9b8f0e3f537 }"));
     PURR_CHECK(has(lone, "none = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 }"));
     PURR_CHECK(has(lone, "gone = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 }"));
     PURR_CHECK(has(text_of(&s, "Assets/Moved.prefab"),
@@ -1456,23 +1574,23 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_CHECK(lacks(text_of(&s, "Assets/Bare.prefab"), "UnityCollider2DShape"));
     PURR_CHECK(has(text_of(&s, "Assets/Wide.prefab"),
                    "UnityCollider2DShape { offset = float2(1, 0), x = float2(2, 0) };\n"));
-    PURR_CHECK(has(said, " has Kicker.ice whose Physics Material 2D Ice combines friction by Multiply, but the "
-                         "simulation always uses Mean. Set the material's Friction Combine to Mean to match"));
+    PURR_CHECK(lacks(said, "Kicker.ice"));
     PURR_CHECK(has(said, " has Kicker.gone, whose Physics Material 2D isn't in the project, so it's null, "
                          "and a collider given it uses its Rigidbody2D's. Set the field to a Physics Material 2D in Assets\n"));
     // A box of no material on a Rigidbody2D that has one: that one's numbers are its own now, and what code gives it back
     // with null; one that has a material says which, by the number a field of the same asset has
     PURR_CHECK(has(text_of(&s, "Assets/Slab.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
-                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5 };\n"));
+                                                      "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
+                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5, frictionCombine = 2, combines = 34 };\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Icy.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
-                                                     "    UnityCollider2DShape { material = 0x3388d9b8f0e3f537 };\n"));
+                                                     "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
+                                                     "    UnityCollider2DShape { combines = 34, material = 0x3388d9b8f0e3f537 };\n"));
     PURR_CHECK(lacks(said, "(\"\") has Kicker.none"));
     PURR_CHECK(has(text_of(&s, "Assets/Rink.unity"),
                    "Kicker { ice = UnityPhysicsMaterial2D { friction = 1, bounciness = 0.25, which = 0x2210427670a9e305 }, "
-                   "none = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, which = 0x3388d9b8f0e3f537 }, "
+                   "none = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, frictionCombine = 2, which = 0x3388d9b8f0e3f537 }, "
                    "gone = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 } };\n"));
-    PURR_CHECK(has(said, "Assets/Rink.unity: warning: Lone (\"Lone\") has Kicker.none whose Physics Material 2D Ice "
-                         "combines friction by Multiply"));
+    PURR_CHECK(lacks(said, "Rink.unity: warning: Lone (\"Lone\") has Kicker.none"));
     PURR_CHECK(lacks(said, "Rink.unity: warning: Lone (\"Lone\") has Kicker.gone"));
     PURR_CHECK(lacks(said, "error"));
     unity_sources_free(&s);
@@ -1485,6 +1603,83 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_CHECK(has(text_of(&s, "Assets/Pair.prefab"), "    Box2D.Box { friction = 0.4 };\n    UnityCollider2DShape;\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Pair.prefab"),
                    "        Box2D.Part;\n        Box2D.Circle { friction = 0.4 };\n        UnityCollider2DShape;\n    }\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// An entity's Mixing is all its shapes', so of one object's colliders those whose materials combine otherwise than the first
+// solid one's are each a part of their own, with its own: a circle of Slick, which combines both by Average, on a body whose
+// own material, Grip, combines friction by Maximum and is the box's, which names none.
+PURR_TEST(unity_own_physics2d_colliders_that_combine_otherwise)
+{
+    char *root = scratch("combine");
+    put(root, "Assets/Slick.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                                "PhysicsMaterial2D:\n  m_Name: Slick\n  friction: 0.1\n  bounciness: 0\n"
+                                                "  m_FrictionCombine: 0\n  m_BounceCombine: 0\n");
+    put(root, "Assets/Slick.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000008\n");
+    put(root, "Assets/Grip.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                               "PhysicsMaterial2D:\n  m_Name: Grip\n  friction: 1\n  bounciness: 0\n"
+                                               "  m_FrictionCombine: 4\n  m_BounceCombine: 4\n");
+    put(root, "Assets/Grip.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    put(root, "Assets/Crate.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 100}\n  m_BodyType: 1\n  m_Simulated: 1\n"
+        "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000009, type: 2}\n"
+        A_BOX(103, 100) A_CIRCLE(104, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000008, type: 2}\n"));
+    put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *crate = text_of(&s, "Assets/Crate.prefab");
+    PURR_CHECK(has(crate, "    Box2D.Box { density = 0.560099154, friction = 1 };\n    Box2D.Mixing { friction = Box2D.Mix.Maximum };\n"));
+    PURR_CHECK(has(crate, "    entity CircleCollider2D_1 // Crate's first CircleCollider2D\n"));
+    PURR_CHECK(has(crate, "        Box2D.Circle { density = 0.560099154, friction = 0.1 };\n"
+                          "        Box2D.Mixing { friction = Box2D.Mix.Average, bounce = Box2D.Mix.Average };\n"));
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A collider that names no material, nor its Rigidbody2D, has the project's Default Material, its friction and how it
+// combines; one with its own has that
+PURR_TEST(unity_own_physics2d_the_projects_default_material)
+{
+    char *root = scratch("default");
+    put(root, "ProjectSettings/Physics2DSettings.asset",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_Gravity: {x: 0, y: -9.81}\n"
+        "  m_DefaultMaterial: {fileID: 6200000, guid: 7e570000000000000000000000000008, type: 2}\n");
+    put(root, "Assets/Slick.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                                "PhysicsMaterial2D:\n  m_Name: Slick\n  friction: 0.1\n  bounciness: 0.5\n"
+                                                "  m_FrictionCombine: 3\n  m_BounceCombine: 4\n");
+    put(root, "Assets/Slick.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000008\n");
+    put(root, "Assets/Grip.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                               "PhysicsMaterial2D:\n  m_Name: Grip\n  friction: 1\n  bounciness: 0\n");
+    put(root, "Assets/Grip.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    put(root, "Assets/Crate.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 100}\n  m_BodyType: 1\n  m_Simulated: 1\n"
+        A_BOX(103, 100) A_CIRCLE(104, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000009, type: 2}\n"));
+    put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *crate = text_of(&s, "Assets/Crate.prefab");
+    PURR_CHECK(has(crate, "friction = 0.1, bounce = 0.5 };\n    Box2D.Mixing { friction = Box2D.Mix.Minimum };\n"));
+    PURR_CHECK(has(crate, "friction = 1 };\n"));
+    PURR_CHECK(times(crate, "Box2D.Mixing") == 1);
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
     unity_sources_free(&s);
     free(assets);
     free(root);
@@ -1630,7 +1825,8 @@ PURR_TEST(unity_own_physics2d_a_switched_bodys_weight)
 
 // What a game's code does to any object's Collider2D or PlatformEffector2D (the facts' "...EveryCollider2D" and
 // "turnsEveryPlatform2D"), every object is baked for, of a class that does none of it too: the switch in each
-// collider's filter, one that is off there, off; each one's UnityCollider2DShape; every effector's
+// collider's filter, one that is off there, off; each one's UnityCollider2DShape, with a Mixing where code gives
+// materials; every effector's
 // UnityPlatformEffector2D, one that is off too; the marks of a part and of Unity's kinds. In a game whose code does
 // none, nothing of it. Parts are in the Inspector's order, whatever their kinds
 PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
@@ -1649,6 +1845,9 @@ PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
         {", \"switchesEveryCollider2D\": true, \"namesColliderParts\": true",
          "    Box2D.Circle { friction = 0.4 };\n    Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n", NULL},
         {", \"shapesEveryCollider2D\": true", "    Box2D.Circle { friction = 0.4 };\n    UnityCollider2DShape;\n", NULL},
+        {", \"shapesEveryCollider2D\": true, \"givesMaterials2D\": true",
+         "    Box2D.Circle { friction = 0.4 };\n    Box2D.Mixing;\n    UnityCollider2DShape;\n", NULL},
+        {", \"givesMaterials2D\": true", "    Box2D.Circle { friction = 0.4 };\n", NULL}, // (To its own alone, which the Kicker doesn't)
         {", \"turnsEveryPlatform2D\": true", NULL,
          "    Box2D.CollisionFilter { category = 0x100000001, mask = 0x1FFFFFFFF };\n"
          "    Box2D.OneWay { angle = 1.57079633, arc = 6.28318531 };\n"
@@ -1680,6 +1879,7 @@ PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
             PURR_CHECK(lacks(pair, "Box2D.Box") && lacks(pair, "Collision") && lacks(pair, "UnityColliderPart"));
         }
         if (i == 0) PURR_CHECK(lacks(pair, "UnityCollider2D"));
+        PURR_CHECK(strstr(cases[i].pair ? cases[i].pair : "", "Mixing") || lacks(pair, "Mixing"));
         unity_sources_free(&s);
     }
     free(assets);
@@ -2212,6 +2412,200 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
     PURR_CHECK(has(said, "Assets/Level.unity: warning: Floor (\"Floor\") has a BoxCollider2D with Auto Tiling whose size your code may use, "));
     PURR_CHECK(times(said, "whose size your code may use, ") == 4);
     PURR_CHECK(lacks(said, "your code uses"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A SpriteRenderer as Unity 6000.3.27f1 saves it, but for what the bake doesn't read
+#define A_SPRITE(id, object, mode, size) \
+    "--- !u!212 &" #id "\nSpriteRenderer:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n" \
+    "  m_Sprite: {fileID: 21300000, guid: 7e5700000000000000000000000000aa, type: 3}\n  m_Color: {r: 1, g: 1, b: 1, a: 1}\n" \
+    "  m_DrawMode: " mode "\n  m_Size: " size "\n  m_AdaptiveModeThreshold: 0.5\n  m_SpriteTileMode: 0\n"
+// An instance of a prefab whose object 100 is named `name` there, with `changes` (A_CHANGE) and the components `removed`
+#define A_COPY(id, guid, name, changes, removed) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n" \
+    A_CHANGE(guid, 100, "m_Name", name) changes "    m_RemovedComponents:" removed "\n" \
+    "  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+#define A_CHANGE(guid, of, path, value) A_REFERENCE(guid, of, path, value, "{fileID: 0}")
+#define A_REFERENCE(guid, of, path, value, to) \
+    "    - target: {fileID: " #of ", guid: " guid ", type: 3}\n      propertyPath: " path "\n      value: " value "\n" \
+    "      objectReference: " to "\n"
+#define PLANK "7e570000000000000000000000000e02"
+#define FLAT "7e570000000000000000000000000e03"
+#define GROUP "7e570000000000000000000000000e04"
+#define WIDE "7e570000000000000000000000000e05"
+#define SLAB "7e570000000000000000000000000e06"
+#define BARB "7e570000000000000000000000000e07"
+#define BRICK "7e570000000000000000000000000e0a"
+
+// Auto Tiling follows how the object's SpriteRenderer draws: a prefab's copy whose renderer was changed has the change on the
+// renderer alone, its collider's own document still the prefab's (#598). What Unity 6000.0.85f2, 6000.3.27f1 and 7000.0.0b2
+// made of each is what its check has
+PURR_TEST(unity_own_physics2d_auto_tiling_by_the_renderer)
+{
+    char *root = scratch("tiling_renderer");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.27f1\n");
+    put(root, "Assets/Plank.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Plank", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "2", "{x: 24, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 24, y: 1}", "2"));
+    put(root, "Assets/Plank.prefab.meta", "fileFormatVersion: 2\nguid: " PLANK "\n");
+    put(root, "Assets/Flat.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Flat", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "0", "{x: 1, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0"));
+    put(root, "Assets/Flat.prefab.meta", "fileFormatVersion: 2\nguid: " FLAT "\n");
+    // A prefab with a Plank in it, 8 wide, and a variant of Plank, 30 wide
+    put(root, "Assets/Group.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Group", "", "\n  - {fileID: 901}", "0", "0")
+        "--- !u!4 &901 stripped\nTransform:\n  m_CorrespondingSourceObject: {fileID: 101, guid: " PLANK ", type: 3}\n"
+        "  m_PrefabInstance: {fileID: 900}\n"
+        "--- !u!1001 &900\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 101}\n    m_Modifications:\n"
+        A_CHANGE(PLANK, 103, "m_Size.x", "8") "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " PLANK ", type: 3}\n");
+    put(root, "Assets/Group.prefab.meta", "fileFormatVersion: 2\nguid: " GROUP "\n");
+    put(root, "Assets/Wide.prefab", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_COPY(900, PLANK, "Wide", A_CHANGE(PLANK, 103, "m_Size.x", "30"), " []"));
+    put(root, "Assets/Wide.prefab.meta", "fileFormatVersion: 2\nguid: " WIDE "\n");
+    // One that covers part of its sprite, and a polygon: neither is tiled as they are
+    put(root, "Assets/Slab.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Slab", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "2", "{x: 1, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0.05, y: 0}", "{x: 0.8, y: 0.8}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "2"));
+    put(root, "Assets/Slab.prefab.meta", "fileFormatVersion: 2\nguid: " SLAB "\n");
+    put(root, "Assets/Barb.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Barb", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "0", "{x: 1, y: 1}")
+        A_POLYGON(102, 100, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
+        AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0"));
+    put(root, "Assets/Barb.prefab.meta", "fileFormatVersion: 2\nguid: " BARB "\n");
+    put(root, "Assets/Brick.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Brick", "  - component: {fileID: 102}\n", " []", "0", "0")
+        "--- !u!61 &102\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n"
+        DRAWN_AS(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0")
+        "  m_AutoTiling: 0\n  m_Size: {x: 1, y: 1}\n  m_EdgeRadius: 0\n");
+    put(root, "Assets/Brick.prefab.meta", "fileFormatVersion: 2\nguid: " BRICK "\n");
+    static const char head[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n";
+    static const char *const copies[] = {
+        A_COPY(9001, PLANK, "Narrow", A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        A_COPY(9002, PLANK, "Sliced", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 103, "m_DrawMode", "1"), " []"),
+        A_COPY(9003, PLANK, "Simple", A_CHANGE(PLANK, 103, "m_DrawMode", "0"), " []"),
+        A_COPY(9004, PLANK, "Off", A_CHANGE(PLANK, 103, "m_Enabled", "0") A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        A_COPY(9005, PLANK, "High", A_CHANGE(PLANK, 103, "m_Size.y", "3"), " []"),
+        A_COPY(9006, PLANK, "Mirrored", A_CHANGE(PLANK, 103, "m_FlipX", "1") A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        // As Unity saves one changed before its scene is saved the first time: on both
+        A_COPY(9007, PLANK, "Both", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 102, DRAWN_WIDE, "12"), " []"),
+        // ...and the renderer changed again later: the collider's is the older
+        A_COPY(9008, PLANK, "Later", A_CHANGE(PLANK, 103, "m_Size.x", "6") A_CHANGE(PLANK, 102, DRAWN_WIDE, "12"), " []"),
+        // Without the renderer, or a sprite for it to draw, the collider's own counts
+        A_COPY(9009, PLANK, "Bare", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 102, DRAWN_WIDE, "10"), "\n    - {fileID: 103, guid: " PLANK ", type: 3}"),
+        A_COPY(9010, PLANK, "Blank", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_REFERENCE(PLANK, 103, "m_Sprite", "", "{fileID: 0}"), " []"),
+        A_COPY(9011, PLANK, "Other", A_CHANGE(PLANK, 103, "m_Size.x", "12")
+               A_REFERENCE(PLANK, 103, "m_Sprite", "", "{fileID: 21300000, guid: 7e5700000000000000000000000000ab, type: 3}"), " []"),
+        A_COPY(9012, FLAT, "Tiled", A_CHANGE(FLAT, 103, "m_DrawMode", "2") A_CHANGE(FLAT, 103, "m_Size.x", "12"), " []"),
+        // (Unity numbers the Plank's 100 and 103 in those 900 ^ 100 and 900 ^ 103)
+        A_COPY(9013, GROUP, "Group", A_CHANGE(GROUP, 992, "m_Name", "Grouped"), " []"),
+        A_COPY(9014, GROUP, "Group", A_CHANGE(GROUP, 992, "m_Name", "Regrouped") A_CHANGE(GROUP, 995, "m_Size.x", "10"), " []"),
+        A_COPY(9015, WIDE, "", A_CHANGE(WIDE, 992, "m_Name", "Widened"), " []"),
+        A_COPY(9016, SLAB, "Gaps", A_CHANGE(SLAB, 103, "m_Size.x", "2.5"), " []"),
+        A_COPY(9017, SLAB, "Red", A_CHANGE(SLAB, 103, "m_Color.g", "0") A_CHANGE(SLAB, 103, "m_Size.x", "1"), " []"),
+        A_COPY(9018, BARB, "Barbs", A_CHANGE(BARB, 103, "m_DrawMode", "2") A_CHANGE(BARB, 103, "m_Size.x", "3"), " []"),
+        // An object of the scene's alone whose collider's own is older
+        A_LEVEL(2, "Own", "  - component: {fileID: 203}\n  - component: {fileID: 202}\n", " []", "0", "0")
+        A_SPRITE(203, 200, "2", "{x: 14, y: 1}")
+        A_TILED_BOX(202, 200, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 24, y: 1}", "2"),
+        // A renderer the scene adds to a copy, whose Auto Tiling it turns on
+        A_COPY(9019, BRICK, "Added", A_CHANGE(BRICK, 102, "m_AutoTiling", "1"), " []")
+        "--- !u!1 &9020 stripped\nGameObject:\n  m_CorrespondingSourceObject: {fileID: 100, guid: " BRICK ", type: 3}\n"
+        "  m_PrefabInstance: {fileID: 9019}\n"
+        A_SPRITE(9021, 9020, "2", "{x: 9, y: 1}"),
+    };
+    static char scene[24000];
+    strcpy(scene, head);
+    for (size_t i = 0; i < sizeof copies / sizeof copies[0]; i++) strcat(scene, copies[i]);
+    put(root, "Assets/Level.unity", scene);
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000e01\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    static const struct {
+        const char *name, *size; // NULL for 1 by 1, the package's own
+    } wide[] = {{"Narrow", "12, 1"}, {"Sliced", "12, 1"}, {"Simple", NULL}, {"Off", "12, 1"}, {"High", "24, 3"}, {"Mirrored", "12, 1"},
+                {"Both", "12, 1"}, {"Later", "6, 1"}, {"Bare", "10, 1"}, {"Blank", "24, 1"}, {"Other", "12, 1"}, {"Tiled", "12, 1"},
+                {"Grouped", "8, 1"}, {"Regrouped", "10, 1"}, {"Widened", "30, 1"}, {"Own", "14, 1"}, {"Added", "9, 1"}};
+    for (size_t i = 0; i < sizeof wide / sizeof wide[0]; i++) {
+        char entity[64], box[128];
+        snprintf(entity, sizeof entity, "entity %s ", wide[i].name);
+        if (wide[i].size) snprintf(box, sizeof box, "Box2D.Box { size = float2(%s), friction = 0.4 };", wide[i].size);
+        else snprintf(box, sizeof box, "Box2D.Box { friction = 0.4 };");
+        const char *at = strstr(level, entity), *made = at ? strstr(at, "Box2D.Box") : NULL;
+        PURR_CHECK(at != NULL);
+        PURR_CHECK(made && strncmp(made, box, strlen(box)) == 0);
+        if (!made || strncmp(made, box, strlen(box)) != 0) printf("    %s has %.60s\n", wide[i].name, made ? made : "no box");
+    }
+    PURR_CHECK(has(text_of(&s, "Assets/Plank.prefab"), "Box2D.Box { size = float2(24, 1), friction = 0.4 };"));
+    PURR_CHECK(has(text_of(&s, "Assets/Wide.prefab"), "Box2D.Box { size = float2(30, 1), friction = 0.4 };"));
+    // What the match can't make of one is said where the renderer makes it so
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Gaps (\"Gaps\") has a BoxCollider2D with Auto Tiling that covers only part of its sprite"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Barbs (\"Barbs\") has a PolygonCollider2D with Auto Tiling, which isn't supported"));
+    PURR_CHECK(times(said, "warning") == 2);
+    PURR_CHECK(lacks(said, "error"));
+    unity_sources_free(&s);
+    // Where code sizes it, what the code starts from is as wide too
+    kicker_facts(root, "\"UnityColliderSized2D\"", "");
+    kicker_prefab(root, "Sized", "7e570000000000000000000000000e08", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  A_SPRITE(103, 100, "2", "{x: 10, y: 1}")
+                  A_TILED_BOX(104, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2"));
+    put(root, "Assets/Other.unity", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_CHANGED(9001, "7e570000000000000000000000000e08", 103, "m_Size.x", "6"));
+    put(root, "Assets/Other.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000e09\n");
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *other = text_of(&s, "Assets/Other.unity");
+    PURR_CHECK(has(other, "UnityBoxCollider2DShape { size = float2(6, 1) }"));
+    PURR_CHECK(has(other, "Box2D.PolygonAt { points = [float2(3, -0.5), float2(3, 0.5), float2(-3, 0.5), float2(-3, -0.5)] }"));
+    PURR_CHECK(has(said, "Assets/Other.unity: warning: ") && has(said, "whose size your code uses"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A prefab's copy whose Material is set to None has none, not its prefab's
+PURR_TEST(unity_own_physics2d_a_copys_material_of_none)
+{
+    char *root = scratch("none");
+    put(root, "Assets/Ice.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                              "PhysicsMaterial2D:\n  m_Name: Ice\n  friction: 0.05\n  bounciness: 0.5\n");
+    put(root, "Assets/Ice.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f03\n");
+    put(root, "Assets/Puck.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Puck", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_CIRCLE(102, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000f03, type: 2}\n"));
+    put(root, "Assets/Puck.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f02\n");
+    put(root, "Assets/Level.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_COPY(9001, "7e570000000000000000000000000f02", "Icy", "", " []")
+        A_COPY(9002, "7e570000000000000000000000000f02", "Plain", A_REFERENCE("7e570000000000000000000000000f02", 102, "m_Material", "", "{fileID: 0}"), " []"));
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f01\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    const char *icy = strstr(level, "entity Icy"), *plain = strstr(level, "entity Plain");
+    PURR_REQUIRE(icy && plain);
+    PURR_CHECK(times(level, "Box2D.Circle { friction = 0.05, bounce = 0.5 };\n") == 1 && strstr(icy, "friction = 0.05") < plain);
+    PURR_CHECK(has(plain, "Box2D.Circle { friction = 0.4 };\n"));
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
     unity_sources_free(&s);
     free(assets);
     free(root);

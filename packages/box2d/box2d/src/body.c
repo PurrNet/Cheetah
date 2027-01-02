@@ -179,7 +179,7 @@ static void b2DestroyBodyContacts( b2World* world, b2Body* body )
 
 		b2Contact* contact = b2Array_Get( world->contacts, contactId );
 		edgeKey = contact->edges[edgeIndex].nextKey;
-		b2DestroyContact( world, contact );
+		b2DestroyContact( world, contact, true );
 	}
 
 	b2ValidateSolverSets( world );
@@ -696,9 +696,9 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 	bodySim->center = b2TransformWorldPoint( bodySim->transform, bodySim->localCenter );
 	bodySim->center0 = bodySim->center;
 
-	// Update center of mass velocity
+	// Update center of mass velocity. Purr: but in a world whose bodies keep theirs (b2World_KeepSpeeds)
 	b2BodyState* state = b2GetBodyState( world, body );
-	if ( state != NULL )
+	if ( state != NULL && b2KeepsSpeeds( world ) == false )
 	{
 		b2Vec2 deltaLinear = b2CrossSV( state->angularVelocity, b2SubPos( bodySim->center, oldCenter ) );
 		state->linearVelocity = b2Add( state->linearVelocity, deltaLinear );
@@ -1550,9 +1550,9 @@ void b2Body_SetMassData( b2BodyId bodyId, b2MassData massData )
 	bodySim->center = center;
 	bodySim->center0 = center;
 
-	// Update center of mass velocity
+	// Update center of mass velocity. Purr: but in a world whose bodies keep theirs (b2World_KeepSpeeds)
 	b2BodyState* state = b2GetBodyState( world, body );
-	if ( state != NULL )
+	if ( state != NULL && b2KeepsSpeeds( world ) == false )
 	{
 		b2Vec2 deltaLinear = b2CrossSV( state->angularVelocity, b2SubPos( bodySim->center, oldCenter ) );
 		state->linearVelocity = b2Add( state->linearVelocity, deltaLinear );
@@ -1921,6 +1921,14 @@ void b2Body_Disable( b2BodyId bodyId )
 		if ( joint->setIndex == b2_disabledSet )
 		{
 			continue;
+		}
+
+		// Purr: one that isn't dynamic is awake with what it's joined to held (b2World_HoldBodies), which wakes as what
+		// touches it does
+		if ( world->holding && set->setIndex != b2_staticSet && joint->setIndex >= b2_firstSleepingSet && joint->setIndex != set->setIndex )
+		{
+			b2WakeSolverSet( world, joint->setIndex );
+			set = b2Array_Get( world->solverSets, body->setIndex ); // It may have been asleep, and wakes with it
 		}
 
 		B2_ASSERT( joint->setIndex == set->setIndex || set->setIndex == b2_staticSet || joint->setIndex == b2_staticSet );

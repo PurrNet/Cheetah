@@ -8,6 +8,7 @@ public class Bodies2D : Cases2D
     {
         Falls();
         Materials();
+        Pairs();
         Damping();
         Masses();
         Pushed();
@@ -114,6 +115,43 @@ public class Bodies2D : Cases2D
         var average = Made("Average", 0.4f, 0.8f);
         average.bounceCombine = PhysicsMaterialCombine2D.Average;
         Watch(Of(Body(Ball("Ball", V(0, 2.5f))), average), "place");
+    }
+
+    // Every pair of materials by how they combine, and none: what slides or falls has one, and six floors have the others
+    void Pairs()
+    {
+        var ways = new PhysicsMaterialCombine2D?[] { null, PhysicsMaterialCombine2D.Average, PhysicsMaterialCombine2D.Mean, PhysicsMaterialCombine2D.Multiply, PhysicsMaterialCombine2D.Minimum, PhysicsMaterialCombine2D.Maximum };
+        PhysicsMaterial2D Mixed(string name, float friction, float bounce, PhysicsMaterialCombine2D frictions, PhysicsMaterialCombine2D bounces)
+        {
+            var made = Made(name, friction, bounce);
+            made.frictionCombine = frictions;
+            made.bounceCombine = bounces;
+            return made;
+        }
+        foreach (var its in ways)
+        {
+            var called = its?.ToString() ?? "None";
+            Scenario($"materials/slides_pairs_{called.ToLower()}", 2.5f, $"Boxes with a Friction of 0.8 and a Friction Combine of {called} slide at 5 m/s on floors of 0.2 with each and with no material.", Place(0.12f, 2), Turn(6, 2));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(0, -0.5f - 5 * i), P(40, 1));
+                if (ways[i] is { } how) Of(floor, Mixed("Floor" + name, 0.2f, 0, how, PhysicsMaterialCombine2D.Maximum));
+                var box = Body(Box(name, V(0, 0.27f - 5 * i), P(1.5f, 0.5f)));
+                if (its is { } way) Of(box, Mixed("Skid", 0.8f, 0, way, PhysicsMaterialCombine2D.Maximum));
+                Watch(Script(box, "Spinner2D", "speed", P(5, 0)), "place");
+            }
+            Scenario($"materials/bounces_pairs_{called.ToLower()}", 2, $"Balls with a Bounciness of 0.8 and a Bounce Combine of {called} fall on floors of 0.4 with each and with no material.", Place(0.15f, 3));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(3 * i, -0.5f), P(2, 1));
+                if (ways[i] is { } how) Of(floor, Mixed("Floor" + name, 0.4f, 0.4f, PhysicsMaterialCombine2D.Mean, how));
+                var ball = Body(Ball(name, V(3 * i, 2.5f)));
+                if (its is { } way) Of(ball, Mixed("Bouncy", 0.4f, 0.8f, PhysicsMaterialCombine2D.Mean, way));
+                Watch(ball, "place");
+            }
+        }
     }
 
     void Damping()
@@ -262,7 +300,21 @@ public class Bodies2D : Cases2D
         Scenario("told/values_at_once", 1, "The same, given its speed in the first tick.", Number(0.1f, 2));
         it = Body(Box("Body", V(1, 2), Vector2.one, 30), 2.5f, 0);
         Box("Part", V(2, 0), Vector2.one, 0, it);
-        Watch(Script(Script(it, "BodyReader2D"), "Spinner2D", "speed", P(1, 2), "spin", 20f), "at speed center worldCenter pointSpeed mass");
+        Watch(Script(it, "Lopsided2D", "push", P(1, 2), "turn", 20f), "place speed spin center worldCenter pointSpeed mass");
+        string[] lopsided = { "as_made", "collider_off", "child_off", "larger", "woken", "hinged" };
+        for (int how = 0; how < lopsided.Length; how++)
+        {
+            Scenario("lopsided/" + lopsided[how], 1.2f, "A body of two boxes, whose weight isn't about its middle, goes and turns: " + new[] { "nothing else", "one is off for a while", "its child is off for a while",
+                "one is larger for a while", "it's off for a while, and goes and turns anew", "it's on a hinge" }[how] + ".", Number(0.1f, 2), Place(0.1f, 2), Turn(4, 2));
+            it = Body(Box("Body", V(0, 2), Vector2.one, 30), 2.5f, 0);
+            var part = Box("Part", V(1, 2), Vector2.one, 0, it);
+            if (how == 5) it.AddComponent<HingeJoint2D>();
+            // (An object goes off a tick later in the match, and a hinge's spin is as near as its solver has it: so slowly that
+            // either is little)
+            float slowly = how == 2 || how >= 4 ? 0.3f : 1;
+            Watch(Script(it, "Lopsided2D", "push", P(1, 2) * slowly, "turn", 150 * slowly, "part", part, "how", how), "place turn speed spin center");
+            if (how == 4) Script(Thing("Waker"), "Waker2D", "body", it, "push", P(0.6f, 0), "turn", -60f);
+        }
         Scenario("told/rotation", 3, "What a body's rotation says as it turns past 360.", Number(6));
         Watch(Script(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "BodyReader2D"), "Spinner2D", "spin", 200f), "turned");
         Scenario("told/sleeps", 3, "A box lands and falls asleep.", Flag(15));

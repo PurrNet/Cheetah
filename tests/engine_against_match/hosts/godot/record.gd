@@ -41,6 +41,7 @@ static func _plain(value: Variant) -> Variant:
 	match typeof(value):
 		TYPE_VECTOR2: return [value.x, value.y]
 		TYPE_VECTOR3: return [value.x, value.y, value.z]
+		TYPE_COLOR: return [value.r, value.g, value.b]
 		TYPE_QUATERNION: return [value.x, value.y, value.z, value.w]
 		TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING: return value
 		TYPE_STRING_NAME: return String(value)

@@ -1,0 +1,77 @@
+// Loops that make objects and hand them on, over rows they find by where they are or by a field (objects_indexed_test.c).
+// Built with the loops' indexes and without (NO_LOOP_INDEXES), it plays the same match: an index leaves out rows the loop would
+// pass over, and what the other rows make is told apart as it was.
+
+settings { maxPlayers = 3; }
+
+struct Item { int hp; int from; List<int> log; }
+
+component Body { float3 position; int n; int team; Item item; int heard; }
+component Seer { float3 position; int team; List<Item> found; Item last; int near; int sum; }
+component Mark { int by; }
+component Den { Item item; } // On an entity the second player's alone
+
+event Seen { Item by; int n; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Den { item = Item { hp = 1 } }, Visibility { group = second });
+    for (int i = 0; i < 400; i++) Spawn(Body { position = float3(i % 40, 0, i / 40), n = i, team = i % 50, item = Item { hp = i } });
+    for (int i = 0; i < 6; i++) Spawn(Seer { position = float3(i * 6, 0, 4), team = i * 7 });
+}
+
+Item Fresh(int hp, int from)
+{
+    mut Item made = Item { hp = hp, from = from };
+    made.log.Add(from);
+    return made;
+}
+
+system Move(mut Body body, Time time)
+{
+    if (body.n % 7 == time.tick % 7) body.position.x += body.position.x > 38 ? -39 : 1;
+    if (body.n % 11 == time.tick % 11) body.team = (body.team + 1) % 50;
+}
+
+// By where they are
+[After(Move)]
+system Near(mut Seer seer, query (Body body) bodies, Time time)
+{
+    seer.found.Clear();
+    foreach (var row in bodies)
+    {
+        if (Math.DistanceSq(row.body.position, seer.position) > 5) continue;
+        Item one = Fresh(row.body.n, 1);
+        seer.found.Add(one);
+        seer.last = one;
+        seer.near += 1;
+        row.entity.Send(Seen { by = Fresh(row.body.n + time.tick, 2), n = row.body.n });
+        if (row.body.n % 5 == 0 && time.tick < 4) Spawn(Mark { by = row.body.n });
+    }
+    if (seer.found.count > 1) seer.found[0].hp += 100;
+}
+
+// By a field. What a seer has found is the bodies' own objects too, so it changes those
+[After(Near)]
+system Same(mut Seer seer, query (Body body) bodies)
+{
+    foreach (var row in bodies)
+    {
+        if (row.body.team != seer.team) continue;
+        seer.sum += row.body.item.hp + row.body.item.log.count;
+        if (row.body.n % 2 == 0) seer.found.Add(row.body.item);
+        else seer.found.Add(Fresh(seer.sum, 3));
+        seer.found[seer.found.count - 1].hp += 1;
+    }
+}
+
+event(Seen seen) Heard(mut Body body)
+{
+    body.item = seen.by;
+    body.heard += 1;
+    body.item.log.Add(seen.n);
+}
+// plain values:

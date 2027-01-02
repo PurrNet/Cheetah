@@ -1,0 +1,71 @@
+// Asset lists and maps in a game that has such a list in two places: each was refused where it's declared. An asset is the
+// build's own, so it's read where it is, by a local, a loop or a function that's handed it too, and what the match keeps of one
+// is a copy that says so
+asset List<string> lines = "assets/notes/*.txt";
+asset List<byte> table = "assets/table.bin";
+asset Map<string, string> named = "assets/notes/*.txt";
+asset List<List<byte>> tables = "assets/*.bin";
+
+struct Sheet { List<byte> bytes = table.Copy(); int count = table.count; }
+
+singleton W
+{
+    List<string> kept; List<string> same; Map<string, string> map; Map<string, string> alias; List<byte> bytes;
+    List<List<byte>> all; List<List<byte>> all2;
+    int lines; int total; int longest; int local; int shared; int mapped; int nested; int again;
+    int lent; int each; int late;
+    List<byte> start = table.Copy(); List<byte> start2; Sheet sheet = Sheet { }; Sheet sheet2; int begun; // Defaults that copy one
+}
+
+int Total(List<byte> of) { mut var n = 0; foreach (var b in of) n += b; return n; }
+int Longest(Map<string, string> of) { mut var n = 0; foreach (var pair in of) n = Math.Max(n, pair.value.length); return n; }
+
+int Twice(List<byte> of, int times) { return Total(of) * times; }
+int Each(List<List<byte>> of) { mut var n = 0; foreach (var one in of) n += Total(one); return n + Twice(of[0], 2); }
+T Second<T>(List<T> of, T other) { return of.count > 1 ? of[1] : other; }
+
+async void Later(mut W w)
+{
+    var mine = table;
+    List<byte> written = mine;
+    await Wait.Ticks(1);
+    w.late = Total(mine) + written.count;
+}
+
+[Tick]
+system Go(mut W w)
+{
+    if (w.lines == 0) Later(w);
+    w.lines = lines.count * 100;
+    foreach (var line in lines) w.lines += line.length;
+    w.total = Total(table);
+    w.longest = Longest(named);
+    var mine = lines;
+    w.local = mine.count * 100 + mine[1].length;
+    w.kept = lines.Copy();
+    w.same = w.kept;
+    w.same.Add("more");
+    w.shared = w.kept.count * 10 + lines.count;
+    w.map = named.Copy();
+    w.alias = w.map;
+    w.alias["other"] = "x";
+    w.mapped = w.map.count * 10 + named.count;
+    w.bytes = table.Copy();
+    w.all = tables.Copy();
+    w.all2 = w.all;
+    w.all2[0].Add(2);
+    List<byte> written = tables[0]; // Names it, as `var` does
+    w.lent = Twice(table, 2) + Total(written) + Second<byte>(table, 9) + Second<byte>(w.bytes, 9);
+    w.each = Each(tables) - Each(w.all); // The match's own have the 2 more, by both of their names
+    foreach (List<byte> one in tables) w.each += one.count;
+    w.nested = w.all[0].count - tables[0].count;
+    w.start2 = w.start;
+    w.start2.Add(1);
+    w.sheet2 = w.sheet;
+    w.sheet2.bytes.Add(1);
+    w.begun = (w.start.count - table.count) * 10 + w.sheet.bytes.count - w.sheet.count;
+    w.again = tables[0].count - table.count + (w.bytes.count - table.count);
+}
+
+scene Main;
+// plain values:

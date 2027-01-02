@@ -1,3 +1,3 @@
-16:21 `PlayerCamera.fov` is what the player's input says, so it can't be set
-20:21 and `look` is a helper. Read it in the tick or the handler that calls `look`
-25:21 and `_later` waits (`await`)
+16:21 `PlayerCamera.fov` is what the player's input says, so it can't be set. Keep what you work out of it in a variable.
+28:22 `PlayerCamera.of` reads the match, and `far_of` is a worker, which has only what it is passed. Read it in the tick and keep what you need in a field.
+33:21 `PlayerCamera.of` reads the players' inputs, which are a tick's, and `_later` waits (`await`). Read it in the node's tick and keep what you need in a field.

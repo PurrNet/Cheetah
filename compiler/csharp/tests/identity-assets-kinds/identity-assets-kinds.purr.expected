@@ -1,0 +1,199 @@
+component Fighter
+{
+    Weapon held;
+    Weapon spare;
+    List<Weapon> rack;
+    List<Weapon> owned = [];
+    int hurt;
+    int swords;
+    float far;
+    string shown = "";
+}
+
+[Tick]
+system Fighter_Step(mut Fighter fighter)
+{
+    if (fighter.held == default) return;
+    fighter.hurt += Weapon_Hit(fighter.held, 2) + Weapon_Twice(fighter.held, 1) + Weapon_Cost(fighter.held);
+    fighter.far = Weapon_Reach(fighter.held);
+    fighter.shown = Weapon_Label(fighter.held) + fighter.held.name;
+    Weapon_Land(fighter.held, fighter, 2);
+    if (RowNamed_Sword(fighter.held, out Weapon sword)) fighter.hurt += sword.Sword_edge;
+    if (!RowIs_Bow(fighter.held)) fighter.hurt++;
+    if (RowIs_Greatsword(fighter.held) && fighter.held.Greatsword_length > 2.0) fighter.hurt++;
+    var bow = RowAs_Bow(fighter.held);
+    if (bow != default)
+    {
+        fighter.hurt += bow.Bow_edge;
+        fighter.shown = bow.Bow_name;
+    }
+    if (RowIs_Sword(fighter.held)) fighter.spare = RowAs_Sword(fighter.held);
+    if ((bow != default) && (bow.Bow_arrow != default)) Spawn(bow.Bow_arrow);
+    fighter.held = (Weapon_Next(fighter.held) != default) ? Weapon_Next(fighter.held) : fighter.spare;
+    if (RowIs_Greatsword(fighter.held))
+    {
+        var great = fighter.held;
+        fighter.far += great.Greatsword_length;
+    }
+    else if (RowIs_Sword(fighter.held))
+    {
+        var plain = fighter.held;
+        fighter.hurt += plain.Sword_edge;
+    }
+    fighter.swords = purr_value {
+        mut int count = 0;
+        foreach (var item in fighter.rack)
+        {
+            if (!(RowIs_Sword(item))) continue;
+            count += 1;
+        }
+        return count;
+    };
+    fighter.owned.Add(fighter.spare);
+}
+
+command(Weapon choice) Fighter_Pick(mut Fighter fighter, with ownership)
+{
+    fighter.spare = choice;
+}
+
+scene Main { }
+
+data Weapon
+{
+    string name;
+    int purrClass;
+    int damage = 3;
+    Weapon next;
+    int Bow_edge = 7;
+    Prefab Bow_arrow;
+    string Bow_name = "bow";
+    int Sword_edge = 2;
+    float Greatsword_length = 2.5;
+}
+
+int Weapon_Hit(Weapon self, int level)
+{
+    if (self.purrClass == 4) return Greatsword_Hit(self, level);
+    if (self.purrClass >= 3 && self.purrClass <= 4) return Sword_Hit(self, level);
+    if (self.purrClass == 2) return Bow_Hit(self, level);
+    return default;
+}
+
+int Weapon_Twice(Weapon self, int level)
+{
+    return Weapon_Hit(self, level) * 2;
+}
+
+int Weapon_Cost(Weapon self)
+{
+    if (self.purrClass >= 3 && self.purrClass <= 4) return Sword_Cost(self);
+    if (self.purrClass == 2) return Bow_Cost(self);
+    return default;
+}
+
+float Weapon_Reach(Weapon self)
+{
+    if (self.purrClass == 4) return Greatsword_Reach(self);
+    return Weapon_Reach_Own(self);
+}
+
+float Weapon_Reach_Own(Weapon self)
+{
+    return 1.0;
+}
+
+string Weapon_Label(Weapon self)
+{
+    if (self.purrClass >= 3 && self.purrClass <= 4) return Sword_Label(self);
+    return Weapon_Label_Own(self);
+}
+
+string Weapon_Label_Own(Weapon self)
+{
+    return "a " + self.name;
+}
+
+void Weapon_Land(Weapon self, mut Fighter on, int times)
+{
+    if (self.purrClass == 4)
+    {
+        Greatsword_Land(self, on, times);
+        return;
+    }
+    Weapon_Land_Own(self, on, times);
+}
+
+void Weapon_Land_Own(Weapon self, mut Fighter on, int times)
+{
+    on.hurt += self.damage * times;
+}
+
+Weapon Weapon_Next(Weapon self)
+{
+    return self.next;
+}
+
+int Greatsword_Hit(Weapon self, int level)
+{
+    return Sword_Hit(self, level) + 10;
+}
+
+int Sword_Hit(Weapon self, int level)
+{
+    return self.damage + self.Sword_edge * level;
+}
+
+int Bow_Hit(Weapon self, int level)
+{
+    if (level > 3) return self.Bow_edge;
+    return self.damage;
+}
+
+int Sword_Cost(Weapon self)
+{
+    return self.Sword_edge * 10;
+}
+
+int Bow_Cost(Weapon self)
+{
+    return 5;
+}
+
+float Greatsword_Reach(Weapon self)
+{
+    return Weapon_Reach_Own(self) + self.Greatsword_length;
+}
+
+string Sword_Label(Weapon self)
+{
+    return "sword " + Weapon_Label_Own(self);
+}
+
+void Greatsword_Land(Weapon self, mut Fighter on, int times)
+{
+    Weapon_Land_Own(self, on, times);
+    on.far += self.Greatsword_length;
+}
+
+// `as Bow`
+Weapon RowAs_Bow(Weapon row) { return row.purrClass == 2 ? row : default; }
+
+// `as Sword`
+Weapon RowAs_Sword(Weapon row) { return row.purrClass >= 3 && row.purrClass <= 4 ? row : default; }
+
+// `is Bow`
+bool RowIs_Bow(Weapon row) { return row.purrClass == 2; }
+
+// `is Greatsword`
+bool RowIs_Greatsword(Weapon row) { return row.purrClass == 4; }
+
+// `is Sword`
+bool RowIs_Sword(Weapon row) { return row.purrClass >= 3 && row.purrClass <= 4; }
+
+// `is Sword x`
+bool RowNamed_Sword(Weapon row, out Weapon named)
+{
+    named = row;
+    return row.purrClass >= 3 && row.purrClass <= 4;
+}

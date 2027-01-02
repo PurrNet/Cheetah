@@ -3,7 +3,10 @@
 // and the match a copy in each. Both are the same until one of them is changed: that is found here, and refused.
 
 import ts from "@typescript/typescript6";
+import { isWorked } from "./again.js";
 import type { Classes } from "./classes.js";
+import { takenBy } from "./cuts.js";
+import { pairsOf } from "./filled.js";
 import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
 import type { Had } from "./having.js";
@@ -78,13 +81,24 @@ interface Put {
     readonly first: boolean;
 }
 
+/** The types whose values share nothing. */
+const PLAIN = ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void;
+
+/** A line that puts something in a place, and the variables that it puts there whole or in something new, by their names: `{ at: unit }`. */
+interface Putting {
+    readonly n: ts.Node;
+    /** Whether one of its values may be an object, or have one: a number shares nothing. */
+    readonly kept: boolean;
+    readonly whole: ReadonlyMap<string, readonly { readonly of: ts.Identifier; readonly value: ts.Expression; readonly path: readonly string[] }[]>;
+}
+
 /** What is refused: where, and why. */
 export interface Halved {
     readonly at: ts.Node;
     readonly said: string;
 }
 
-const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted"]);
+const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted", "reverse", "toReversed"]);
 /** A struct of more fields than these is long to write out. */
 const FEW = 4;
 /** How often a variable's values are asked again for what they share: `at = at.next` finds another place each time. */
@@ -156,7 +170,8 @@ export class Sharing {
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
         if (ts.isNewExpression(e)) {
-            const [of] = e.arguments ?? [];
+            const [of] = e.arguments ?? [], pairs = pairsOf(e);
+            if (pairs) return pairs.flatMap(([, value]) => under("[]", this.shared(value)));
             return of && ts.isIdentifier(e.expression) && ["Map", "Set"].includes(e.expression.text) ? this.kept(of, e) : [];
         }
         if (ts.isIdentifier(e)) return this.variable(e);
@@ -184,6 +199,7 @@ export class Sharing {
                 if (name === "get" || name === "find") return inner(this.shared(on), "[]", written(e), e);
                 // Out of this list, and still in the one that this is a copy of: `const all = [...this.bag]; const first = all.shift()!;`
                 if (name === "pop" || name === "shift") return inner(this.shared(on).filter(s => s.path.length), "[]", undefined, e);
+                if (name === "splice") return this.shared(on).filter(s => s.path.length);
                 if (name === "reduce") return inner(this.shared(on), "[]", undefined, e);
                 if (name === "map" && f && ts.isArrowFunction(bare(f))) return under("[]", returnsOf(bare(f)).flatMap(r => this.shared(r)));
                 return [];
@@ -316,32 +332,54 @@ export class Sharing {
     private putBefore(name: ts.Symbol, e: ts.Identifier): Shared[] {
         const root = rootOf(name), found: Shared[] = [];
         if (!this.classes.isKept(this.typeOf(e))) return found;
-        const is = (n: ts.Identifier) => n.text === e.text && (ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n)) === name;
-        const visit = (n: ts.Node): void => {
-            const paths = values(n).flatMap(value => carried(value, is).map(path => ({ value, path })));
-            if (paths.length && runsAfter(n, root, [e]) && !this.apart({ turn: name, spot: n }, { turn: name, spot: e }, between(n, e, root))) {
-                for (const { value, path } of paths) for (const p of this.put(n)) {
-                    if (p.value === value) found.push(...p.to.filter(to => to.name !== name).map(to => ({ path: [], from: path.reduce((p, name) => step(p, name), to), at: e, said: e, also: value })));
-                }
+        const is = (n: ts.Identifier) => (ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n)) === name;
+        for (const { n, whole } of this.putsIn(root)) {
+            const paths = (whole.get(e.text) ?? []).filter(w => is(w.of));
+            if (!paths.length || !runsAfter(n, root, [e]) || this.apart({ turn: name, spot: n }, { turn: name, spot: e }, between(n, e, root))) continue;
+            for (const { value, path } of paths) for (const p of this.put(n)) {
+                if (p.value === value) found.push(...p.to.filter(to => to.name !== name).map(to => ({ path: [], from: path.reduce((p, name) => step(p, name), to), at: e, said: e, also: value })));
             }
+        }
+        return found;
+    }
+
+    /** Whether `n` may put an object somewhere, or what has one, as `{ ...c }` has: a number shares nothing, so nobody asks where it goes. */
+    private putsAny(n: ts.Node): boolean {
+        const isPlain = (type: ts.Type): boolean => type.isUnion() ? type.types.every(isPlain) : (type.flags & PLAIN) !== 0;
+        return ts.isPropertyDeclaration(n) || values(n).some(value => ts.isSpreadElement(value) || !isPlain(this.checker.getTypeAtLocation(value)));
+    }
+
+    private readonly putting = new Map<ts.Node, readonly Putting[]>();
+
+    /** The lines of `root` that put something, in their order: looked for once, as each name in it asks for those of its own. */
+    private putsIn(root: ts.Node): readonly Putting[] {
+        const had = this.putting.get(root);
+        if (had) return had;
+        const all: Putting[] = [], visit = (n: ts.Node): void => {
+            const given = values(n), whole = new Map<string, { of: ts.Identifier; value: ts.Expression; path: readonly string[] }[]>();
+            for (const value of given) {
+                const names: ts.Identifier[] = [], paths = carried(value, name => !!names.push(name));
+                names.forEach((of, i) => (whole.get(of.text) ?? whole.set(of.text, []).get(of.text)!).push({ of, value, path: paths[i]! }));
+            }
+            if (given.length) all.push({ n, whole, kept: this.putsAny(n) });
             ts.forEachChild(n, visit);
         };
         visit(root);
-        return found;
+        this.putting.set(root, all);
+        return all;
     }
 
     /** What the variable's own list or struct was given before `e` names it: `low.push(this.cells[0]!)`. */
     private putInto(name: ts.Symbol, e: ts.Identifier): Shared[] {
         const root = rootOf(name), found: Shared[] = [];
-        const visit = (n: ts.Node): void => {
-            const into = values(n).length ? this.pathFrom(name, ts.isCallExpression(n) ? (n.expression as ts.PropertyAccessExpression).expression : (n as ts.BinaryExpression).left) : null;
+        for (const { n, kept } of this.putsIn(root)) {
+            if (!kept) continue;
+            const into = this.pathFrom(name, ts.isCallExpression(n) ? (n.expression as ts.PropertyAccessExpression).expression : (n as ts.BinaryExpression).left);
             const path = into && (ts.isCallExpression(n) ? [...into, "[]"] : into);
             if (path?.length && runsAfter(n, root, [e])) {
                 for (const value of values(n)) found.push(...path.reduceRight<Shared[]>((list, name) => under(name, list), this.shared(value).map(s => ({ ...s, spot: s.spot ?? value }))));
             }
-            ts.forEachChild(n, visit);
-        };
-        visit(root);
+        }
         return found;
     }
 
@@ -349,7 +387,7 @@ export class Sharing {
     private pathFrom(name: ts.Symbol, e: ts.Expression): string[] | null {
         const steps: string[] = [];
         for (let at = bare(e); ;) {
-            if (ts.isIdentifier(at)) return this.checker.getSymbolAtLocation(at) === name ? steps : null;
+            if (ts.isIdentifier(at)) return at.text === name.name && this.checker.getSymbolAtLocation(at) === name ? steps : null;
             if (ts.isPropertyAccessExpression(at)) steps.unshift(at.name.text);
             else if (ts.isElementAccessExpression(at)) steps.unshift("[]");
             else return null;
@@ -412,7 +450,7 @@ export class Sharing {
             return [{ value: n.right, to: name && ts.isIdentifier(left) ? [{ name, path: [], texts: [left.text], exact: left.text }] : this.places(n.left) }];
         }
         // A field that a constructor starts: `path: Vec3[] = Route.points;`
-        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.byNode.get(n.parent as ts.ClassDeclaration)?.fields.some(f => f.node === n && f.worked)) {
+        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && isWorked(this.classes.byNode.get(n.parent as ts.ClassDeclaration), n)) {
             const name = this.checker.getSymbolAtLocation(n.name)!, text = `this.${n.name.text}`;
             return [{ value: n.initializer, to: [{ name, path: [], texts: [text], exact: text }] }];
         }
@@ -449,12 +487,12 @@ export class Sharing {
         if (field) found.push({ given: [], path: [], to: { name: field, path: [], texts: [`this.${p.name.text}`], exact: `this.${p.name.text}` } });
         const own = (value: ts.Expression) => this.shared(value).filter(s => symbols.includes(s.from.name));
         const visit = (n: ts.Node): void => {
-            for (const { value, to } of this.put(n)) {
+            if (this.putsAny(n)) for (const { value, to } of this.put(n)) {
                 const kept = to.filter(p => !isLocal(p));
                 if (kept.length) for (const s of own(value)) found.push(...kept.map(to => ({ given: s.from.path, path: s.path, to })));
             }
             if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-                for (const on of this.helpers.callees(n)) n.arguments?.forEach((a, i) => {
+                for (const on of this.helpers.takers(n)) n.arguments?.forEach((a, i) => {
                     const given = own(a);
                     if (given.length) for (const l of this.landings(on, i)) for (const s of given) {
                         const both = meet(s, l.given, l.path);
@@ -565,13 +603,13 @@ export class Sharing {
             else puts.set(shared.from.name, [put]);
         };
         const visit = (n: ts.Node): void => {
-            for (const { value, to } of this.put(n)) if (this.classes.isKept(this.typeOf(value))) for (const s of this.shared(value)) for (const place of to) add(value, s, place);
+            if (this.putsAny(n)) for (const { value, to } of this.put(n)) if (this.classes.isKept(this.typeOf(value))) for (const s of this.shared(value)) for (const place of to) add(value, s, place);
             if (ts.isVariableDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.isKept(this.typeOf(n.initializer))) {
                 const name = this.checker.getSymbolAtLocation(n.name)!;
                 for (const s of this.shared(n.initializer)) add(n.initializer, s, { name, path: [], texts: [n.name.text], exact: n.name.text }, true);
             }
             if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-                for (const on of this.helpers.callees(n)) n.arguments?.forEach((a, i) => {
+                for (const on of this.helpers.takers(n)) n.arguments?.forEach((a, i) => {
                     if (this.classes.isKept(this.typeOf(a))) for (const l of this.landings(on, i)) for (const s of this.shared(a)) {
                         const both = meet(s, l.given, l.path);
                         if (both) add(a, both, this.calledOn(l.to, n));
@@ -745,7 +783,8 @@ export class Sharing {
 
     /** ...which a variable may still have. */
     private givenUp(place: Place, s: Shared, to: Place): ts.Node | null {
-        const { from } = s;
+        const { from } = s, out = place === from ? takenBy(s.at) : null;
+        if (out) return out;
         const changes = (n: ts.Node) => holdsWait(n) || [from, to].some(p => [...this.helpers.changesIn(n, p.name, p.path.length + 1, p.path), ...this.changedOut(p, n, s.spot ?? s.said)].some(c => !this.beforePut(c, s, to)));
         const given = this.nextGiven(place, s.at, changes, true, place === from && !s.path.length ? s.turn?.valueDeclaration ?? s.made?.[0] : undefined);
         if (given?.value && changes(given.value)) return null; // this.held = this.next(), which changes the one there first
@@ -891,10 +930,11 @@ export class Sharing {
         const { from } = s, [into, of] = [to, from].map(p => p.texts[p.texts.length - 1]!) as [string, string];
         const line = lineOf(by) === lineOf(s.said) ? "the same line" : lineOf(by);
         const code = s.said.getText();
-        if (!s.path.length) return this.whyWhole(s, to, into, of, line, value);
+        if (!s.path.length || s.path[s.path.length - 1] === "[]" && (from.path[from.path.length - 1] !== "[]" || /[\])]$/.test(of))) return this.whyWhole(s, to, into, of, line, value);
         if (s.path[s.path.length - 1] === "[]") {
-            const struct = this.elementOf(s.said), name = struct?.said ?? "object";
+            const struct = this.elementOf(s.said), inside = this.checker.getTypeArguments(this.typeOf(s.said) as ts.TypeReference)[0], isLists = !!inside && this.checker.isArrayType(inside), name = struct?.said ?? (isLists ? "list" : "object");
             const why = `${into} gets a copy of each ${name} in ${of} here, where TypeScript has the same ones in both, and ${line} changes one. `;
+            if (isLists && !code.includes("\n") && this.checker.isArrayType(this.typeOf(s.said))) return `${why}Copy each one: ${code}.map(c => [...c])`;
             if (!struct) return `${why}Loop over them, and put a new one of each in ${into}.`;
             const copy = struct.fields.length > FEW && !struct.plain ? "{ ...c }" : copyOf(struct, "c"), given = ts.isNewExpression(s.said) ? s.said.arguments![0]!.getText() : null;
             return why + (given ? `Copy each one: for (const [key, c] of ${given}) ${into}.set(key, ${copy});`
@@ -940,7 +980,7 @@ export class Sharing {
         const why = `${into} gets a copy of ${from === code || !s.from.exact ? code : from} here, where TypeScript has one ${name} in both, and ${line} changes it. `;
         // this.byId.get(3) ?? { x: 0, y: 0 }: a copy is one of either
         const either = ts.isConditionalExpression(bare(value)) || ts.isBinaryExpression(bare(value)), text = (either ? value : s.said).getText().replace(/!$/, "");
-        if (!struct) return `${why}Copy it, ${name === "list" ? `[...${text}]` : `new ${name.replace("Readonly", "")}(${text})`}, or use ${text} itself.`;
+        if (!struct) return `${why}Copy it, ${name === "list" ? this.checker.isArrayType(this.typeIn(type, "[]")!) ? `${text}.map(c => [...c])` : `[...${text}]` : `new ${name.replace("Readonly", "")}(${text})`}, or use ${text} itself.`;
         // One that a list has is found there again by its place
         const list = /^(.*)\[[^\]]*\]$/.exec(from)?.[1] ?? /^(.*)\.(?:find|get)\(.*\)$/.exec(from)?.[1] ?? (s.from.path[s.from.path.length - 1] === "[]" ? of : null);
         const map = !!list && (/\.get\([^()]*\)$/.test(from) || s.from.path[s.from.path.length - 1] === "[]" && this.inMap(s.said));
@@ -1098,7 +1138,7 @@ function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): stri
     if (type.k === "struct") return copyOf(type.of, of, within);
     if (type.k === "map" || type.k === "set") return `new ${type.k === "map" ? "Map" : "Set"}(${of})`;
     if (type.k !== "list") return of;
-    const each = "cdefg"[within.length] ?? "x", copy = type.of.k === "struct" ? copyOf(type.of.of, each, within) : "";
+    const each = "cdefg"[within.length] ?? "x", copy = type.of.k === "struct" ? copyOf(type.of.of, each, within) : type.of.k === "list" ? `[...${each}]` : "";
     return copy ? `${of}.map(${each} => ${copy.startsWith("{") ? `(${copy})` : copy})` : `[...${of}]`;
 }
 

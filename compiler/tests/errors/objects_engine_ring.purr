@@ -1,0 +1,15 @@
+// expect: 'next' can hold the object it's in, which the engine can't be given
+// build: embed
+// expect: keep the entity or its index
+struct Node { int n; List<Node> next; }
+
+component Holder { Node first; Node last; }
+
+system Go(mut Holder holder)
+{
+    holder.last = holder.first;
+    holder.first.next.Add(holder.last);
+}
+
+scene Main { }
+// plain values:

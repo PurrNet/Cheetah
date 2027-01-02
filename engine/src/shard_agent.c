@@ -140,9 +140,7 @@ static void note_arrival(purr_shard_agent *a, const uint8_t *data, const uint32_
     purr_reader r = {data, size, 0, false};
     if (purr_read_u8(&r) != PURR_SHARD_ARRIVE) return;
     const uint32_t from = purr_read_u32(&r);
-    purr_read_u32(&r);
-    purr_read_u8(&r);
-    purr_read_u32(&r);
+    purr_read_bytes(&r, PURR_SHARD_ARRIVE_TREE - r.at);
     purr_read_u32(&r); // The tree's count
     purr_read_u32(&r); // Its root's record's size
     purr_entity root;
@@ -320,15 +318,16 @@ static void free_border(border *b)
 
 // What changed of a tree from `was` to `now`, as many bytes of each: runs of
 // bytes the same and bytes that changed, these XOR what they were, so a value
-// that moved a little is a few bytes
+// that moved a little is a few bytes (PURR_SHARD_GHOSTS)
 static void write_changes(purr_writer *m, const uint8_t *was, const uint8_t *now, const uint32_t size)
 {
     for (uint32_t k = 0; k < size;) {
         uint32_t same = 0, changed = 0;
         while (k + same < size && was[k + same] == now[k + same]) same++;
         while (k + same + changed < size && was[k + same + changed] != now[k + same + changed]) changed++;
-        purr_write_varint(m, same);
-        purr_write_varint(m, changed);
+        if (!changed) return; // The rest is the same
+        purr_write_varint(m, same << 3u | (changed < 7u ? changed : 7u));
+        if (changed >= 7u) purr_write_varint(m, changed - 7u);
         for (uint32_t i = 0; i < changed; i++) purr_write_u8(m, (uint8_t)(was[k + same + i] ^ now[k + same + i]));
         k += same + changed;
     }
@@ -346,6 +345,7 @@ static bool ghosts_for(purr_shard_agent *a, const target *t, purr_writer *out)
         near.hi[k] += a->api->range;
     }
     border b = {.bytes = {.grows = true}};
+    purr_writer changes = {.grows = true};
     a->api->border(world, &near, take_border, &b);
     map64 *sent = sent_to(a, t->shard);
     map64 *bases = &a->bases[t->shard];
@@ -365,16 +365,16 @@ static bool ghosts_for(purr_shard_agent *a, const target *t, purr_writer *out)
         base *was = kept ? (base *)(uintptr_t)*kept : NULL;
         if (had && *had > 1u && was && was->size == size) {
             const purr_entity root = entity_of(b.keys[i]);
-            purr_write_u8(&m, 1u);
-            purr_write_u64(&m, root.birth);
+            changes.size = 0;
+            write_changes(&changes, was->data, now_bytes, size);
+            if (changes.overflow) purr_out_of_memory();
+            purr_write_varint(&m, changes.size + 1u);
+            purr_write_varint64(&m, root.birth);
             purr_write_u64(&m, root.lineage);
             purr_write_u64(&m, purr_hash(was->data, size));
-            const uint32_t at = m.size;
-            purr_write_u32(&m, 0u);
-            write_changes(&m, was->data, now_bytes, size);
-            if (!m.overflow) purr_shard_patch_u32(m.data + at, m.size - at - 4u);
+            purr_write_bytes(&m, changes.data, changes.size);
         } else {
-            purr_write_u8(&m, 0u);
+            purr_write_varint(&m, 0u);
             purr_write_bytes(&m, now_bytes, size);
             if (!was || was->size != size) {
                 free(was);
@@ -436,6 +436,7 @@ static bool ghosts_for(purr_shard_agent *a, const target *t, purr_writer *out)
         a->ghost_bytes += m.size;
     }
     free(m.data);
+    free(changes.data);
     map_free(&now);
     free_border(&b);
     return any;

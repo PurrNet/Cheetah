@@ -238,7 +238,7 @@ clicks).
 | `MeshCollider` with **Convex** | A hull of the mesh's points, on any body, as a box is: a `PurrRigidbody`'s, or scenery's. The simulation's hull keeps at most 128 corners, 128 faces and 128 edges, the furthest out, where Unity's keeps 255 faces: a mesh whose hull has more is said, and one with no inside (flat) is left out |
 | A Terrain's `TerrainCollider`, with no `PurrRigidbody` on its object or above it | Scenery: the terrain's heights and holes, where Unity has the terrain, neither turned nor scaled, as Unity's never is. The editor exports the terrain as it does a mesh. Up to 2049 by 2049 heights (a **Heightmap Resolution** of 2049); a larger one, one turned, a trigger, or one on a `PurrRigidbody` is left out and said. Its trees aren't carried: a terrain whose trees have colliders says so |
 | Several colliders of one kind on an object (an L of two boxes) | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
-| **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, the collider's friction and bounce (without one, Unity's default: 0.6 and 0). How two mix differs from Unity's (below) |
+| **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, and its **Friction Combine** and **Bounce Combine**: how it mixes with the other collider's, as in Unity. A collider with none has the project's **Default Material** (Project Settings > Physics), or else Unity's own: a friction of 0.6 and no bounce, both averaged with the other's |
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
 | A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself (below) |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
@@ -246,7 +246,11 @@ clicks).
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics) | The same, set as the match starts |
 | **Default Max Angular Speed** (Project Settings > Physics) | How fast a dynamic body may spin, as in Unity, up to a quarter of a turn a tick ([below](#where-it-behaves-differently-from-unity)) |
+| **Sleep Threshold** (Project Settings > Physics), where you changed it | The speed a body falls asleep below, as in Unity, but at least 5 centimeters a second where you raised it. At 0 no body sleeps |
 | The object's **Layer**, and the **Layer Collision Matrix** (Project Settings > Physics) | Each of its colliders on that layer, meeting the layers its row of the matrix meets, as in Unity |
+
+The build warns of any other setting you changed that does nothing in the match, such as a collider's **Exclude Layers** or the
+project's **Default Solver Iterations**.
 
 An inactive object or a disabled collider is left out. An object with `UnityOnlyPhysics` or a `Rigidbody` of Unity's
 own, and everything under it, stays Unity's own.
@@ -321,12 +325,14 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | The body's **Mass**, **Center of Mass** (Custom), **Linear** and **Angular Velocity**, **Gravity Scale**, locked axes | The same |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1) plus the body's, or the body's |
 | **Continuous CD**, **Can Sleep** off, **Sleeping** | Swept against every body, never sleeps, starts asleep |
+| A `StaticBody3D`'s or `AnimatableBody3D`'s **Constant Linear** and **Constant Angular Velocity** | The same: a conveyor belt or a turntable, which stays where it is and carries bodies and characters ([Conveyor belts](#conveyor-belts)) |
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
 | With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
+| The project's **Sleep Threshold Linear**, or with Jolt Physics its **Allow Sleep**, **Sleep Velocity Threshold**, **Bounce Velocity Threshold** and **World Node** | The same |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
-| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field. Solid from the front only: what comes from behind goes through |
 | `CollisionPolygon3D` | A convex hull for each convex piece of it |
 | A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
@@ -346,10 +352,10 @@ or a height map in a scene code instantiates (PGD0088: use a convex shape on wha
 code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
 PGC0002 in C#).
 
-**Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
-and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
-each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
-those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
+**Left out, each with a warning** (PGD0092): an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
+a `SimulatedArea3D` in a list, and push each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. Any other setting you changed that does nothing in the match,
+such as **Collision Priority**, or a mesh's **Backface Collision** (make a thin wall a box). A body an `AnimationPlayer` moves stays where the scene
 has it: move it from its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either:
 make that script simulated.
 
@@ -385,7 +391,8 @@ refused (PGC0007).
 `defineEntity({ ... })` names each part of the entity: at most one `Physics3D.Body` (PTS0008), its colliders
 (`BoxCollider`, `SphereCollider`, `CapsuleCollider`, `HullCollider`, and for a static body `MeshCollider`), and the
 state classes that hear and move it. A second collider is one more part of the body, at its `offset`. `spawn` takes
-the entity's place and any field to override (`crate: { hp: 50 }`, `body: { velocity: ... }`). Call `defineEntity`
+the entity's place and any field to override (`crate: { hp: 50 }`, `body: { velocity: ... }`). `new` and `spawn` of its class
+make the same entity ([A class with a body](spawning.md#a-class-with-a-body)). Call `defineEntity`
 once, as a top-level `const` (PTS0002), and spawn in simulated code. A car's wheels are parts too:
 [Cars and wheels](cars.md).
 
@@ -452,18 +459,23 @@ limit is put on a dynamic body as the tick's physics starts, so a hit can spin i
 
 | In the editor | In the match |
 |---|---|
-| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Use CCD and locks |
+| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Start Awake, Use CCD and locks |
 | **Max Angular Velocity** (Project Settings > Physics) | how fast a dynamic body may spin where it has no Max Angular Velocity of its own |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
 | Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |
+| A Physical Material's **Combine Modes** | how its friction and restitution mix with the other's, as in Unreal: averaged unless it says otherwise |
 | A mesh set to **Use Complex Collision As Simple** | its triangles, on scenery and on a simulated Actor with no Purr Body |
 | A Landscape | the ground its collision has, its holes too |
+| **Kill Z** (World Settings), and **Enable World Bounds Checks** | what falls below it is [destroyed](spawning.md#removing-it-when-they-leave) |
 
 The build says what would be fallen through: a mesh that blocks and has no simple collision (Static Mesh Editor >
-Collision > Add Box Simplified Collision), and a Purr Body with no collision.
+Collision > Add Box Simplified Collision), and a Purr Body with no collision. It also warns of each setting you changed
+that does nothing in the match, such as a component's **Inertia Tensor Scale** or a constraint's **Projection**.
+
+Sub-stepping and the solver's options in Project Settings > Physics are for Unreal's own physics alone.
 
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
@@ -698,8 +710,8 @@ public class Barrel : SimulatedIdentity
   `ForceMode`. `rb.GetPointVelocity(point)` and `rb.GetRelativePointVelocity(point)` say how fast a point that turns
   with the body goes; `rb.ClosestPointOnBounds(point)` gives the nearest point of the box around its colliders.
 - `rb.centerOfMass` and `rb.worldCenterOfMass` read where the colliders center the body's weight (or where your code
-  set it), as Unity's do. A body made kinematic keeps the center it had; one that is kinematic from the start has it at
-  its own position.
+  set it), as Unity's do, from the object's `Start` on. A body made kinematic keeps the center it had; one that is
+  kinematic from the start has it at its own position.
 - Each answers from the physics as the last step left it, as a query does, and the method runs before the step: what
   it pushes moves in this tick's step.
 - Another object's body (one found by an overlap, what touched, a field) is pushed as your own is: nothing is
@@ -1098,7 +1110,7 @@ Nodes From Collision** off lets the two touch each other:
 | `HingeJoint3D` | A hinge about the joint's z, as Godot's, with **Use Limit** (Lower and Upper) and its **Motor** |
 | `SliderJoint3D` | A slider along the joint's x, within its linear limits; its angular limits (0 and 0) hold its turn |
 | `ConeTwistJoint3D` | A ball joint swinging as far as its **Swing Span**, 90 degrees at most (180 is free), and twisting within its **Twist Span** where that's under 180 degrees |
-| `Generic6DOFJoint3D` | Lock every axis for a weld, free one angular axis for a hinge or one linear axis for a slider, or free all three angular axes without limits, springs or motors for a ball joint. An axis is locked when its limit is on and Lower is at least Upper. A hinge or slider uses the free axis's limit, spring (Stiffness, Damping, Equilibrium Point) and motor |
+| `Generic6DOFJoint3D` | Lock every axis for a weld, free one angular axis for a hinge or one linear axis for a slider, or free all three angular axes without limits, springs or motors for a ball joint. An axis is locked when its limit is on and Lower is at least Upper. A hinge or slider uses the free axis's limit, spring (Stiffness, Damping, Equilibrium Point), motor and, with Jolt, its **Drive**'s limit (Godot 4.8) |
 
 ### A swinging crane
 
@@ -1400,8 +1412,7 @@ A ray is Godot's: `PhysicsRayQueryParameters3D.create(from, to[, mask])` cast by
 `direct_space_state.intersect_ray`, in the function that casts it. Its hit reads `position`, `normal` and `collider` (as
 a key, `hit["position"]`, or an attribute), and is empty where it met nothing. Set on the query `exclude = [self]` to
 pass this body, `collide_with_areas = true` to meet areas, and `hit_from_inside = true` to meet what it starts in,
-there, with a normal of zero. A concave shape's and a height map's faces are met from both sides, as Godot's
-`hit_back_faces` default has it.
+there, with a normal of zero. Rays meet the front of a concave shape's and a height map's faces, never the back.
 :::
 
 :::godot-csharp
@@ -1553,7 +1564,7 @@ public partial class Sensor : SimulatedRigidBody3D
 :::godot godot-csharp
 **Refused, each with what to write:** a ray or shape query cast on anything but the world's space state, or with its
 query made elsewhere (PGD0077, PGD0089: make the query in the function that casts it); a mask that isn't a number
-written there, an `exclude` of another node, `collide_with_bodies = false`, `hit_back_faces = false`, another query
+written there, an `exclude` of another node, `collide_with_bodies = false`, another query
 property (PGD0078); a hit's key other than `position`, `normal`, `collider`, or a hit written (PGD0079); a shape query
 whose shape isn't a box, sphere or capsule made in the function, `cast_motion` with no `motion`, another transform, or
 a result used for anything but `size()`, `is_empty()`, `if` and `for` (PGD0089). In C#, a query of another form is
@@ -2250,8 +2261,13 @@ public:
 };
 ```
 
+**`SetGenerateOverlapEvents`** turns one component's overlap events off and on. Turn them off while something is inside
+and `ON(Parted)` comes; turn them back on and `ON(Touched)` does, even if neither of the two moves (Unreal waits until one
+does). `GetGenerateOverlapEvents` reads it.
+
 In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Collision Enabled**, **Get Collision
-Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled** and **Is Physics Collision Enabled** nodes.
+Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled**, **Is Physics Collision Enabled**, **Set Generate Overlap
+Events** and **Get Generate Overlap Events** nodes.
 
 The Actor's components show the match's setting on every machine. A component that is off, or Query Only, weighs nothing
 while another of the Actor's is solid: its center of mass and how it turns are those of the solid ones. Set the Purr
@@ -2669,8 +2685,10 @@ two that meet faster than 1 m a second, where they met fastest. `ON(Touched, Loc
 machine alone, for a sound or a spark.
 
 A component that blocks some kinds of object and overlaps others does both. Two triggers don't sense each other: one of
-the two has to block something. **Generate Overlap Events** must be on for a component that also blocks to hear what it
-overlaps.
+the two has to block something.
+
+A trigger and what comes into it both need **Generate Overlap Events** on, as in Unreal. A Skeletal Mesh has it off until you
+turn it on, and so has a Static Mesh Actor. What two components block is told either way.
 
 In a Blueprint: **On Touched (Simulated)**, **On Parted (Simulated)** and **On Hit (Simulated)**. Unreal's own Begin
 Overlap and Event Hit are this machine's.
@@ -2872,9 +2890,9 @@ To check determinism, compare the same crate at the same tick across peers or re
 identical decks can tip differently after a reversal. To compare scripted and scriptless decks, keep
 the crate's position and scene order fixed between runs and change only the deck script.
 
-The build copies **Friction** and **Bounce** from the override. Without one, Box3D uses friction 0.6 and bounce 0.
-Box3D combines friction by taking the square root of the product and uses the larger bounce. Godot's **Rough**
-and **Absorbent** flags have no effect in the match.
+Two bodies that touch mix their materials as in Godot. The lower **Friction** counts, or a **Rough** body's own, and the
+higher of the two where both are Rough. Their **Bounce** adds up, to 1 at the most, and an **Absorbent** body's is taken
+away. A body with no material has a friction of 1 and no bounce.
 
 A platform is a `SimulatedAnimatableBody3D` (or `2D`) that its own tick moves. A character standing on it rides
 along, and its `get_platform_velocity()` is the platform's speed:
@@ -2919,6 +2937,39 @@ public partial class Platform : SimulatedAnimatableBody3D
     }
 }
 ```
+
+#### Conveyor belts
+
+Set a `StaticBody3D`'s (or `2D`'s) **Constant Linear Velocity** in the Inspector, and it carries the bodies and characters on it
+while it stays where it is. **Constant Angular Velocity** makes it a turntable. A tile's **Linear Velocity** in a TileSet
+works the same way. Simulated code can change a body's, such as a lever that starts a belt:
+
+```gdscript godot file=lever.gd
+class_name Lever
+extends SimulatedIdentity
+
+@export var belt: StaticBody3D
+
+
+func pull() -> void:
+	var on := belt.constant_linear_velocity != Vector3.ZERO
+	belt.constant_linear_velocity = Vector3.ZERO if on else Vector3(2.0, 0.0, 0.0)
+```
+
+```csharp godot-csharp file=Lever.cs
+public partial class Lever : SimulatedIdentity
+{
+    [Export] public StaticBody3D Belt;
+
+    public void Pull()
+    {
+        bool on = Belt.ConstantLinearVelocity != Vector3.Zero;
+        Belt.ConstantLinearVelocity = on ? Vector3.Zero : new Vector3(2f, 0f, 0f);
+    }
+}
+```
+
+In 2D, a crate that sleeps on a belt stays put when the belt starts, as in Godot. Turn its **Can Sleep** off.
 
 A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too).
 As in Godot, a character stops at a crate it walks into and doesn't move it. To push it, give what it slid into an
@@ -3165,14 +3216,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   body kinematic stops it, as in Unity.
 - **Queries meet triggers unless they say `QueryTriggerInteraction.Ignore`.** That is Unity's default setting; the
   project's own **Queries Hit Triggers** isn't read, and the build warns where it is off and your simulated code asks.
-- **Two colliders' friction and bounce mix one way**: the square root of the product of their frictions, and the
-  larger of their bounciness, whatever their materials' **Friction Combine** and **Bounce Combine**. Unity's default
-  is Average, which gives about the same friction (0.3 against 0.6 is 0.42 here, 0.45 in Unity) but another bounce: a
-  ball of Bounciness 0.8 bounces by 0.8 here off a floor of the default material, and by 0.4 in Unity. Halve its
-  Bounciness for Unity's bounce off the default, or give the floor a material of the same. A material that combines by
-  **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
-  bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
-- **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding. The build
+  warns of a material whose two differ.
 - **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
@@ -3357,7 +3402,7 @@ for the match's touches, and the editor says so once for each class as the objec
 
 One collider's own **Include Layers** and **Exclude Layers**, `AddComponent<PurrConfigurableJoint>()`, a joint the
 Inspector names in a field, a terrain's trees, a `MeshCollider`'s `sharedMesh` in simulated code, the inertia tensor,
-a Physics Material's Static Friction and combine modes, the messages for
+a Physics Material's Static Friction, the messages for
 a script added by code to a child collider's object, a collider's `bounds`, `OnControllerColliderHit`, and Unity's physics following a collider the simulation turns off.
 :::
 
@@ -3438,7 +3483,7 @@ public:
 :::unreal
 ## Where it behaves differently from Unreal
 
-- **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
+- **Chaos doesn't move a simulated body**, so its materials' Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2

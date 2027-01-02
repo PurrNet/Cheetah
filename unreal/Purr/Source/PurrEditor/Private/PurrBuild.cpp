@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/WorldSettings.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
 #include "Interfaces/IPluginManager.h"
@@ -1368,6 +1369,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		{
 			Bodies.Changed.Add(Words[1]);
 		}
+		if (Count == 2 && Words[0] == TEXT("hears"))
+		{
+			Bodies.Hears.Add(Words[1]);
+		}
 		if (Count == 2 && Words[0] == TEXT("centers"))
 		{
 			Bodies.Centers.Add(Words[1]);
@@ -1439,19 +1444,27 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	Bodies.bResizes = Fields.Contains(TEXT("resizes"));
 	Bodies.bSizes = Fields.Contains(TEXT("sizes"));
 	Bodies.bSwitches = Fields.Contains(TEXT("switches"));
+	Bodies.bOverlaps = Fields.Contains(TEXT("overlaps"));
 	Bodies.bPlaces = Fields.Contains(TEXT("places"));
 	Writer.bPlacesOn = Fields.Contains(TEXT("places-on"));
 	Writer.bMovesOn = Fields.Contains(TEXT("moves-on"));
 	Bodies.bShifts = Fields.Contains(TEXT("shifts"));
 	FString Out = TEXT("// Generated from a level's simulated Actors by the Cheetah plugin. Do not edit: edit the level.\n"
 		"component PurrLevelActor { long Which; }\n");
+	// An opened level's World Settings are the match's, and a streamed one's aren't, as in Unreal (compiler/unreal/killz.inc)
+	const TCHAR* const Bounds = Writer.bPhysics ? TEXT(", mut UnrealWorldBounds purrBounds") : TEXT("");
+	auto KillZ = [&Writer](UWorld* Of) -> FString
+	{
+		const AWorldSettings* Settings = Writer.bPhysics ? Of->GetWorldSettings() : nullptr;
+		return Settings ? FString::Printf(TEXT("    purrBounds.killZ = %.9g;\n"), Settings->AreWorldBoundsChecksEnabled() ? Settings->KillZ : -MAX_FLT) : FString();
+	};
 	// A match can begin in another of its levels (UPurrMatch::SayOpening): this one's Actors aren't in that one
-	Out += Opened.IsEmpty() ? Fill(Writer, Level, TEXT("PurrLevel(with Main)"))
-		: Fill(Writer, Level, TEXT("PurrLevel(with Main, UnrealOpening opening)"), TEXT("    if (opening.level > 0) return;\n"));
+	Out += Opened.IsEmpty() ? Fill(Writer, Level, FString::Printf(TEXT("PurrLevel(with Main%s)"), Bounds), *KillZ(Level))
+		: Fill(Writer, Level, FString::Printf(TEXT("PurrLevel(with Main, UnrealOpening opening%s)"), Bounds), *(TEXT("    if (opening.level > 0) return;\n") + KillZ(Level)));
 	FPurrLevelText Text;
 	auto Stop = [&Text](const FString& Why) { Text.Errors.Emplace(Why); Text.bGood = false; };
 	// Each level simulated code opens or streams, a scene of the match
-	auto FillNamed = [&](const FString& Named, const FString& Head, const TCHAR* Does)
+	auto FillNamed = [&](const FString& Named, const FString& Head, const TCHAR* Does, const bool bOpens)
 	{
 		const FString Path = LevelPath(Named);
 		if (Path.IsEmpty())
@@ -1461,7 +1474,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		}
 		if (Path == UWorld::RemovePIEPrefix(Level->GetOutermost()->GetName()))
 		{
-			Out += Fill(Writer, Level, Head);
+			Out += Fill(Writer, Level, Head, bOpens ? *KillZ(Level) : TEXT(""));
 			return;
 		}
 		const FPurrLevel Other(Path);
@@ -1470,16 +1483,16 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 			Stop(FString::Printf(TEXT("Can't load the level %s, which the project's simulated code %s. Open it in the editor to see why, and press Play again."), *Path, Does));
 			return;
 		}
-		Out += Fill(Writer, Other.World(), Head);
+		Out += Fill(Writer, Other.World(), Head, bOpens ? *KillZ(Other.World()) : TEXT(""));
 	};
 	for (const TPair<FString, FString>& One : Opened)
 	{
-		FillNamed(One.Value, FString::Printf(TEXT("PurrLevel%s(with UnrealLevel%s)"), *One.Key, *One.Key), TEXT("opens"));
+		FillNamed(One.Value, FString::Printf(TEXT("PurrLevel%s(with UnrealLevel%s%s)"), *One.Key, *One.Key, Bounds), TEXT("opens"), true);
 	}
 	for (const TPair<FString, FString>& One : Streamed)
 	{
 		Writer.Stream = FCString::Atoi(*One.Key);
-		FillNamed(One.Value, FString::Printf(TEXT("PurrStream%s(with UnrealStream%s)"), *One.Key, *One.Key), TEXT("streams"));
+		FillNamed(One.Value, FString::Printf(TEXT("PurrStream%s(with UnrealStream%s)"), *One.Key, *One.Key), TEXT("streams"), false);
 		Writer.Stream = 0;
 	}
 	if (Out.Contains(PurrJoints::Asks, ESearchCase::CaseSensitive))
@@ -1527,6 +1540,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Actions.Take(Class->GetDefaultObject());
 		Declared.Add(Writer.Declare(Class));
 		SayReplicated(Class, Text);
+		FPurrIgnored::OfClass(*Class, Bodies.Ignored);
 		Text.Lines.Add(FString::Printf(TEXT("prefab\t%s\t%s"), *Writer.Prefab(Class), *Class->GetPathName()));
 	}
 	for (const FString& Why : Writer.Errors)
@@ -1590,7 +1604,9 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Text.Files.Append(MoveTemp(Animators->Files));
 		Text.Errors.Append(Animators->Errors);
 		Text.bGood &= Animators->bGood;
+		Bodies.Ignored.Append(Animators->Ignored);
 	}
+	Bodies.SayIgnored(Text.Errors);
 	if (Ground)
 	{
 		Text.Purr += Ground->Text();
@@ -1896,7 +1912,7 @@ FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCH
 		Writer.Links->Check(*Level);
 	}
 	SayTagged(Writer.Tags, Level, Names);
-	const FString On = Attachments(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own) : FString();
+	const FString On = Attachments(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own, Writer.Bodies.Ignored) : FString();
 	for (const TPair<const AActor*, FString>& Spawn : Spawns)
 	{
 		Out += TEXT("    ") + (Writer.Pointed.Contains(Spawn.Key) ? TEXT("Entity ") + Names[Spawn.Key] + TEXT(" = ") : FString()) + Spawn.Value + TEXT(";\n");

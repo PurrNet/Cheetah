@@ -25,6 +25,12 @@ namespace Fixture
         {
             value += 1;
         }
+
+        // The simulation asks it, and no plain code does: what it reads costs the frame nothing
+        [ShouldPredict]
+        bool Wanted(PurrNet.PlayerID player) => value > 0 && IsSlow();
+
+        bool IsSlow() => rate < 2;
     }
 
     // What the post-processor writes is in the source already: it is not written twice

@@ -102,7 +102,7 @@ static const void *whose(const decl *m)
 // ---------------------------------------------------------------------------
 // The values
 
-static bool can_hold(const type t, const int depth)
+static bool can_hold_in(const type t, type_walk *been)
 {
     if (t.kind == TY_ENTITY || t.kind == TY_LOCAL_ENTITY) return true;
     switch (t.kind) {
@@ -111,9 +111,15 @@ static bool can_hold(const type t, const int depth)
     default:
         return false;
     }
-    if (depth > 8) return true;
-    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (can_hold(t.decl->fields.items[i].type, depth + 1)) return true;
+    if (!t.decl || !type_walk_new(been, t.decl)) return false;
+    for (int i = 0; t.decl && i < t.decl->fields.count; i++) if (can_hold_in(t.decl->fields.items[i].type, been)) return true;
     return false;
+}
+
+static bool can_hold(const type t)
+{
+    type_walk been = {0};
+    return can_hold_in(t, &been);
 }
 
 static bool is_component(const expr *e)
@@ -186,7 +192,7 @@ static bool any_made(const flow *f, const expr *const *items, const int count)
 
 static bool made(const flow *f, const expr *e)
 {
-    if (!e || !can_hold(e->type, 0)) return false;
+    if (!e || !can_hold(e->type)) return false;
     switch (e->kind) {
     case E_THIS:
         return held(f, whose(f->code));
@@ -323,7 +329,7 @@ static void flow_expr(const expr *e, void *with)
     }
     const bool given = any_made(f, (const expr *const *)e->args.items, e->args.count);
     if (given && e->call == CALL_WORLD && !e->world_previous && e->args.count > 1 && e->args.items[1]->is_out) put(f, e->args.items[1]); // world.TryGet<Hand>(made, out var hand)
-    if (given && e->object && can_hold(e->object->type, 0)) put(f, e->object); // list.Add(made)
+    if (given && e->object && can_hold(e->object->type)) put(f, e->object); // list.Add(made)
     if (!made(f, e->object)) return;
     for (int i = 0; i < e->args.count; i++) if (e->args.items[i]->is_out) put(f, e->args.items[i]); // map.TryGet(key, out var made)
     for (int i = 0; i < e->lambda_params.count; i++) hold(f, &e->lambda_params.items[i]);
@@ -522,12 +528,17 @@ typedef struct wrong {
     decl *comp;
     const expr *at;
     const char *what;
+    bool looked; // Only what it can't do because something looks: each look would roll others, and none says what the last did
 } wrong;
 
 static void wrong_expr(const expr *e, void *with)
 {
     wrong *w = with;
     if (w->at) return;
+    if (w->looked) {
+        if (e->call == CALL_ROLL) w->at = e, w->what = "roll random numbers";
+        return;
+    }
     // Where the root it goes by is in a [Made] function's hands too: a look inside a look, which may come round to the first
     if (takes_value(e) && e->type_decl->made_by) w->comp->made_again = true;
     if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY) {
@@ -536,7 +547,7 @@ static void wrong_expr(const expr *e, void *with)
     w->at = e;
 }
 
-static void check_made_by(pieces *all, decl *comp)
+static void check_made_by(pieces *all, decl *comp, const bool looked)
 {
     flow f = {0};
     const int number = ++all->runs;
@@ -544,7 +555,7 @@ static void check_made_by(pieces *all, decl *comp)
     own->run = number;
     vec_push(f.reach, own);
     (void)reach_all(&f, number);
-    wrong w = {comp, NULL, NULL};
+    wrong w = {comp, NULL, NULL, looked};
     for (int i = 0; i < f.reach.count && !w.at; i++) each_in_stmt(f.reach.items[i]->code->body, &(each_in){wrong_expr, nothing, &w});
     if (!w.at) return;
     diag_error_rule(w.at->at, "a [Made] function can't %s", w.what);
@@ -626,7 +637,11 @@ void find_made(program *prog)
         for (int k = 0; p && k < p->entities.count; k++) each_in_expr(p->entities.items[k].spawn, &(each_in){part_fields, nothing, NULL});
     }
     pieces all = {0};
-    for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i]);
+    for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i], false);
     each_run(prog, &all, run);
+    for (int i = 0; i < prog->components.count; i++) {
+        decl *const d = prog->components.items[i];
+        if (d->made_by && d->made_looked && d->made_by->rolls) check_made_by(&all, d, true);
+    }
     find_added(prog, &all);
 }

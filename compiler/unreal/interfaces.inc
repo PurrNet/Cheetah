@@ -8,15 +8,30 @@
 typedef enum by { BY_ANY, BY_ACTORS, BY_PARTS } by;
 
 // Whether `d` is the first of its line that implements `face`
-static bool first_to(const decl *d, const decl *face, const by who)
+static bool first_to(const decl *d, const decl *face)
 {
-    return d->simulated && (who == BY_ANY || d->component == (who == BY_PARTS)) && is_a(d, face) && !(d->parent && is_a(d->parent, face));
+    return d->simulated && is_a(d, face) && !(d->parent && is_a(d->parent, face));
+}
+
+static bool is_by(const decl *d, const by who)
+{
+    return who == BY_ANY || d->component == (who == BY_PARTS);
+}
+
+// Finds the classes that are, `firsts`: which there are, and what they derive from, is settled before any code is read
+static void with_firsts(const lowering *l, const decl *of)
+{
+    decl *const face = (decl *)(uintptr_t)of;
+    for (int i = 0; !face->firsts_known && i < l->prog.decls.count; i++)
+        if (first_to(l->prog.decls.items[i], face)) vec_push(face->firsts, l->prog.decls.items[i]);
+    face->firsts_known = true;
 }
 
 static bool any_to(const lowering *l, const decl *face, const int who)
 {
-    for (int i = 0; i < l->prog.decls.count; i++)
-        if (first_to(l->prog.decls.items[i], face, (by)who)) return true;
+    with_firsts(l, face);
+    for (int i = 0; i < face->firsts.count; i++)
+        if (is_by(face->firsts.items[i], (by)who)) return true;
     return false;
 }
 
@@ -32,8 +47,9 @@ static char *implements(lowering *l, decl *face, const char *e, int who, const b
 {
     use(l, face);
     if (who != BY_ANY && !any_to(l, face, who == BY_ACTORS ? BY_PARTS : BY_ACTORS)) who = BY_ANY;
-    for (int i = 0; i < l->prog.decls.count; i++)
-        if (first_to(l->prog.decls.items[i], face, (by)who)) use(l, l->prog.decls.items[i]);
+    with_firsts(l, face);
+    for (int i = 0; i < face->firsts.count; i++)
+        if (is_by(face->firsts.items[i], (by)who)) use(l, face->firsts.items[i]);
     face->asked |= 1u << who | (gives ? 8u << who : 0);
     return text("Unreal%s%s_" STR_FMT "(%s, %s)", by_names[who], gives ? "As" : "Is", STR_ARG(face->name), world(l, false), e);
 }
@@ -46,9 +62,10 @@ static void put_interfaces(lowering *l)
         for (int who = BY_ANY; face->asked && who <= BY_PARTS; who++) {
             if (!(face->asked & 1u << who)) continue;
             sb is = {0};
-            for (int k = 0; k < l->prog.decls.count; k++) {
-                const decl *d = l->prog.decls.items[k];
-                if (first_to(d, face, (by)who)) sb_printf(&is, "%sworld.Has<%s>(e)", is.len ? " || " : "", part_name(d));
+            with_firsts(l, face);
+            for (int k = 0; k < face->firsts.count; k++) {
+                const decl *d = face->firsts.items[k];
+                if (is_by(d, (by)who)) sb_printf(&is, "%sworld.Has<%s>(e)", is.len ? " || " : "", part_name(d));
             }
             put(l, (loc){0}, "bool Unreal%sIs_" STR_FMT "(World world, Entity e) { return %s; }", by_names[who], STR_ARG(face->name), is.data);
             if (face->asked & 8u << who) put(l, (loc){0}, "Entity Unreal%sAs_" STR_FMT "(World world, Entity e) { return %s ? e : default; }", by_names[who], STR_ARG(face->name), is.data);
@@ -216,7 +233,7 @@ static method *kept_of(lowering *l, decl *d, const method *m)
     if (own) return own;
     own = NEW(method);
     *own = (method){.name = name, .at = m->at, .returns = m->returns, .params = m->params, .constant = m->constant, .refers = m->refers, .from = m->given, .hidden = true, .owner = d};
-    vec_push(d->methods, own);
+    cpp_add_method(&l->prog, d, own);
     l->grew = true;
     return own;
 }
@@ -302,9 +319,10 @@ static value find_faces_call(lowering *l, const expr *call)
     if (!can_change(l, call->args.items[2], found)) return lost(l);
     const char *out = text("purrAll%d", ++l->made);
     put(l, call->at, "mut %s %s = [];", type_name(l, found.type, call->at), out);
-    for (int i = 0; i < l->prog.decls.count; i++) {
-        decl *const d = l->prog.decls.items[i];
-        if (!first_to(d, face, BY_ACTORS)) continue;
+    with_firsts(l, face);
+    for (int i = 0; i < face->firsts.count; i++) {
+        decl *const d = face->firsts.items[i];
+        if (!is_by(d, BY_ACTORS)) continue;
         goes_through(l, d);
         const int had = l->locals.count;
         const round r = open_round(l, call->at, (value){.s = "default", .type = found.type, .every = d}, NULL, R_EACH);
@@ -351,7 +369,8 @@ static void take_defaults(lowering *l)
             method *const m = face->methods.items[k];
             if (m->mark) {
                 diag_error_rule(m->mark_at, "PUE0003: " STR_FMT " is an interface, which runs nothing itself: mark the method of a class that implements it", STR_ARG(face->name));
-                diag_note("write virtual void " STR_FMT "() = 0; here, and the mark in the class", STR_ARG(m->name));
+                if (m->mark == M_PREDICT) diag_note("write virtual bool " STR_FMT "(FPlayerID Player) const = 0; here, and the mark in the class", STR_ARG(m->name));
+                else diag_note("write virtual void " STR_FMT "() = 0; here, and the mark in the class", STR_ARG(m->name));
                 m->mark = M_NONE;
             }
             if (m->is_static || m->hidden) continue;
@@ -386,7 +405,7 @@ static void take_defaults(lowering *l)
                     if (has_own) continue;
                     method *const own = NEW(method);
                     *own = (method){.name = m->name, .at = m->at, .returns = m->returns, .params = m->params, .is_virtual = true, .pure = !m->given, .absent = !m->given, .constant = m->constant, .refers = m->refers, .from = m->given, .owner = d};
-                    vec_push(d->methods, own);
+                    cpp_add_method(&l->prog, d, own);
                 }
             }
     }

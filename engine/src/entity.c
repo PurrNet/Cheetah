@@ -1,5 +1,6 @@
 #include "purr/entity.h"
 #include "purr/page.h"
+#include "purr/text.h"
 #include "purr/time.h"
 
 #include <stdio.h>
@@ -18,7 +19,7 @@
 typedef struct birth_entry
 {
     uint64_t lineage;
-    uint32_t state, pad;
+    uint32_t state, slot;
 } birth_entry;
 _Static_assert(sizeof(purr_entity) == 16, "logical entity key layout");
 _Static_assert(sizeof(purr_entity_slot) == 32, "entity storage has no padding");
@@ -945,7 +946,7 @@ static bool births_has(const struct purr_entity_index *m, purr_entity key)
     return m && births_has_hashed(m, key.lineage, key_hash(key));
 }
 
-static void births_put_raw(struct purr_entity_index *m, uint64_t lineage, uint64_t hash)
+static void births_put_raw(struct purr_entity_index *m, uint64_t lineage, uint64_t hash, uint32_t slot)
 {
     uint64_t at = hash & (m->capacity - 1u), tomb = UINT64_MAX;
     for (;;)
@@ -967,6 +968,7 @@ static void births_put_raw(struct purr_entity_index *m, uint64_t lineage, uint64
     }
     birth_entry *p = births_change(m, at);
     __atomic_store_n(&p->lineage, lineage, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->slot, slot, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, 2u, __ATOMIC_RELEASE);
     m->count++;
     m->key_sum += hash;
@@ -987,7 +989,7 @@ static struct purr_entity_index *births_ensure(struct purr_entity_index **addres
         {
             const birth_entry *p = births_at(m, i);
             if (p && p->state == 2u)
-                births_put_raw(grown, p->lineage, key_hash((purr_entity){clock, p->lineage}));
+                births_put_raw(grown, p->lineage, key_hash((purr_entity){clock, p->lineage}), p->slot);
         }
         grown->previous = m;
         __atomic_store_n(address, grown, __ATOMIC_RELEASE);
@@ -996,7 +998,7 @@ static struct purr_entity_index *births_ensure(struct purr_entity_index **addres
     return m;
 }
 
-static bool births_insert_unique_hashed(struct purr_entity_index **address, purr_entity key, uint64_t hash)
+static birth_entry *births_insert_unique_hashed(struct purr_entity_index **address, purr_entity key, uint64_t hash)
 {
     struct purr_entity_index *m = births_ensure(address, key.birth);
     uint64_t at = hash & (m->capacity - 1u), tomb = UINT64_MAX;
@@ -1005,7 +1007,7 @@ static bool births_insert_unique_hashed(struct purr_entity_index **address, purr
         const birth_entry *p = births_at(m, at);
         const uint32_t state = p ? p->state : 0u;
         if (state == 2u && __atomic_load_n(&p->lineage, __ATOMIC_RELAXED) == key.lineage)
-            return false;
+            return NULL;
         if (state == 1u && tomb == UINT64_MAX)
             tomb = at;
         if (!state)
@@ -1019,15 +1021,16 @@ static bool births_insert_unique_hashed(struct purr_entity_index **address, purr
     }
     birth_entry *p = births_change(m, at);
     __atomic_store_n(&p->lineage, key.lineage, __ATOMIC_RELAXED);
+    __atomic_store_n(&p->slot, UINT32_MAX, __ATOMIC_RELAXED);
     __atomic_store_n(&p->state, 2u, __ATOMIC_RELEASE);
     m->count++;
     m->key_sum += hash;
-    return true;
+    return p;
 }
 
 static void births_put(struct purr_entity_index **address, purr_entity key)
 {
-    births_put_raw(births_ensure(address, key.birth), key.lineage, key_hash(key));
+    births_put_raw(births_ensure(address, key.birth), key.lineage, key_hash(key), UINT32_MAX);
 }
 
 static void births_remove(struct purr_entity_index *m, purr_entity key)
@@ -1362,7 +1365,7 @@ uint32_t purr_entity_slot_index_key(const purr_entities *t, const uint64_t birth
     return at;
 }
 
-static purr_entity create_unchecked(purr_entities *t, purr_entity key, uint64_t hash)
+static uint32_t create_unchecked_slot(purr_entities *t, purr_entity key, uint64_t hash)
 {
     uint32_t at;
     if (t->free_head)
@@ -1389,6 +1392,7 @@ static purr_entity create_unchecked(purr_entities *t, purr_entity key, uint64_t 
     slot->archetype = PURR_ARCHETYPE_NONE;
     slot->row = 0;
     slot->snaps = 0;
+    t->unplaced++;
     __atomic_store_n(&slot->entity.birth, key.birth, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->entity.lineage, key.lineage, __ATOMIC_RELAXED);
     __atomic_store_n(&slot->state, PURR_ENTITY_ALIVE, __ATOMIC_RELEASE);
@@ -1396,6 +1400,12 @@ static purr_entity create_unchecked(purr_entities *t, purr_entity key, uint64_t 
     uint32_t *const kept = slot_guess(t, key); // It's asked for next: where it's put, and by its maker
     if (kept)
         *kept = at;
+    return at;
+}
+
+static purr_entity create_unchecked(purr_entities *t, purr_entity key, uint64_t hash)
+{
+    (void)create_unchecked_slot(t, key, hash);
     return key;
 }
 
@@ -1441,10 +1451,13 @@ static purr_entity create_key_locked(purr_entities *t, purr_entity key)
         __atomic_store_n(&t->key_clock, key.birth, __ATOMIC_RELEASE);
     }
     const uint64_t hash = key_hash(key);
+    birth_entry *entry = NULL;
     if ((key.birth <= t->external_birth && places_get_hashed(t, key, hash) != UINT32_MAX) ||
-        !births_insert_unique_hashed(&t->births, key, hash))
+        !(entry = births_insert_unique_hashed(&t->births, key, hash)))
         identity_failure("duplicate or colliding causal entity key; identities are never probed or reused");
-    return create_unchecked(t, key, hash);
+    const uint32_t at = create_unchecked_slot(t, key, hash);
+    __atomic_store_n(&entry->slot, at, __ATOMIC_RELAXED);
+    return key;
 }
 
 purr_entity purr_entity_create_key(purr_entities *t, purr_entity key)
@@ -1496,6 +1509,8 @@ static bool destroy_at_slot(purr_entities *t, purr_entity e, const uint32_t at)
     if (at == UINT32_MAX)
         return false;
     purr_entity_slot *slot = slot_to_change(t, at);
+    if (slot->archetype == PURR_ARCHETYPE_NONE)
+        t->unplaced--;
     arch_moved(t, slot->archetype, t->moves);
     order_changed(t, e, at, slot->archetype, ORDER_ABSENT);
     __atomic_store_n(&slot->state, PURR_ENTITY_FREE, __ATOMIC_RELEASE);
@@ -1584,6 +1599,65 @@ uint64_t purr_entities_slot_page_hash(const purr_entities *t, const uint32_t pag
     return purr_page_hash(t->page[page], used_on(t, page) * (uint32_t)sizeof(purr_entity_slot));
 }
 
+uint32_t purr_entities_owned_twice(const purr_entities *const *tables, const void *const *worlds, const uint32_t count,
+                                   bool (*owns)(const void *world, purr_location at), purr_entity **found)
+{
+    *found = NULL;
+    uint64_t slots = 0;
+    for (uint32_t k = 0; k < count; k++)
+        slots += tables[k]->next_unused;
+    if (count < 2u || !slots)
+        return 0;
+    // A bit for each key, of which a few entities share one: only one whose bit is set already is looked for
+    uint32_t log = 10u;
+    while (UINT64_C(1) << log < slots * 16u)
+        log++;
+    const size_t bytes = (size_t)(UINT64_C(1) << (log - 3u));
+    uint64_t *const bits = purr_scratch_memory(bytes);
+    memset(bits, 0, bytes);
+    uint32_t n = 0, room = 0;
+    for (uint32_t k = 0; k < count; k++)
+    {
+        const purr_entities *const t = tables[k];
+        for (uint32_t first = 0; first < t->next_unused; first += SLOTS)
+        {
+            if (!t->page[first / SLOTS])
+                continue;
+            const purr_entity_slot *const slot = slot_of(t, first);
+            const uint32_t left = t->next_unused - first, here = left < SLOTS ? left : SLOTS;
+            for (uint32_t i = 0; i < here; i++)
+            {
+                if (slot[i].state != PURR_ENTITY_ALIVE)
+                    continue;
+                const purr_entity e = slot[i].entity;
+                const uint64_t at = (e.lineage ^ e.birth * UINT64_C(0x9E3779B97F4A7C15)) * UINT64_C(0xD6E8FEB86659FD93) >> (64u - log);
+                const uint64_t bit = UINT64_C(1) << (at & 63u), had = bits[at >> 6];
+                bits[at >> 6] = had | bit;
+                if (!(had & bit) || !owns(worlds[k], (purr_location){slot[i].archetype, slot[i].row}))
+                    continue;
+                uint32_t before = 0; // Of the tables before this one
+                for (uint32_t j = 0; j < k; j++)
+                {
+                    const uint32_t there = places_get(tables[j], e);
+                    const purr_entity_slot *const other = there == UINT32_MAX ? NULL : slot_of(tables[j], there);
+                    before += other && other->state == PURR_ENTITY_ALIVE && owns(worlds[j], (purr_location){other->archetype, other->row});
+                }
+                if (before != 1u) // (One that two had already is there)
+                    continue;
+                if (n == room)
+                {
+                    purr_entity *const more = purr_scratch_memory((size_t)(room = room ? room * 2u : 32u) * sizeof *more);
+                    if (n)
+                        memcpy(more, *found, n * sizeof *more);
+                    *found = more;
+                }
+                (*found)[n++] = e;
+            }
+        }
+    }
+    return n;
+}
+
 bool purr_entities_page_shared(const purr_entities *a, const purr_entities *b, const uint32_t page)
 {
     if (page >= a->pages || page >= b->pages || !a->page[page]) return false;
@@ -1611,6 +1685,8 @@ bool purr_entity_erase(purr_entities *t, purr_entity e)
         order_unlock(t);
         return true;
     }
+    if (slot->archetype == PURR_ARCHETYPE_NONE)
+        t->unplaced--;
     arch_moved(t, slot->archetype, t->moves);
     order_changed(t, e, at, slot->archetype, ORDER_ABSENT);
     __atomic_store_n(&slot->state, PURR_ENTITY_FREE, __ATOMIC_RELEASE);
@@ -1648,6 +1724,7 @@ bool purr_entity_install(purr_entities *t, purr_entity e)
         slot->row = 0;
         slot->snaps = 0;
         slot->state = PURR_ENTITY_ALIVE;
+        t->unplaced++;
         if (e.birth > t->external_birth)
             t->external_birth = e.birth;
         order_unlock(t);
@@ -1672,6 +1749,8 @@ void purr_entity_forget(purr_entities *t, purr_entity e, bool away)
     if (at != UINT32_MAX)
     {
         purr_entity_slot *slot = slot_to_change(t, at);
+        if (slot->archetype == PURR_ARCHETYPE_NONE)
+            t->unplaced--;
         arch_moved(t, slot->archetype, t->moves);
         order_changed(t, e, at, slot->archetype, ORDER_ABSENT);
         slot->state = PURR_ENTITY_AWAY;
@@ -1716,6 +1795,10 @@ static void entity_place(purr_entities *t, const purr_entity e, const purr_locat
     if (at != UINT32_MAX)
     {
         purr_entity_slot *slot = slot_to_change(t, at);
+        const bool was_unplaced = slot->archetype == PURR_ARCHETYPE_NONE;
+        const bool now_unplaced = loc.archetype == PURR_ARCHETYPE_NONE;
+        if (was_unplaced != now_unplaced)
+            t->unplaced += now_unplaced ? 1u : (uint32_t)-1;
         arch_moved(t, slot->archetype, t->moves);
         arch_moved(t, loc.archetype, t->moves);
         order_changed(t, e, at, slot->archetype, loc.archetype);
@@ -1937,6 +2020,7 @@ void purr_entities_copy(purr_entities *to, const purr_entities *from)
     to->gone_count = from->gone_count;
     to->gone_watch = from->gone_watch;
     to->correction_marks = from->correction_marks;
+    to->unplaced = from->unplaced;
 }
 
 uint64_t purr_entities_hash(uint64_t h, const purr_entities *t)
@@ -2003,6 +2087,8 @@ static bool rebuild_index(purr_entities *t)
             return false;
         if (s->state == PURR_ENTITY_AWAY && (s->archetype != PURR_ARCHETYPE_AWAY || s->row || s->snaps))
             return false;
+        if (s->state == PURR_ENTITY_ALIVE && s->archetype == PURR_ARCHETYPE_NONE)
+            t->unplaced++;
         if (s->snaps)
             t->correction_marks = 1u;
         if (s->entity.birth > t->external_birth)
@@ -2369,6 +2455,62 @@ void purr_placed_free(purr_placed *p)
 {
     free(p->keys);
     *p = (purr_placed){0};
+}
+
+void purr_entities_born_begin(purr_born_iter *it, const purr_entities *t, const uint64_t born)
+{
+    it->t = t;
+    it->born = born;
+    it->at = 0u;
+    if (born && t->external_birth < born && born >= t->key_clock)
+    {
+        it->by_births = true;
+        it->end = (t->key_clock == born && t->births && t->births->count) ? t->births->capacity : 0u;
+    }
+    else
+    {
+        it->by_births = false;
+        it->end = purr_entity_slots_used(t);
+    }
+}
+
+uint32_t purr_entities_born_next(purr_born_iter *it)
+{
+    const purr_entities *const t = it->t;
+    if (it->by_births)
+    {
+        const struct purr_entity_index *const m = t->births;
+        const uint32_t used = purr_entity_slots_used(t);
+        while (it->at < it->end)
+        {
+            const birth_entry *const p = births_at(m, it->at++);
+            if (!p || __atomic_load_n(&p->state, __ATOMIC_ACQUIRE) != 2u)
+                continue;
+            const uint64_t lineage = __atomic_load_n(&p->lineage, __ATOMIC_RELAXED);
+            const uint32_t hint = __atomic_load_n(&p->slot, __ATOMIC_RELAXED);
+            if (hint < used)
+            {
+                const purr_entity_slot *const s = slot_of(t, hint);
+                if (__atomic_load_n(&s->state, __ATOMIC_ACQUIRE) == PURR_ENTITY_ALIVE &&
+                    __atomic_load_n(&s->entity.birth, __ATOMIC_RELAXED) == it->born &&
+                    __atomic_load_n(&s->entity.lineage, __ATOMIC_RELAXED) == lineage)
+                    return hint;
+            }
+            const uint32_t at = purr_entity_slot_index_key(t, it->born, lineage);
+            if (at != UINT32_MAX)
+                return at;
+        }
+        return UINT32_MAX;
+    }
+    while (it->at < it->end)
+    {
+        const uint32_t i = (uint32_t)it->at++;
+        const purr_entity_slot *const s = slot_of(t, i);
+        if (__atomic_load_n(&s->state, __ATOMIC_ACQUIRE) == PURR_ENTITY_ALIVE &&
+            __atomic_load_n(&s->entity.birth, __ATOMIC_RELAXED) == it->born)
+            return i;
+    }
+    return UINT32_MAX;
 }
 
 void purr_entities_hash_pages(const purr_entities *t, purr_writer *w)

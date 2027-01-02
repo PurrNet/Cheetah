@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.CSharp
         internal static SentMessages Read(Reading reading)
         {
             SentMessages all = null;
-            foreach (var pass in new Func<Reading, SentMessages>[] { ListedAsMade, WordsAsNames, ConstantsCompared, NamedAsPlaced, CallablesAsCalls, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, PutBackInPlace, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
+            foreach (var pass in new Func<Reading, SentMessages>[] { CallsLeftOut, ListedAsMade, WordsAsNames, ConstantsCompared, NamedAsPlaced, CallablesAsCalls, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, PutBackInPlace, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
             {
                 reading.Cancel.ThrowIfCancellationRequested();
                 var read = pass(reading);
@@ -461,7 +461,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.Needs = true;
                 if (!symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol || symbol is IEventSymbol || symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary })
                     && !(id.Parent is MemberAccessExpressionSyntax access && access.Name == id) && !(id.Parent is MemberBindingExpressionSyntax) && !(id.Parent is NameColonSyntax)
-                    && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && set.Parent is InitializerExpressionSyntax))
+                    && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && SetsMember(set)))
                     f.Needs = true;
             }
             // Each use of it is a call, and none is in a line this machine shows

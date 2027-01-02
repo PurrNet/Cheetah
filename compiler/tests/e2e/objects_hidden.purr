@@ -1,0 +1,103 @@
+// Objects of a match that hides things (objects_hidden_test.c): a player is sent an object where something they may
+// see has it, and what an object says of itself tells nobody that there are others.
+
+settings { maxPlayers = 3; }
+
+struct Item { int hp; string name; List<int> log; List<Item> next; }
+struct Sum
+{
+    int of;
+    Item item;
+    Sum operator +(Sum a, Sum b) { return Sum { of = a.of + b.of, item = Item { hp = b.of, name = "added" } }; } // It makes one
+}
+
+component Open { int kind; Item item; }
+component Pocket { Item item; }                                 // The first player's alone (Hide)
+component Den { Item item; List<Item> more; }                   // On an entity the second player's alone
+component Maker { Item last; }                                  // Some of whose rows the second player's alone have
+component Digs { int makes; }                                   // How many objects its entity's rows make a tick
+singleton Board { List<Item> items; Sum sum; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Item one = Item { hp = 1, name = "open-one" };
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    // The hidden ones are made and gone through before the others
+    Spawn(Den { }, Digs { }, Visibility { group = second });
+    Spawn(Maker { }, Digs { }, Visibility { group = second });
+    Spawn(Open { kind = 1, item = one }, Pocket { item = one }, Maker { }, Digs { makes = 1 }, Visibility { });
+    Spawn(Open { kind = 2, item = Item { hp = 2, name = "open-two" } }, Maker { }, Digs { makes = 1 });
+}
+
+event(EarlySpawned) Hide(with Pocket, mut Visibility visibility)
+{
+    visibility.Set<Pocket>(Audience.Only(PlayerID(0)));
+}
+
+Item Fresh(int hp, string name)
+{
+    mut Item made = Item { hp = hp, name = name };
+    made.log.Add(hp);
+    return made;
+}
+
+// Hidden rows make as many as the test says, before anything that's seen makes one
+system Dig(Time time, mut Den den, Digs digs)
+{
+    for (int i = 0; i < digs.makes; i++)
+    {
+        den.more.Add(Fresh(i, $"den-{time.tick}"));
+        den.more.Add(Item { hp = i, name = "den-too" });
+        if (den.more.count > 40) den.more.RemoveAt(0);
+    }
+}
+
+// The same line makes the hidden rows' and the others'
+[After(Dig)]
+system Make(Time time, mut Maker maker, Digs digs)
+{
+    for (int i = 0; i < digs.makes; i++) maker.last = Fresh(time.tick, $"made-{i}");
+}
+
+[After(Make)]
+system Turn(Time time, mut Open open)
+{
+    if (open.kind == 1 && time.tick == 5) open.item = Fresh(5, "open-new"); // The pocket still has the first
+    if (open.kind == 2) open.item.log.Add(time.tick);
+    if (open.item.log.count > 12) open.item.log.Clear();
+}
+
+[After(Turn)]
+system Fill(Time time, mut Pocket pocket)
+{
+    if (time.tick == 6) pocket.item.name = "pocket-six";
+    if (time.tick >= 6) pocket.item.log.Add(time.tick);
+}
+
+[After(Fill)]
+system Deal(Time time, mut Board board)
+{
+    if (time.tick % 3 == 0) board.items.Add(Fresh(time.tick, "board"));
+    if (board.items.count > 5) board.items.RemoveAt(0);
+    if (time.tick == 14) board.items.Add(Fresh(14, "shown-a-while"));
+    if (time.tick == 16) board.items.Clear();
+    board.sum = board.sum + Sum { of = 1 } + Sum { of = time.tick };
+    board.sum += Sum { of = 2, item = board.sum.item };
+}
+
+[After(Deal)]
+system Reach(Time time, Board board, mut Den den, query (Open open) opens)
+{
+    foreach (var row in opens)
+    {
+        if (row.open.kind == 1 && time.tick == 8) den.item = row.open.item; // One object, in a hidden place too
+    }
+    if (time.tick == 9) den.item.name = "changed-by-den";                   // ...where it's changed
+    if (time.tick == 10) den.item.next.Add(Item { hp = 10, name = "reached" }); // Everyone's, through that one
+    if (time.tick == 12) den.item.next.Clear();
+    if (time.tick == 14) den.item = board.items[board.items.count - 1];
+    if (time.tick == 17) den.item.name = "hidden-again";                    // (The board has it no more)
+}
+// plain values: Sum

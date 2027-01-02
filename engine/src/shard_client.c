@@ -70,6 +70,7 @@ struct purr_shard_client {
     uint32_t wanted; // The home its route last named
     uint32_t moves;
     uint32_t joins;
+    uint64_t sent, received; // Over networks, by the clients of shards it left
     uint64_t cookie;
     purr_player_id player;
     bool watching;
@@ -152,6 +153,15 @@ void purr_shard_client_destroy(purr_shard_client *c)
     free(c);
 }
 
+void purr_shard_client_add_traffic(const purr_shard_client *c, uint64_t *sent, uint64_t *received)
+{
+    *sent += c->sent;
+    *received += c->received;
+    for (uint32_t i = 0; i < c->room; i++) {
+        if (c->clients[i]) purr_client_add_traffic(c->clients[i], sent, received);
+    }
+}
+
 static bool connected(const purr_client *client)
 {
     return client && purr_client_status_of(client).state == PURR_SESSION_CONNECTED;
@@ -175,6 +185,7 @@ static void pass_heard(purr_shard_client *c);
 static void leave(purr_shard_client *c, const uint32_t shard)
 {
     told_by *t = &c->told[shard];
+    if (c->clients[shard]) purr_client_add_traffic(c->clients[shard], &c->sent, &c->received);
     purr_client_destroy(c->clients[shard]);
     c->clients[shard] = NULL;
     if (c->logs[shard]) purr_event_log_clear(c->logs[shard]);
@@ -483,10 +494,7 @@ static void outlive_home(purr_shard_client *c, const double now)
 
 void purr_shard_client_update(purr_shard_client *c, const double now)
 {
-    for (uint32_t i = 0; i < c->room; i++) {
-        if (c->clients[i]) purr_client_update(c->clients[i], now);
-    }
-    purr_clients_hand_over(c->clients, c->room);
+    purr_clients_update(c->clients, c->room, now);
     outlive_home(c, now);
     purr_client *home = c->clients[c->home];
     if (!connected(home)) {

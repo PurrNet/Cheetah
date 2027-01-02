@@ -56,18 +56,23 @@ from the body after each step.
 
 | In the editor | In the match |
 |---|---|
-| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Use CCD and locks |
+| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Start Awake, Use CCD and locks |
 | **Max Angular Velocity** (Project Settings > Physics) | how fast a dynamic body may spin where it has no Max Angular Velocity of its own |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
 | Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |
+| A Physical Material's **Combine Modes** | how its friction and restitution mix with the other's, as in Unreal: averaged unless it says otherwise |
 | A mesh set to **Use Complex Collision As Simple** | its triangles, on scenery and on a simulated Actor with no Purr Body |
 | A Landscape | the ground its collision has, its holes too |
+| **Kill Z** (World Settings), and **Enable World Bounds Checks** | what falls below it is [destroyed](spawning.md#removing-it-when-they-leave) |
 
 The build says what would be fallen through: a mesh that blocks and has no simple collision (Static Mesh Editor >
-Collision > Add Box Simplified Collision), and a Purr Body with no collision.
+Collision > Add Box Simplified Collision), and a Purr Body with no collision. It also warns of each setting you changed
+that does nothing in the match, such as a component's **Inertia Tensor Scale** or a constraint's **Projection**.
+
+Sub-stepping and the solver's options in Project Settings > Physics are for Unreal's own physics alone.
 
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
@@ -367,8 +372,13 @@ public:
 };
 ```
 
+**`SetGenerateOverlapEvents`** turns one component's overlap events off and on. Turn them off while something is inside
+and `ON(Parted)` comes; turn them back on and `ON(Touched)` does, even if neither of the two moves (Unreal waits until one
+does). `GetGenerateOverlapEvents` reads it.
+
 In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Collision Enabled**, **Get Collision
-Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled** and **Is Physics Collision Enabled** nodes.
+Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled**, **Is Physics Collision Enabled**, **Set Generate Overlap
+Events** and **Get Generate Overlap Events** nodes.
 
 The Actor's components show the match's setting on every machine. A component that is off, or Query Only, weighs nothing
 while another of the Actor's is solid: its center of mass and how it turns are those of the solid ones. Set the Purr
@@ -516,8 +526,10 @@ two that meet faster than 1 m a second, where they met fastest. `ON(Touched, Loc
 machine alone, for a sound or a spark.
 
 A component that blocks some kinds of object and overlaps others does both. Two triggers don't sense each other: one of
-the two has to block something. **Generate Overlap Events** must be on for a component that also blocks to hear what it
-overlaps.
+the two has to block something.
+
+A trigger and what comes into it both need **Generate Overlap Events** on, as in Unreal. A Skeletal Mesh has it off until you
+turn it on, and so has a Static Mesh Actor. What two components block is told either way.
 
 In a Blueprint: **On Touched (Simulated)**, **On Parted (Simulated)** and **On Hit (Simulated)**. Unreal's own Begin
 Overlap and Event Hit are this machine's.
@@ -652,7 +664,7 @@ public:
 
 ## Where it behaves differently from Unreal
 
-- **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
+- **Chaos doesn't move a simulated body**, so its materials' Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2

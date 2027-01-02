@@ -39,6 +39,9 @@ component Character2D
     float2 floorNormal;
     float2 wallNormal;
     Entity floor; // What its move in this tick left it standing on, until Character2DRides has read it
+#if PACKAGE_NAMED_Belt
+    Entity floorPart; // ...and which of its shapes: that entity for a shape on it, a part's for a part
+#endif
     float2 floorVelocity; // How fast that goes, which it keeps as it leaves it
 #if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
     long meets = -1; // The layers it meets
@@ -529,6 +532,9 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = hit.entity;
+#if PACKAGE_NAMED_Belt
+            character.floorPart = hit.part;
+#endif
             // What pulls it straight down doesn't slide it down a floor. Where it goes across too, that's part of its way, as in Godot
             float2 walks = character.velocity - character.up * Math.Dot(character.velocity, character.up);
             if (character.stopOnSlope && Math.Dot(rest, character.up) < 0.0 && Math.LengthSq(walks) <= Math.LengthSq(character.velocity) * 0.0001)
@@ -566,6 +572,9 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
             character.onFloor = true;
             character.floorNormal = n;
             character.floor = under.entity;
+#if PACKAGE_NAMED_Belt
+            character.floorPart = under.part;
+#endif
         }
     }
     // Walking uphill moves it this step, and isn't a jump in the next
@@ -583,6 +592,15 @@ bool MoveAndSlide(Box2D.Physics physics, mut Box2D.Body body, mut Character2D ch
     return collided;
 }
 
+// Whether what a character stands on takes it along: one that moves, or a belt
+bool CarriesRider(World world, Entity on, Entity part, Box2D.Body under)
+{
+#if PACKAGE_NAMED_Belt
+    if (world.Has<Box2D.Belt>(on) || world.Has<Box2D.Belt>(part)) return true;
+#endif
+    return under.type != Box2D.BodyType.Static;
+}
+
 // What moves under a character takes it along, once every method of the tick has moved what it moves. What it stands
 // on is still where the last step left it, so only what else is in the way stops it
 [Stage(Box2D.PhysicsStages.Step, -1)]
@@ -590,7 +608,12 @@ system Character2DRides(Box2D.Physics physics, mut Box2D.Body body, mut Characte
 {
     Entity on = character.floor;
     character.floor = default;
-    if (on == default || !world.TryGet<Box2D.Body>(on, out var under) || under.type == Box2D.BodyType.Static)
+#if PACKAGE_NAMED_Belt
+    Entity part = character.floorPart;
+#else
+    Entity part = on;
+#endif
+    if (on == default || !world.TryGet<Box2D.Body>(on, out var under) || !CarriesRider(world, on, part, under))
     {
         character.floorVelocity = float2(0.0, 0.0);
         return;
@@ -605,6 +628,10 @@ system Character2DRides(Box2D.Physics physics, mut Box2D.Body body, mut Characte
         float c = Math.Cos(turned);
         ride = under.position + float2(arm.x * c - arm.y * s, arm.x * s + arm.y * c) - at;
     }
+#if PACKAGE_NAMED_Belt
+    if (under.type == Box2D.BodyType.Static) ride = float2(0.0, 0.0);
+    if (world.TryGet<Box2D.Belt>(world.Has<Box2D.Belt>(part) ? part : on, out var belt)) ride += (belt.velocity + float2(-arm.y, arm.x) * belt.spin) * time.dt;
+#endif
     character.floorVelocity = ride / time.dt;
     if (Math.LengthSq(ride) < NoMoveSq) return;
     if (CastPast(physics, body, character, at, ride, on, out var hit)) ride = ride * hit.fraction;

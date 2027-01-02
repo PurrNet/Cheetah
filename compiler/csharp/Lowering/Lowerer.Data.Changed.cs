@@ -826,7 +826,7 @@ namespace PurrNet.Cheetah.CSharp
         // it is read, and the declaration writes nothing.
         string DataLocal(VariableDeclaratorSyntax v, ILocalSymbol local)
         {
-            if (!IsChanged(local.Type))
+            if (SayCopies || !IsChanged(local.Type)) // (Said as it's written, purrc works out what it names: Lowerer.Sharing.cs)
                 return null;
             string type = local.Type.Name;
             if (v.Initializer == null)
@@ -838,6 +838,12 @@ namespace PurrNet.Cheetah.CSharp
             // `null` is said where it is written (PCS0535)
             if (IsNull(value) || IsMade(value) || IsTakenOut(local))
                 return null;
+            // `(open ? door : gate).hits++;`, which was read as a change of a local with what it picks
+            if (IsMadeThere(value) && !(value is BaseObjectCreationExpressionSyntax) && OwnText(v.Identifier) != local.Name)
+            {
+                RefuseAt(value, "PCS0536", $"`{Short(value)}` gives a copy, so this change is lost. Change each `{type}` in an `if` of its own.");
+                return "";
+            }
             if (!IsPlace(value))
             {
                 RefuseAt(value, "PCS0536", $"`{local.Name}` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. " + (PutThereFirst(value, local.Name) is string there ? there : value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetValueOrDefault" } } } from } asked
@@ -1044,6 +1050,12 @@ namespace PurrNet.Cheetah.CSharp
             string number = FreshName(loop, each.Name + "At"), list = Listed(source);
             dataLoops[each] = new DataLoopOf { Source = source, Number = number };
             string head = "for (int " + number + " = 0; " + number + " < " + list + ".count; " + number + "++)";
+            if (SayCopies && !found)
+            {
+                dataLoops.Remove(each);
+                NamedLoop(loop, each, list, number, tests, depth);
+                return true;
+            }
             if (tests.Count == 0)
             {
                 Embedded(head, loop.Statement, depth);
@@ -1170,7 +1182,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     }
                     // A list kept in a dictionary or a list (`byRoom[id][0].count++`): out too, where what is written is in it
-                    if (part is ElementAccessExpressionSyntax holder && plan.Steps.Any(step => step.IsElement) && IsShared(type) && model.GetTypeInfo(holder.Expression).Type is ITypeSymbol outer
+                    if (part is ElementAccessExpressionSyntax holder && (plan.Steps.Any(step => step.IsElement) || whole && inPlace && first) && IsShared(type) && model.GetTypeInfo(holder.Expression).Type is ITypeSymbol outer
                         && (IsArray(holder.Expression) || IsCollection(outer, "List") || IsCollection(outer, "Dictionary")))
                     {
                         plan.Steps.Add(new DataStep { Element = holder });
@@ -1234,8 +1246,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (call.Expression is MemberAccessExpressionSyntax on && Changes(method, on.Expression))
                     targets.Add((on.Expression, true, RunsInPlace(method)));
                 foreach (var argument in call.ArgumentList.Arguments)
-                    if (argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || DataArgumentChanged(argument))
-                        targets.Add((argument.Expression, true, false));
+                    if (argument.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || DataArgumentChanged(argument) || CollectionArgumentChanged(argument))
+                        targets.Add((argument.Expression, true, !MayAddKey(argument)));
             }
             DataTake found = null;
             foreach (var target in targets)
@@ -1316,13 +1328,17 @@ namespace PurrNet.Cheetah.CSharp
                 plan.At = worked;
                 return;
             }
+            // The method that's handed the place is purrc's to ask, which knows where it uses it
+            var handed = plan.Target.Parent is ArgumentSyntax given && given.Parent.Parent is InvocationExpressionSyntax to ? to : null;
             var none = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             foreach (var ran in DataEvents(e.Ancestors().OfType<MemberDeclarationSyntax>().First()))
                 if (e.Span.Contains(ran.Node.Span) && ran.Node is ExpressionSyntax call && (ran.Reaches || ran.Calls != null) && !(ran.Calls == null && plan.Target.Span.Contains(call.Span))
+                    && !(handed != null && call.Span.Contains(handed.Span))
                     && MayMove(ran, holders, counts, none, reachable: true))
                 {
-                    plan.Refused = $"`{Brief(call)}` can move `{Brief(plan.Target)}` while this statement changes it. "
-                        + (call is InvocationExpressionSyntax ? $"Call `{ran.Calls?.Name ?? Brief(call)}` in its own statement first, then use the result." : "Read it into a local first.");
+                    var whole = OutOfLambdas(call, e);
+                    plan.Refused = $"`{Brief(whole)}` can move `{Brief(plan.Target)}` while this statement changes it. "
+                        + (whole is InvocationExpressionSyntax ? $"Call `{(whole == call ? ran.Calls?.Name : null) ?? Brief(whole)}` in its own statement first, then use the result." : "Read it into a local first.");
                     plan.At = call;
                     return;
                 }
@@ -1418,10 +1434,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (model.GetSymbolInfo(call).Symbol is IMethodSymbol method && ReachesEntities(method)
                     && RunsThrough(method, touched, call) is SyntaxNode uses)
                 {
-                    // (`Step(units[at])`, whose method has the list or the index to itself as well)
-                    plan.Refused = uses != call && call.ArgumentList.Span.Contains(target.Span)
-                        ? $"`{method.Name}` changes the element it's given and also uses `{uses}`. Pass the index instead, and change `{list}[index]` in `{method.Name}`."
-                        : uses != call && call.Expression.Span.Contains(target.Span)
+                    plan.Refused = uses != call && call.Expression.Span.Contains(target.Span)
                         ? $"`{Brief(call)}` changes an element of `{list}` and also uses `{list}`, at `{Brief(uses.Ancestors().FirstOrDefault(s => s is ExpressionSyntax && (s.Parent is ExpressionStatementSyntax || s.Parent is ArrowExpressionClauseSyntax) || s is StatementSyntax && !(s is BlockSyntax)) ?? uses)}`. Do that after the call instead."
                         : $"`{Brief(call)}` can read `{list}` while this statement changes it. Call `{method.Name}` in its own statement first, then use the result.";
                     plan.At = call;
@@ -1532,7 +1545,7 @@ namespace PurrNet.Cheetah.CSharp
         };
 
         // Whether a statement is written with an element taken out: more than a line.
-        bool DataTakes(StatementSyntax s) => LentIn(s).Count > 0 || AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
+        bool DataTakes(StatementSyntax s) => AnyKept() && !dataTaking.Contains(s) && TakePlan(TakenIn(s)) != null && !Elsewhere(TakenIn(s));
 
         // Whether a statement declares a local the ones after it may read: `out int dealt`.
         static bool NamesOut(StatementSyntax s) => s.Under<DeclarationExpressionSyntax>().Any(d => !(d.Designation is DiscardDesignationSyntax));
@@ -1545,6 +1558,8 @@ namespace PurrNet.Cheetah.CSharp
         bool DataStatement(StatementSyntax s, int depth)
         {
             if (!AnyKept() || dataTaking.Contains(s) || !(TakenIn(s) is ExpressionSyntax within) || !(TakePlan(within) is DataTake plan) || Elsewhere(within))
+                return false;
+            if (plan.Refused != null && SayCopies)
                 return false;
             if (plan.Refused != null)
             {
@@ -1698,6 +1713,8 @@ namespace PurrNet.Cheetah.CSharp
         bool TakenOut(ExpressionSyntax e, int depth)
         {
             if (!AnyKept() || dataTaking.Contains(e) || Elsewhere(e) || !(TakePlan(e) is DataTake plan))
+                return false;
+            if (plan.Refused != null && SayCopies)
                 return false;
             if (plan.Refused != null)
             {
@@ -1957,7 +1974,7 @@ namespace PurrNet.Cheetah.CSharp
                     case SingleVariableDesignationSyntax named0 when said.Contains(model.GetDeclaredSymbol(named0)):
                         break;
                     case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.SimpleAssignmentExpression):
-                        if (a.Parent is InitializerExpressionSyntax made)
+                        if (a.Parent is InitializerExpressionSyntax made && SetsMember(a))
                             DataStored(a.Right, "the new `" + (model.GetTypeInfo(made.Parent).Type?.Name ?? "value") + "`");
                         else
                             DataAssigned(a);

@@ -361,6 +361,8 @@ namespace PurrNet.Cheetah.CSharp
                         switch (name)
                         {
                             case "Length": return "Math.Length(" + recv + ")";
+                            // A whole vector's is a whole number
+                            case "LengthSquared" when type == "Vector2I" || type == "Vector3I": return "Godot.LengthSq(" + recv + ")";
                             case "LengthSquared": return "Math.LengthSq(" + recv + ")";
                             case "Normalized": return "Math.Normalize(" + recv + ")";
                             case "Dot": return "Math.Dot(" + recv + ", " + args[0] + ")";
@@ -429,6 +431,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"Simulated code can't find a node by its path. Give {(on == null || SelfEntity(on, code) ? "this class" : $"`{model.GetTypeInfo(on).Type?.Name}`")} a field for it, `[Export] public {asked.Name} {held};`, set it in the scene, and use `{(on == null ? "" : on + ".")}{held}` here.");
             }
 
+            if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1)
+                return Refused(call, $"The match has no {method.TypeArguments[0].Name}, only nodes with a place or a simulated class. Use it in `View(() => ...)`, a `[View]` method or `_Process`.");
+
             if (IsUnityObject(method.ContainingType))
                 return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. {GodotObjectAdvice(call, method)}");
             return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");
@@ -438,6 +443,8 @@ namespace PurrNet.Cheetah.CSharp
         // own properties, which for another node goes in a method of its class
         string GodotObjectAdvice(InvocationExpressionSyntax call, IMethodSymbol method)
         {
+            if (method.Name == "IsInstanceValid" && call.ArgumentList.Arguments.Count == 1 && IsIdentity(model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type))
+                return $"Write `{call.ArgumentList.Arguments[0]} != null`.";
             var receiver = ReceiverOf(call);
             bool own = receiver is null or ThisExpressionSyntax or BaseExpressionSyntax;
             if (GodotInstead(call, method) is not string line || !own && !IsIdentity(model.GetTypeInfo(receiver).Type))

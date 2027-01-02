@@ -11,7 +11,7 @@ endif()
 
 # purr: the command users run to build and run games. It runs purrc's
 # front end in-process and calls clang.
-add_executable(purr_cli main.c help.c android.c build.c built_of.c edits.c fetch.c files.c hulls.c libraries.c line.c packages_cmd.c port.c register.c
+add_executable(purr_cli main.c help.c android.c build.c built_of.c edits.c fetch.c files.c hulls.c libraries.c line.c packages_cmd.c port.c port_web.c register.c
     runtimes.c serve.c server_check.c stage.c sys.c toolchain.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c
     ../unreal/command.c ../unreal/lex.c ../unreal/lower.c ../unreal/names.c ../unreal/parse.c ../unreal/shared.c ../unreal/sums.c
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c"
@@ -59,6 +59,7 @@ add_executable(purr_cli_tests tests/libraries_test.c tests/packages_test.c
     tests/unity_own_physics2d_test.c tests/unity_hints_test.c tests/unity_meshes_test.c tests/unity_part_hears_test.c tests/unity_hides_test.c
     tests/unity_animators_test.c tests/unity_models_test.c tests/unity_scene_scale_test.c tests/unity_kept_test.c tests/folder_look_test.c
     tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_plain_test.c tests/unity_tilemaps_test.c tests/unity_animated_test.c
+    tests/unity_packaged_test.c
     libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c" "${PROJECT_SOURCE_DIR}/tests/test_main.c"
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c)
@@ -198,6 +199,8 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     add_test(NAME purr_cli_build_overlap COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_overlap_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build overlap test"
         "$<TARGET_FILE:purr_cli_unity_schema_library>" "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json")
+    add_test(NAME purr_cli_shipped_engine COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/shipped_engine_test.mjs"
+        "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/shipped engine test")
     add_test(NAME purr_cli_build_report COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_report_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build report test")
     add_test(NAME purr_cli_generation COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_test.mjs"

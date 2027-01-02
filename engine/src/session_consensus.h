@@ -84,6 +84,7 @@ typedef struct consensus_row {
 // Pacing belongs to one connection. It is never part of the world or its record.
 #define CONSENSUS_REACH 0.4      // Seconds of round trip a player's inputs can still be in time over
 #define CONSENSUS_RISE 10u       // Half ticks its lead goes past the round trip's for late inputs now and then
+#define CONSENSUS_LATEST_FADES 0.02 // Seconds a second that the best of its inputs' time to spare counts for less
 #define CONSENSUS_LOOK 2.0       // Seconds of inputs that say whether a player's reach the relay in time
 
 typedef struct consensus_lead {
@@ -215,6 +216,8 @@ typedef struct consensus_client {
     consensus_lead lead;
     double trip; // The link's round trip in seconds as it was joined, by the adapter's hello and its answer: 0 for unsaid
     double sent_at[CONSENSUS_PAST]; // When each of the last inputs was sent, by tick
+    uint32_t left_out[CONSENSUS_PAST]; // The ticks past those it sampled none for, as it'd have come too late (consensus_leave_out)
+    double latest, latest_at; // When an input for tick 0 could have gone at the latest, and when that was heard: 0 for unknown
     double usual;     // The round trip an input usually takes, 0 for unknown
     double per_second; // The chunks of its world's copy this player's line takes beside its inputs, 0 for unknown
     uint32_t judged, too_late;      // Of the inputs sent in this look (consensus_judge): all, and those too late
@@ -1430,6 +1433,71 @@ static void consensus_send_input(purr_client *c, uint32_t tick, const uint8_t *i
     consensus_send(c, kind, tick, said, n + 1u);
 }
 
+// Every input it sampled and hasn't sent
+static void consensus_send_inputs(purr_client *c)
+{
+    consensus_client *room = c->consensus;
+    if (room->sent < c->heard_tick) room->sent = c->heard_tick;
+    while (room->sent < c->sampled && room->sent < room->limit) {
+        uint32_t n = 0;
+        const uint8_t *input = own_input(c, room->sent, &n);
+        if (input) {
+            if (room->changes_only && consensus_can_hold(c, room->sent, input, n))
+                room->omitted[room->sent % CONSENSUS_MOST_RATE] = room->sent + 1u;
+            else consensus_send_input(c, room->sent, input, n);
+        }
+        room->sent++;
+    }
+    // A report may fall between samples. Its latest unsent sample can still go with it.
+    if (room->checkpoint_input && room->sent > c->heard_tick && consensus_omitted(room, room->sent - 1u)) {
+        const uint32_t tick = room->sent - 1u;
+        uint32_t n;
+        const uint8_t *input = own_input(c, tick, &n);
+        if (input) {
+            room->omitted[tick % CONSENSUS_MOST_RATE] = 0;
+            consensus_send_input(c, tick, input, n);
+        }
+    }
+}
+
+// The latest an input could have gone and still been in time, by one that was. The best of the last ones counts, for a
+// little less each second, as the link can get longer.
+static void consensus_note_latest(purr_client *c, const uint32_t tick)
+{
+    consensus_client *room = c->consensus;
+    const uint8_t margin = room->lead.margin;
+    const double spare = margin / (16.0 * c->tick_rate);
+    const double at = room->sent_at[tick % CONSENSUS_PAST] + spare - (double)tick / c->tick_rate;
+    const double was = room->latest - (c->now - room->latest_at) * CONSENSUS_LATEST_FADES;
+    room->latest = room->latest_at > 0.0 && was > at ? was : at;
+    room->latest_at = margin < 254 ? c->now : 0.0; // The most a margin says: there may be more
+}
+
+// Where its frames take several ticks' time, the relay has closed the first ticks it owes an input for by the time it would
+// sample them. So those have none, and what's pressed goes into the first that can still be in time: in them it'd be too late
+// in every frame. The last one due is always sampled: how it comes says when more would be in time.
+static void consensus_leave_out(purr_client *c)
+{
+    consensus_client *room = c->consensus;
+    if (room->latest_at <= 0.0) return;
+    skip_inputs(c, c->heard_tick);
+    const int64_t due = due_input(c);
+    const double latest = room->latest + 1.0 / (16.0 * c->tick_rate); // Margins are said in whole parts, down
+    while ((int64_t)c->sampled + 1 < due && c->now > latest + (double)c->sampled / c->tick_rate) {
+        room->left_out[c->sampled % CONSENSUS_PAST] = c->sampled + 1u;
+        skip_inputs(c, c->sampled + 1u);
+    }
+}
+
+// Whether this machine sent an input for `tick`, or would have, had it not been too late for one
+static bool consensus_had_input(const purr_client *c, const uint32_t tick)
+{
+    const consensus_client *room = c->consensus;
+    uint32_t size;
+    if (tick >= room->sent) return false;
+    return room->left_out[tick % CONSENSUS_PAST] == tick + 1u || (own_input(c, tick, &size) && size);
+}
+
 // The relay always uses the shortest encoding. An unnecessary last group
 // would give the same decision two different archive digests.
 static uint32_t consensus_varint(purr_reader *r)
@@ -1837,14 +1905,16 @@ static void consensus_ease(purr_client *c, const double trip, const bool in_time
 static void consensus_judge(purr_client *c, const uint32_t tick)
 {
     consensus_client *room = c->consensus;
-    uint32_t size;
-    if (tick >= room->sent || !own_input(c, tick, &size) || !size) return;
+    if (!consensus_had_input(c, tick)) return;
     const consensus_lead *lead = &room->lead;
     room->judged++;
     const bool margined = lead->live == 0x8a;
     const double since = c->now - room->sent_at[tick % CONSENSUS_PAST];
-    consensus_ease(c, lead->missing || !margined ? since : since - lead->margin / (16.0 * c->tick_rate), !lead->missing,
-                   margined && lead->margin != 254);
+    if (margined && !lead->missing) consensus_note_latest(c, tick);
+    if (room->left_out[tick % CONSENSUS_PAST] != tick + 1u) {
+        consensus_ease(c, lead->missing || !margined ? since : since - lead->margin / (16.0 * c->tick_rate),
+                       !lead->missing, margined && lead->margin != 254);
+    }
     if (lead->missing) room->too_late++;
     else if (lead->live == 0x8a && lead->margin < 254) {
         const double trip = c->now - room->sent_at[tick % CONSENSUS_PAST] - lead->margin / (16.0 * c->tick_rate);
@@ -1862,12 +1932,10 @@ static void consensus_judge(purr_client *c, const uint32_t tick)
 static void consensus_pace(purr_client *c, uint32_t tick)
 {
     consensus_lead *lead = &c->consensus->lead;
-    uint32_t size;
 #if defined(PURR_CONSENSUS_CADENCE_TEST)
     if (lead->fixed) return;
 #endif
-    if (!c->predicts || c->early_settling || tick < c->early_tick ||
-        tick >= c->consensus->sent || !own_input(c, tick, &size) || !size) return;
+    if (!c->predicts || c->early_settling || tick < c->early_tick || !consensus_had_input(c, tick)) return;
 
     const int step = consensus_adjust(lead, tick);
     if (!step) return;
@@ -2617,7 +2685,7 @@ static void consensus_update(purr_client *c)
             return;
         }
     }
-    if (c->now - c->last_heard > (c->welcomed || room->replay ? timeout_of(c->desc.game, c->desc.timeout) : 180.0)) {
+    if (!room->sealed && c->now - c->last_heard > (c->welcomed || room->replay ? timeout_of(c->desc.game, c->desc.timeout) : 180.0)) {
         copy_message(c->message, "Lost the connection to the room. Join the same room to take your place in it again.",
                      PURR_MESSAGE_BYTES - 1u);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
@@ -2647,7 +2715,8 @@ static void consensus_update(purr_client *c)
     // The relay warms up before its first tick, even with just the creator.
     // Supply the initial lead without timing the warmup from our own clock.
     if (!c->heard_tick) c->clock_start = c->now - room->lead.extra * (0.5 / c->tick_rate);
-    play_through(c, arriving ? room->history + 1u : 0u);
+    if (!arriving) inputs_first(c);
+    play_timed(c, arriving ? room->history + 1u : 0u);
     if (c->need_snapshot || (arriving && c->verified <= room->history)) {
         if (arriving && c->desc.events) purr_event_log_clear(c->desc.events);
         copy_message(c->message, "Unable to apply a closed consensus tick. Rejoin with a matching build.", PURR_MESSAGE_BYTES - 1u);
@@ -2667,27 +2736,7 @@ static void consensus_update(purr_client *c)
         room->finished = true;
         return;
     }
-    if (room->sent < c->heard_tick) room->sent = c->heard_tick;
-    while (room->sent < c->sampled && room->sent < room->limit) {
-        uint32_t n = 0;
-        const uint8_t *input = own_input(c, room->sent, &n);
-        if (input) {
-            if (room->changes_only && consensus_can_hold(c, room->sent, input, n))
-                room->omitted[room->sent % CONSENSUS_MOST_RATE] = room->sent + 1u;
-            else consensus_send_input(c, room->sent, input, n);
-        }
-        room->sent++;
-    }
-    // A report may fall between samples. Its latest unsent sample can still go with it.
-    if (room->checkpoint_input && room->sent > c->heard_tick && consensus_omitted(room, room->sent - 1u)) {
-        const uint32_t tick = room->sent - 1u;
-        uint32_t n;
-        const uint8_t *input = own_input(c, tick, &n);
-        if (input) {
-            room->omitted[tick % CONSENSUS_MOST_RATE] = 0;
-            consensus_send_input(c, tick, input, n);
-        }
-    }
+    consensus_send_inputs(c);
     consensus_say_build(c);
     consensus_say_edits(c);
     confirm_commands(c);

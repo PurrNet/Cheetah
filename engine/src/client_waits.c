@@ -126,8 +126,9 @@ typedef struct candidates {
 } candidates;
 
 // A world's waits, but those that can't differ from the other's: the same row in both, whose owner's part (and its
-// scene's, and that of the entities it names) is the same too
-static void collect(const purr_client_wait_game *g, const void *world, const void *other, const entity_set *touched, candidates *out)
+// scene's, and that of the entities it names) is the same too, as is who has the objects it names
+static void collect(const purr_client_wait_game *g, const void *world, const void *other, const entity_set *touched, const bool objects,
+                    candidates *out)
 {
     for (uint32_t kind = 0; kind < kinds_of(g); kind++) {
         const purr_client_wait_kind *k = &g->kinds[kind];
@@ -149,7 +150,7 @@ static void collect(const purr_client_wait_game *g, const void *world, const voi
                 const uint8_t *theirs = row_at(g, u, kind, row);
                 same = mine == theirs || memcmp(mine, theirs, k->size) == 0;
             }
-            if (same && !(touched->count && (k->entities || set_has(touched, task->owner) || set_has(touched, task->scene)))) continue;
+            if (same && !(objects && k->objects) && !(touched->count && (k->entities || set_has(touched, task->owner) || set_has(touched, task->scene)))) continue;
             out->items = more(out->items, out->count, &out->room, sizeof *out->items);
             out->items[out->count++] = (candidate){.kind = kind, .row = row, .born = number_at(mine, k->born),
                                                    .path = number_at(mine, k->path), .same = same};
@@ -207,13 +208,13 @@ static void add_wait(const purr_client_wait_game *g, const void *world, const ca
 }
 
 void purr_client_waits_compare(const purr_client_wait_game *g, const void *world, const void *before, const purr_player_id recipient,
-                               const purr_entity *touched, const uint32_t touched_count, purr_client_waits *out)
+                               const purr_entity *touched, const uint32_t touched_count, const bool objects, purr_client_waits *out)
 {
     *out = (purr_client_waits){0};
     entity_set set = set_of(touched, touched_count);
     candidates now = {0}, was = {0};
-    collect(g, world, before, &set, &now);
-    if (before) collect(g, before, world, &set, &was);
+    collect(g, world, before, &set, objects, &now);
+    if (before) collect(g, before, world, &set, objects, &was);
     free(set.slots);
     if (now.count || was.count) {
         purr_writer mine = {.grows = true}, theirs = {.grows = true};

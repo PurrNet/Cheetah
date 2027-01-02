@@ -75,7 +75,7 @@ namespace PurrNet.Cheetah.CSharp
             view.Syntax = root.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>()
                 .Where(s => !IsShownTree(s.SyntaxTree)).OrderBy(s => s.Body == null && s.ExpressionBody == null ? 1 : 0).FirstOrDefault();
             view.Refused = !root.ReturnsVoid || root.IsAsync || root.IsGenericMethod || root.ContainingType.IsGenericType || root.ContainingType.TypeKind != TypeKind.Class
-                || !root.IsStatic && !IsIdentity(root.ContainingType) || Entries.Any(k => Has(root, k)) || Has(root, "Worker");
+                || !root.IsStatic && !IsIdentity(root.ContainingType) || MethodMarks.Any(k => Has(root, k)) || Has(root, "Worker");
             // Its number says what it is: its assembly, its class, its name and what it takes. Nothing of where it is
             // called, so every caller has the same, and none of another assembly's is the same by chance of a name
             var said = new StringBuilder(root.ContainingAssembly?.Name ?? "").Append('\n').Append(MetadataName(root.ContainingType)).Append('\n').Append(root.Name).Append("\n[ViewCall]\n");
@@ -405,7 +405,7 @@ namespace PurrNet.Cheetah.CSharp
                     Report(syntax.Identifier, "PCS0554", $"`{name}` overrides `{method.OverriddenMethod.ContainingType.Name}.{name}`, which isn't a [ViewCall]. Mark that one, and this override runs in its place.");
                 return;
             }
-            if (Entries.Concat(new[] { "Worker" }).FirstOrDefault(k => Has(method, k)) is string mark)
+            if (MethodMarks.Concat(new[] { "Worker" }).FirstOrDefault(k => Has(method, k)) is string mark)
             {
                 Report(syntax.Identifier, "PCS0554", $"`{name}` can't be both [ViewCall] and [{mark}]. A [ViewCall] is plain C# that simulated code calls; keep one mark.");
                 return;

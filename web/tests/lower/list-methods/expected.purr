@@ -27,9 +27,21 @@ component Squad
     Slot best;
 }
 
+component Turned
+{
+    List<int> marks;
+    List<int> squares;
+    string said;
+}
+
 void Unit_heal() given (mut Unit purrSelf)
 {
     purrSelf.hp += 1;
+}
+
+void Unit_pop() given (mut Unit purrSelf)
+{
+    purrSelf.hp = 0;
 }
 
 event(EarlySpawned) Squad_start(with Main)
@@ -46,6 +58,14 @@ bool Squad_living(Entity<Unit> unit) given (World purrWorld)
 system Squad_tick(mut Squad purrSelf, World purrWorld)
 {
     int limit = 3;
+    foreach (var u in purrSelf.units)
+    {
+        Unit_pop() at u;
+    }
+    foreach (var u in purrSelf.units)
+    {
+        Unit_pop() at u;
+    }
     purrSelf.any = purrSelf.scores.Any(s) { return s > limit; } && purrSelf.scores.All(s) { return s >= 0; };
     if (!purrSelf.units.Any(u) { return Squad_living(u); })
     {
@@ -135,6 +155,61 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
     {
         Unit_heal() at unit;
     }
+    mut List<int> purrPicks10 = purrPlaces(purrSelf.slots.count);
+    purrPicks10 = purrPicks10.Where(purrAt11) { return purrSelf.slots[purrAt11].weight > 1.0; };
+    for (mut int purrTurn12 = 0; purrTurn12 < purrPicks10.count; purrTurn12++)
+    {
+        int purrAt12 = purrPicks10[purrTurn12];
+        purrSelf.slots[purrAt12].weight -= 1.0;
+    }
+    mut List<int> purrPicks13 = purrPlaces(purrSelf.slots.count);
+    purrPicks13.Sort(purrAt14, purrAt15) { return purrSelf.slots[purrAt15].weight - purrSelf.slots[purrAt14].weight < 0; }
+    purrPicks13 = purrSlice<int>(0, 3, purrPicks13);
+    for (mut int purrTurn16 = 0; purrTurn16 < purrPicks13.count; purrTurn16++)
+    {
+        int purrAt16 = purrPicks13[purrTurn16];
+        purrSelf.slots[purrAt16].id = purrSelf.total++;
+    }
+    mut List<int> purrPicks17 = purrPlaces(purrSelf.slots.count);
+    purrPicks17 = purrPicks17.Where(purrAt18) { return purrSelf.slots[purrAt18].weight < 0.0; };
+    for (mut int purrTurn19 = 0; purrTurn19 < purrPicks17.count; purrTurn19++)
+    {
+        int purrAt19 = purrPicks17[purrTurn19];
+        purrSelf.slots.RemoveAt((purrAt19 < 0 ? Math.Max(purrSelf.slots.count + purrAt19, 0) : purrAt19));
+        purrShut(purrPicks17, purrAt19);
+    }
+    mut List<int> purrPicks21 = purrPlaces(purrSelf.slots.count);
+    purrPicks21.Sort(purrAt22, purrAt23) { return purrSelf.slots[purrAt23].weight - purrSelf.slots[purrAt22].weight < 0; }
+    int purrAt24 = 0 < purrPicks21.count ? purrPicks21[0] : -1;
+    if (purrAt24 >= 0)
+    {
+        purrSelf.slots[purrAt24].weight -= 1.0;
+    }
+    mut int purrAt25 = (0 < purrSelf.slots.count ? 0 : -1);
+    for (mut int purrAt26 = 0; purrAt26 < purrSelf.slots.count; purrAt26++)
+    {
+        Slot s = purrSelf.slots[purrAt26];
+        if (s.weight < purrSelf.slots[purrAt25].weight)
+        {
+            purrAt25 = purrAt26;
+        }
+    }
+    purrSelf.slots[purrAt25].weight += 1.0;
+    purrSelf.slots = purrSelf.slots.Where(s, purrAt27) { return purrAt27 != purrAt25; };
+    {
+        mut List<int> purrPicks28 = purrPlaces(purrSelf.slots.count);
+        purrPicks28.Sort(purrAt29, purrAt30) { return purrSelf.slots[purrAt29].weight - purrSelf.slots[purrAt30].weight < 0; }
+        int purrAt31 = 0 < purrPicks28.count ? purrPicks28[0] : -1;
+        purrSelf.slots[purrAt31].weight += 1.0;
+    }
+    {
+        mut List<Slot> given2 = purrSelf.scores.Select<Slot>(n) { return (Slot { id = n, weight = 1.0, name = "" }); };
+        for (mut int purrAt32 = 0; purrAt32 < given2.count; purrAt32++)
+        {
+            given2[purrAt32].weight += purrSelf.slots.count;
+            purrSelf.slots.Add(given2[purrAt32]);
+        }
+    }
     purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
 }
 
@@ -144,12 +219,100 @@ local worker int Squad_largest(List<int> values)
     return values.Where(v) { return v > 0; }.Reduce(a, b) { return a > b ? a : b; };
 }
 
+event(EarlySpawned) Turned_start(with Main)
+{
+    Turned_spawn(Spawn(Turned, Transform));
+}
+
+event(Spawned) Turned_turn(mut Turned purrSelf)
+{
+    for (mut int purrTurn2 = 0; purrTurn2 < purrSelf.marks.count / 2; purrTurn2++) { int purrOne2 = purrSelf.marks[purrTurn2]; purrSelf.marks[purrTurn2] = purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2]; purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2] = purrOne2; }
+    purrSelf.marks.Insert(0, 3);
+    int purrAt4 = 0;
+    int purrPut4_0 = 1;
+    int purrPut4_1 = 2;
+    int purrFrom4 = purrAt4 < 0 ? Math.Max(purrSelf.marks.count + purrAt4, 0) : Math.Min(purrAt4, purrSelf.marks.count);
+    purrSelf.marks.Insert(purrFrom4, purrPut4_0);
+    purrSelf.marks.Insert(purrFrom4 + 1, purrPut4_1);
+    int purrAt5 = 1;
+    int purrSome5 = 2;
+    int purrPut5_0 = 7;
+    int purrPut5_1 = 8;
+    int purrPut5_2 = 9;
+    int purrFrom5 = purrAt5 < 0 ? Math.Max(purrSelf.marks.count + purrAt5, 0) : Math.Min(purrAt5, purrSelf.marks.count);
+    for (mut int purrGone5 = Math.Min(purrSome5, purrSelf.marks.count - purrFrom5); purrGone5 > 0; purrGone5--) purrSelf.marks.RemoveAt(purrFrom5);
+    purrSelf.marks.Insert(purrFrom5, purrPut5_0);
+    purrSelf.marks.Insert(purrFrom5 + 1, purrPut5_1);
+    purrSelf.marks.Insert(purrFrom5 + 2, purrPut5_2);
+    int purrAt6 = 4;
+    int purrFrom6 = purrAt6 < 0 ? Math.Max(purrSelf.marks.count + purrAt6, 0) : Math.Min(purrAt6, purrSelf.marks.count);
+    for (mut int purrGone6 = purrSelf.marks.count - purrFrom6; purrGone6 > 0; purrGone6--) purrSelf.marks.RemoveAt(purrFrom6);
+    int purrAt7 = 0;
+    List<int> purrMore7 = purrJoined<int>(purrSelf.squares, [5]);
+    int purrFrom7 = purrAt7 < 0 ? Math.Max(purrSelf.marks.count + purrAt7, 0) : Math.Min(purrAt7, purrSelf.marks.count);
+    for (mut int purrNext7 = 0; purrNext7 < purrMore7.count; purrNext7++) purrSelf.marks.Insert(purrFrom7 + purrNext7, purrMore7[purrNext7]);
+    int purrAt8 = 1;
+    int purrSome8 = 1;
+    List<int> purrMore8 = purrSelf.marks;
+    int purrFrom8 = purrAt8 < 0 ? Math.Max(purrSelf.marks.count + purrAt8, 0) : Math.Min(purrAt8, purrSelf.marks.count);
+    for (mut int purrGone8 = Math.Min(purrSome8, purrSelf.marks.count - purrFrom8); purrGone8 > 0; purrGone8--) purrSelf.marks.RemoveAt(purrFrom8);
+    for (mut int purrNext8 = 0; purrNext8 < purrMore8.count; purrNext8++) purrSelf.marks.Insert(purrFrom8 + purrNext8, purrMore8[purrNext8]);
+    int purrPut9 = 1;
+    int purrFrom9 = 2;
+    for (mut int purrPlace9 = Math.Max((purrFrom9 < 0 ? purrSelf.squares.count + purrFrom9 : purrFrom9), 0); purrPlace9 < purrSelf.squares.count; purrPlace9++) purrSelf.squares[purrPlace9] = purrPut9;
+    mut List<int> last = purrSelf.squares;
+    for (mut int purrTurn10 = 0; purrTurn10 < last.count / 2; purrTurn10++) { int purrOne10 = last[purrTurn10]; last[purrTurn10] = last[last.count - 1 - purrTurn10]; last[last.count - 1 - purrTurn10] = purrOne10; }
+    purrSelf.said = purrJoinText(",", purrSelf.marks.Select<string>(purrItem) { return "" + (purrItem); }) + purrJoinText(",", last.Select<string>(purrItem) { return "" + (purrItem); });
+}
+
+void Turned_constructor() given (mut Turned purrSelf)
+{
+    purrSelf.marks = purrPlaces(4).Select<int>(purrUnused1) { return 0; };
+    purrSelf.squares = purrPlaces(4).Select<int>(i) { return i * i; };
+    purrSelf.said = "";
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
 /// TypeScript's [...all, ...more].
 List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
 {
     mut List<purrItem> joined = all;
     foreach (var item in more) joined.Add(item);
     return joined;
+}
+
+/// 0, 1 and on to count - 1, as TypeScript's Array(count).keys().
+List<int> purrPlaces(int count)
+{
+    mut List<int> all = [];
+    for (mut int i = 0; i < count; i++) all.Add(i);
+    return all;
+}
+
+void purrShut(mut List<int> places, int gone) { for (mut int i = 0; i < places.count; i++) if (places[i] > gone) places[i]--; }
+
+/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.
+List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)
+{
+    int count = all.count;
+    int from = start < 0 ? Math.Max(count + start, 0) : start;
+    int to = end < 0 ? count + end : Math.Min(end, count);
+    mut List<purrItem> some = [];
+    for (mut int i = from; i < to; i++) some.Add(all[i]);
+    return some;
+}
+
+Entity<Turned> Turned_spawn(Entity<Turned> purrMade)
+{
+    Turned_constructor() at purrMade;
+    return purrMade;
 }
 
 struct Slot

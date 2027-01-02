@@ -234,11 +234,35 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(root, "PCS0552", "Store the StringBuilder in a local or a field first: `var sb = new StringBuilder();`.") + ";";
             string name = Expression(root);
             var parts = new TextParts();
-            bool cleared = false;
+            bool cleared = false, runs = false;
+            // (`sb.Append(Next())`, where Next adds to it too: its own goes in first)
+            string grown(SyntaxNode at)
+            {
+                string text = parts.Empty ? "\"\"" : parts.ToString();
+                if (runs && ahead != null && !cleared)
+                {
+                    string added = FormLocal(at, "added");
+                    ahead.Add("string " + added + " = " + text + ";");
+                    text = added;
+                }
+                return name + (cleared ? " = " : " += ") + text + ";";
+            }
             foreach (var call in calls)
             {
                 var method = (IMethodSymbol)model.GetSymbolInfo(call).Symbol;
                 var args = call.ArgumentList.Arguments;
+                // (`sb.Append(a).Append(sb.Length)`: what is added so far is in it by then)
+                if ((cleared || !parts.Empty) && args.Any(a => SeesBuilder(a.Expression)))
+                {
+                    if (ahead == null)
+                        return BuilderCall(call, method, null) + ";";
+                    if (parts.Unheld)
+                        return Unheld(last) + ";";
+                    ahead.Add(grown(call));
+                    parts = new TextParts();
+                    cleared = runs = false;
+                }
+                runs |= args.Any(a => RunsCode(a.Expression));
                 switch (method.Name)
                 {
                     case "Append" when args.Count == 1:
@@ -263,10 +287,16 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (parts.Unheld)
                 return Unheld(last) + ";";
-            if (cleared && parts.Empty)
-                return name + " = \"\";";
-            return name + (cleared ? " = " : " += ") + parts + ";";
+            return grown(last.Expression);
         }
+
+        // Whether working out `e` can look at a StringBuilder: it names one, or runs code of the game's
+        bool SeesBuilder(ExpressionSyntax e) => RunsCode(e) || e.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Any(part => IsBuilder(model.GetTypeInfo(part).Type));
+
+        // ...which could add to one: not a static method that is handed numbers and text alone
+        bool RunsCode(ExpressionSyntax e) => e.DescendantNodesAndSelf().OfType<ExpressionSyntax>().Any(part => model.GetSymbolInfo(part).Symbol is ISymbol named && named.DeclaringSyntaxReferences.Length > 0
+            && (named is IPropertySymbol property && !IsAutoProperty(property)
+                || named is IMethodSymbol method && !(method.IsStatic && method.Parameters.All(p => p.Type.TypeKind == TypeKind.Enum || p.Type.SpecialType != SpecialType.None && p.Type.SpecialType != SpecialType.System_Object))));
 
         // `sb.Length -= 2;`, `sb.Length = 0;`, `sb.Length--;`: the text cut to that many characters. Null for any other statement.
         string BuilderCut(ExpressionSyntax e)

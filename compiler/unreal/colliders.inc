@@ -1,5 +1,5 @@
 // An Actor's collision components in simulated code, each turned off and on by itself:
-// Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision). Each that a UPROPERTY the code names holds is an entity of its
+// Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision), and Shield->SetGenerateOverlapEvents(false). Each that a UPROPERTY the code names holds is an entity of its
 // own under its Actor's, which says how it is (UPrimitiveComponent in the match), and its shapes, on the Actor's body or its
 // Parts, each say whose they are (UnrealPiece). PurrBodies.cpp writes both.
 //
@@ -161,12 +161,12 @@ static bool sizing_call(lowering *l, const expr *call, const str n, const value 
     return true;
 }
 
-static const char *const collider_calls[] = {"SetCollisionEnabled", "GetCollisionEnabled", "IsCollisionEnabled", "IsQueryCollisionEnabled", "IsPhysicsCollisionEnabled", "GetOwner"};
+static const char *const collider_calls[] = {"SetCollisionEnabled", "GetCollisionEnabled", "IsCollisionEnabled", "IsQueryCollisionEnabled", "IsPhysicsCollisionEnabled", "SetGenerateOverlapEvents", "GetGenerateOverlapEvents", "GetOwner"};
 
 // What's seen of one, which only this machine has: SetVisibility, SetMaterial. The rest the match has another way
 static bool collider_shows(const str n)
 {
-    static const char *const matchs[] = {"SetGenerateOverlapEvents", "DestroyComponent", "SetSimulatePhysics", "GetSocketLocation", "GetSocketRotation", "GetSocketTransform", "AttachToComponent", "DetachFromComponent"};
+    static const char *const matchs[] = {"DestroyComponent", "SetSimulatePhysics", "GetSocketLocation", "GetSocketRotation", "GetSocketTransform", "AttachToComponent", "DetachFromComponent"};
     bool other = str_starts_with_c(n, "SetCollision");
     for (size_t i = 0; i < sizeof matchs / sizeof *matchs; i++) other |= str_eq_c(n, matchs[i]);
     for (size_t i = 0; i < sizeof force_names / sizeof *force_names; i++) other |= str_eq_c(n, force_names[i]);
@@ -183,7 +183,6 @@ static void say_no_collider(lowering *l, const loc at, const str n)
     }
     static const named instead[] = {
         {"SetCollisionProfileName", "write what the preset turns on or off, SetCollisionEnabled(ECollisionEnabled::NoCollision), and what the Actor meets by its body: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);"},
-        {"SetGenerateOverlapEvents", "write SetCollisionEnabled(ECollisionEnabled::PhysicsOnly), which no Touched is heard of and no trace finds"},
         {"SetHiddenInGame", "what's seen of it is this machine's: write it in Tick or in an ON(..., Local) method"},
         {"SetVisibility", "what's seen of it is this machine's: write it in Tick or in an ON(..., Local) method"},
         {"DestroyComponent", "write SetCollisionEnabled(ECollisionEnabled::NoCollision), and the match meets nothing of it"},
@@ -223,6 +222,16 @@ static value collider_call(lowering *l, const expr *call, const str n, const val
     if (str_eq_c(n, "GetOwner") && takes(l, call, 0, 0)) return owner_of(l, call, on);
     if (cut_call(l, call, n, on, &sized)) return sized;
     use_colliders(l);
+    if (str_eq_c(n, "SetGenerateOverlapEvents") && takes(l, call, 1, 1)) {
+        l->sets_overlaps = true;
+        const char *const e = by_name(l, call->at, on), *const to = arg(l, call, 0, &t_bool);
+        put(l, call->at, "UnrealSetOverlaps(%s, %s, %s);", world(l, true), e, to);
+        return made("", &t_void);
+    }
+    if (str_eq_c(n, "GetGenerateOverlapEvents") && takes(l, call, 0, 0)) {
+        l->sets_overlaps = true;
+        return made(text("UnrealOverlaps(%s, %s)", world(l, false), on.s), &t_bool);
+    }
     l->switches = true;
     if (sizing_call(l, call, n, on, &sized)) return sized;
     decl *const how = cpp_find(&l->prog, str_from("ECollisionEnabled"));
@@ -388,11 +397,12 @@ static void put_colliders(lowering *l, const bool touches)
     static const char *const glue[] = {
         "// A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and",
         "// its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks",
-        "Ncomponent UPrimitiveComponent { long Which; int Enabled = 3; }",
+        "Ncomponent UPrimitiveComponent { long Which; int Enabled = 3;$V }",
         "Z// ...with how big it is: a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z",
-        "Zcomponent UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; }",
+        "Zcomponent UPrimitiveComponent { long Which; int Enabled = 3; float3 Size;$V }",
         "",
-        "// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on",
+        "// On each of its shapes: whose it is, how it is now (and 4 where queries never ask of it, 8 where it never stops anything), and",
+        "// how it answers and what it weighs with all of it on",
         "Xcomponent UnrealPiece { long Which; int enabled = 3; long mask; float density; }",
         "Y// ...and where on it: its place and its turn there, at a scale of 1, and the scale on its Actor it was sized by",
         "Ycomponent UnrealPiece { long Which; int enabled = 3; long mask; float density; float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); }",
@@ -409,8 +419,8 @@ static void put_colliders(lowering *l, const bool touches)
         "// One shape as its component is now",
         "void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)",
         "{",
-        "    bool asked = its.enabled % 2 != 0;",
-        "    bool solid = its.enabled >= 2;",
+        "    bool asked = its.enabled % 2 != 0 && its.enabled / 4 % 2 == 0;",
+        "    bool solid = its.enabled / 2 % 2 != 0 && its.enabled < 8;",
         "    mut long stops = its.mask & 0x3FFFFFFFL;",
         "    mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;",
         "    if (!asked) sees = 0;",
@@ -424,14 +434,14 @@ static void put_colliders(lowering *l, const bool touches)
         "T        return;",
         "T    }",
         "    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);",
-        "    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);",
+        "    UnrealSwitch(world, shape, !asked && !solid, solid ? its.density : 0);",
         "    world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }",
         "}",
         "",
         "void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)",
         "{",
-        "    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;",
-        "    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }",
+        "    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled % 4 == enabled) return;",
+        "    world.Edit<UnrealPiece>(shape, its) { its.enabled = its.enabled / 4 * 4 + enabled; }",
         "    UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));",
         "}",
         "",
@@ -458,6 +468,28 @@ static void put_colliders(lowering *l, const bool touches)
         "    return world.Has<Box3D.Off>(world.Parent(e)) ? 0 : its.Enabled;",
         "}",
         "",
+        "V// Whether one generates overlap events: each of its shapes, on its Actor's body and on that body's Parts",
+        "Vvoid UnrealSetPieceOverlaps(mut World world, Entity shape, long which, bool on)",
+        "V{",
+        "V    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;",
+        "V    if (world.TryGet<Box3D.CollisionFilter>(shape, out var was) && was.unheard == on) world.Edit<Box3D.CollisionFilter>(shape, its) { its.unheard = !on; }",
+        "V}",
+        "V",
+        "Vvoid UnrealSetOverlaps(mut World world, Entity e, bool on)",
+        "V{",
+        "V    var its = world.Get<UPrimitiveComponent>(Expected(e, \"SetGenerateOverlapEvents was called on a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.\"));",
+        "V    if (its.Overlaps == on) return;",
+        "V    world.Edit<UPrimitiveComponent>(e, now) { now.Overlaps = on; }",
+        "V    UnrealSetPieceOverlaps(world, world.Parent(e), its.Which, on);",
+        "V    if (!world.TryGet<UnrealShapes>(world.Parent(e), out var more)) return;",
+        "V    foreach (var shape in more.all) UnrealSetPieceOverlaps(world, shape, its.Which, on);",
+        "V}",
+        "V",
+        "Vbool UnrealOverlaps(World world, Entity e)",
+        "V{",
+        "V    return world.Get<UPrimitiveComponent>(Expected(e, \"A component's Generate Overlap Events was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.\")).Overlaps;",
+        "V}",
+        "V",
         "// The Parts of an Actor that just spawned are there after its first lines ran, which may have turned one off",
         "event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World world)",
         "{",
@@ -466,6 +498,7 @@ static void put_colliders(lowering *l, const bool touches)
         "Q    {",
         "Q        if (!world.TryGet<UPrimitiveComponent>(e, out var now) || now.Which != its.Which) continue;",
         "Q        UnrealSetPiece(world, this, its.Which, now.Enabled);",
+        "V        UnrealSetPieceOverlaps(world, this, its.Which, now.Overlaps);",
         "Z        if (world.TryGet<UnrealSized>(e, out var how) && how.kind != 0) UnrealFitSize(world, this, now.Which, how.kind, now.Size, UnrealGrownThen(world, e, how), how.scale);",
         "Y        if (world.Has<USceneComponent>(e)) UnrealCarryShape(world, this, part.of, now.Which, UnrealOnActor(world, e));",
         "Q    }",
@@ -474,6 +507,7 @@ static void put_colliders(lowering *l, const bool touches)
     };
     if (!l->collider->used) return;
     if (l->said && l->switches) sb_put(&l->held, "switches\n"); // So one with no collision has it ready, off
+    if (l->said && l->sets_overlaps) sb_put(&l->held, "overlaps\n"); // ...and one with no overlap events the sensor that goes beside it
     put_filter_lines(l, glue, sizeof glue / sizeof *glue, touches);
     if (l->sizes) put_sizes(l);
 }

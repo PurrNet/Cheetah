@@ -34,6 +34,7 @@ const BOTH := {
 	"slerp": [2, "", "Godot.Slerp({s}, {0}, {1})"], "cubic_interpolate": [4, "", "Godot.CubicInterpolate({s}, {0}, {1}, {2}, {3})"],
 	"bezier_interpolate": [4, "", "Godot.BezierInterpolate({s}, {0}, {1}, {2}, {3})"],
 	"inverse": [0, "", "(1.0 / {s})"], "is_equal_approx": [1, "bool", "Godot.IsEqualApprox({s}, {0})"],
+	"max_axis_index": [0, "int", "Godot.MaxAxis({s})"], "min_axis_index": [0, "int", "Godot.MinAxis({s})"],
 	"is_zero_approx": [0, "bool", "Godot.IsZeroApprox({s})"], "is_normalized": [0, "bool", "(Math.Abs(Math.LengthSq({s}) - 1.0) < 0.001)"]}
 const FLAT := {
 	"rotated": [1, "", "Godot.Rotated({s}, {0})"], "orthogonal": [0, "", "Godot.Orthogonal({s})"], "cross": [1, "float", "Godot.Cross({s}, {0})"],
@@ -42,12 +43,21 @@ const FLAT := {
 const SOLID := {
 	"rotated": [2, "", "(quaternion.AxisAngle({0}, {1}) * {s})"], "angle_to": [1, "float", "Godot.AngleTo({s}, {0})"],
 	"signed_angle_to": [2, "float", "Godot.SignedAngleTo({s}, {0}, {1})"]}
+# A Vector2i's and a Vector3i's, which give whole numbers
+const WHOLE := {
+	"length_squared": [0, "int", "Godot.LengthSq({s})"], "distance_squared_to": [1, "int", "Godot.DistanceSq({s}, {0})"],
+	"sign": [0, "", "Math.Sign({s})"], "clamp": [2, "", "Math.Clamp({s}, {0}, {1})"], "clampi": [2, "", "Math.Clamp({s}, {0}, {1})"],
+	"min": [1, "", "Math.Min({s}, {0})"], "mini": [1, "", "Math.Min({s}, {0})"], "max": [1, "", "Math.Max({s}, {0})"],
+	"maxi": [1, "", "Math.Max({s}, {0})"], "snapped": [1, "", "Godot.Snapped({s}, {0})"], "snappedi": [1, "", "Godot.Snapped({s}, {0})"],
+	"max_axis_index": [0, "int", "Godot.MaxAxis({s})"], "min_axis_index": [0, "int", "Godot.MinAxis({s})"]}
 
 ## What a call of this name is: [how many values, type, Purr], [] where the name isn't one of these. `on`: the type of
 ## the vector it's called on, "" for a global function
 static func of(name: String, on := "") -> Array:
 	if on == "":
 		return GLOBALS.get(name, [])
+	if on in ["Vector2i", "Vector3i"]:
+		return FLAT.aspect if name == "aspect" and on == "Vector2i" else WHOLE.get(name, [])
 	if not on in ["Vector2", "Vector3"]:
 		return []
 	return BOTH.get(name, (FLAT if on == "Vector2" else SOLID).get(name, []))
