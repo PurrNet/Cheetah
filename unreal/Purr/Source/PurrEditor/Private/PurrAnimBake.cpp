@@ -447,7 +447,7 @@ TArray<FPurrAnimBake::FEvent> FPurrAnimBake::EventsOf(const FPurrAnimGraph::FCli
 		FEvent& New = Out.AddDefaulted_GetRef();
 		New.Time = FMath::Clamp(At, 0.0, Length);
 		New.Name = Name.ToString();
-		New.Least = One.TriggerWeightThreshold > ZERO_ANIMWEIGHT_THRESH ? One.TriggerWeightThreshold : 0;
+		New.Least = One.TriggerWeightThreshold; // (Of its own, 0.00001: a blend is under that in its last steps)
 		New.bFollows = One.bTriggerOnFollower;
 		double Int = 0;
 		const auto Give = [&](const UStruct* From, const void* Value)
