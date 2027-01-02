@@ -66,13 +66,9 @@ static void animated_read(expansion *x, const yaml_document *d)
     add_id_indexed(x, n, x->file->guid, d->file_id, 4, c);
 }
 
-// A prefab instance's change `m` of one, if `target` is one. What it plays from then on is the instance's file's to say
-static void animated_modified(const id_table *ids, const char *guid, const int64_t target, const yaml_node *m, const char *file)
+// A prefab instance's change `m` of one. What it plays from then on is the instance's file's to say
+static void animated_modified(owned *o, const yaml_node *m, const char *file)
 {
-    node *n = NULL;
-    const ident *its = id_table_find_id(ids, guid, target, 4, 0, &n);
-    if (!its) return;
-    owned *o = &n->owned[owned_slot(n, its->component)];
     const char *path = yaml_text(m, "propertyPath", "");
     const bool plays = strcmp(path, "m_Controller") == 0 || strcmp(path, "m_Animation") == 0 || strncmp(path, "m_Animations.Array.data[", 24) == 0;
     if (plays || strcmp(path, "m_Enabled") == 0 || strcmp(path, "m_ApplyRootMotion") == 0 || strcmp(path, "m_Animations.Array.size") == 0)

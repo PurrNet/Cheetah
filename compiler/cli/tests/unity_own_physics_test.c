@@ -879,6 +879,42 @@ PURR_TEST(unity_own_physics_a_character_controllers_material)
     free(root);
 }
 
+// A prefab's copy whose collider's Material or Mesh is set to None has none, not its prefab's
+PURR_TEST(unity_own_physics_a_copys_material_and_mesh_of_none)
+{
+    char *root = scratch("none");
+    put(root, "Assets/Ice.physicMaterial", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicMaterial:\n"
+                                           "  m_Name: Ice\n  dynamicFriction: 0.05\n  staticFriction: 0.05\n  bounciness: 0.5\n"
+                                           "  frictionCombine: 0\n  bounceCombine: 0\n");
+    put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    kicker_prefab(root, "Rock", "7e570000000000000000000000000001", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  "--- !u!135 &103\nSphereCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Radius: 0.5\n"
+                  "  m_Material: {fileID: 13400000, guid: 7e570000000000000000000000000009, type: 2}\n"
+                  "--- !u!64 &104\nMeshCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Convex: 0\n"
+                  "  m_Mesh: {fileID: 4300000, guid: 7e5700000000000000000000000000ee, type: 3}\n");
+#define ROCK "guid: 7e570000000000000000000000000001, type: 3}\n"
+    put(root, "Assets/Level.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &900\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
+        "    - target: {fileID: 103, " ROCK "      propertyPath: m_Material\n      value: \n      objectReference: {fileID: 0}\n"
+        "    - target: {fileID: 104, " ROCK "      propertyPath: m_Mesh\n      value: \n      objectReference: {fileID: 0}\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, " ROCK);
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000002\n");
+#undef ROCK
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(text_of(&s, "Assets/Rock.prefab"), "Box3D.Sphere { friction = 0.05, bounce = 0.5 };\n"));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(level, "Box3D.Sphere;\n") && lacks(level, "friction = 0.05"));
+    PURR_CHECK(times(said, "a MeshCollider whose mesh ") == 1);
+    PURR_CHECK(has(said, "Assets/Rock.prefab: warning: Rock (\"\") has a MeshCollider whose mesh "));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // A simulated class whose C# reads its object's body (GetComponent<PurrRigidbody>()) needs the Box3D.Body the
 // simulation makes of it: an object with a PurrRigidbody has it, one without is said with what to do, and so are one
 // whose body UnityOnlyPhysics keeps Unity's own and one whose body is a Rigidbody of Unity's own

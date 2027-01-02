@@ -32,6 +32,7 @@ DISK_READS_ONLY
 #define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_NAVMESH_OBSTACLE 208
+#define UNITY_SPRITE_RENDERER 212
 #define UNITY_GRID 156049354
 #define UNITY_TILEMAP 1839735485
 #define UNITY_SCENE_ROOTS 1660057539
@@ -3150,7 +3151,9 @@ static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid
 // Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
 static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
 static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
-static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
+static void animated_modified(owned *o, const yaml_node *m, const char *file);
+static const map_component unitys_sprite = {.name = (char *)"Unity's SpriteRenderer"}; // ...and how this draws, for Auto Tiling
+static void physics2d_sprite_modified(owned *o, const yaml_node *m, const char *file); // (unity_physics2d.inc)
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3164,8 +3167,11 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) {
-        animated_modified(inner_ids, guid, target, m, x->file->guid);
+    if (!n) { // Unity's own Animator, Animation or SpriteRenderer, or nothing the bake reads
+        const ident *kept = id_table_find_id(inner_ids, guid, target, 4, 0, &n);
+        owned *o = kept ? &n->owned[owned_slot(n, kept->component)] : NULL;
+        if (o && o->component == &unitys_sprite) physics2d_sprite_modified(o, m, x->file->guid);
+        else if (o) animated_modified(o, m, x->file->guid);
         return;
     }
     const double number = strtod(value, NULL);
@@ -3576,6 +3582,7 @@ static void obstacle_read(owned *o, const yaml_node *body, const char *file); //
 static bool link_read(struct expansion *x, const yaml_document *d, int at); // ...and its links (unity_links.inc)
 static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
 static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
+static void physics2d_sprite_read(struct expansion *x, const yaml_document *d); // ...and its SpriteRenderer (unity_physics2d.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3597,6 +3604,7 @@ static void purr_extras_read(struct expansion *x)
             continue;
         }
         if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
+        if (!d->stripped && d->class_id == UNITY_SPRITE_RENDERER) physics2d_sprite_read(x, d);
         const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
         if (tiles) {
             char unused[33];

@@ -1,0 +1,4 @@
+// expect: [PartOf] can only go on an Entity field of a match component
+settings { prediction = Prediction.Owned; }
+scene Main { }
+singleton Herd { [PartOf] Entity leader; }

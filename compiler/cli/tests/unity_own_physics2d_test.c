@@ -2417,6 +2417,200 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
     free(root);
 }
 
+// A SpriteRenderer as Unity 6000.3.27f1 saves it, but for what the bake doesn't read
+#define A_SPRITE(id, object, mode, size) \
+    "--- !u!212 &" #id "\nSpriteRenderer:\n  m_GameObject: {fileID: " #object "}\n  m_Enabled: 1\n" \
+    "  m_Sprite: {fileID: 21300000, guid: 7e5700000000000000000000000000aa, type: 3}\n  m_Color: {r: 1, g: 1, b: 1, a: 1}\n" \
+    "  m_DrawMode: " mode "\n  m_Size: " size "\n  m_AdaptiveModeThreshold: 0.5\n  m_SpriteTileMode: 0\n"
+// An instance of a prefab whose object 100 is named `name` there, with `changes` (A_CHANGE) and the components `removed`
+#define A_COPY(id, guid, name, changes, removed) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n" \
+    A_CHANGE(guid, 100, "m_Name", name) changes "    m_RemovedComponents:" removed "\n" \
+    "  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+#define A_CHANGE(guid, of, path, value) A_REFERENCE(guid, of, path, value, "{fileID: 0}")
+#define A_REFERENCE(guid, of, path, value, to) \
+    "    - target: {fileID: " #of ", guid: " guid ", type: 3}\n      propertyPath: " path "\n      value: " value "\n" \
+    "      objectReference: " to "\n"
+#define PLANK "7e570000000000000000000000000e02"
+#define FLAT "7e570000000000000000000000000e03"
+#define GROUP "7e570000000000000000000000000e04"
+#define WIDE "7e570000000000000000000000000e05"
+#define SLAB "7e570000000000000000000000000e06"
+#define BARB "7e570000000000000000000000000e07"
+#define BRICK "7e570000000000000000000000000e0a"
+
+// Auto Tiling follows how the object's SpriteRenderer draws: a prefab's copy whose renderer was changed has the change on the
+// renderer alone, its collider's own document still the prefab's (#598). What Unity 6000.0.85f2, 6000.3.27f1 and 7000.0.0b2
+// made of each is what its check has
+PURR_TEST(unity_own_physics2d_auto_tiling_by_the_renderer)
+{
+    char *root = scratch("tiling_renderer");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.27f1\n");
+    put(root, "Assets/Plank.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Plank", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "2", "{x: 24, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 24, y: 1}", "2"));
+    put(root, "Assets/Plank.prefab.meta", "fileFormatVersion: 2\nguid: " PLANK "\n");
+    put(root, "Assets/Flat.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Flat", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "0", "{x: 1, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0"));
+    put(root, "Assets/Flat.prefab.meta", "fileFormatVersion: 2\nguid: " FLAT "\n");
+    // A prefab with a Plank in it, 8 wide, and a variant of Plank, 30 wide
+    put(root, "Assets/Group.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Group", "", "\n  - {fileID: 901}", "0", "0")
+        "--- !u!4 &901 stripped\nTransform:\n  m_CorrespondingSourceObject: {fileID: 101, guid: " PLANK ", type: 3}\n"
+        "  m_PrefabInstance: {fileID: 900}\n"
+        "--- !u!1001 &900\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 101}\n    m_Modifications:\n"
+        A_CHANGE(PLANK, 103, "m_Size.x", "8") "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " PLANK ", type: 3}\n");
+    put(root, "Assets/Group.prefab.meta", "fileFormatVersion: 2\nguid: " GROUP "\n");
+    put(root, "Assets/Wide.prefab", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_COPY(900, PLANK, "Wide", A_CHANGE(PLANK, 103, "m_Size.x", "30"), " []"));
+    put(root, "Assets/Wide.prefab.meta", "fileFormatVersion: 2\nguid: " WIDE "\n");
+    // One that covers part of its sprite, and a polygon: neither is tiled as they are
+    put(root, "Assets/Slab.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Slab", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "2", "{x: 1, y: 1}")
+        A_TILED_BOX(102, 100, "{x: 0.05, y: 0}", "{x: 0.8, y: 0.8}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "2"));
+    put(root, "Assets/Slab.prefab.meta", "fileFormatVersion: 2\nguid: " SLAB "\n");
+    put(root, "Assets/Barb.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Barb", "  - component: {fileID: 103}\n  - component: {fileID: 102}\n", " []", "0", "0")
+        A_SPRITE(103, 100, "0", "{x: 1, y: 1}")
+        A_POLYGON(102, 100, "    - - {x: 0, y: 0}\n      - {x: 1, y: 0}\n      - {x: 0, y: 1}\n")
+        AUTO_TILING(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0"));
+    put(root, "Assets/Barb.prefab.meta", "fileFormatVersion: 2\nguid: " BARB "\n");
+    put(root, "Assets/Brick.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Brick", "  - component: {fileID: 102}\n", " []", "0", "0")
+        "--- !u!61 &102\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n"
+        DRAWN_AS(NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 1, y: 1}", "0")
+        "  m_AutoTiling: 0\n  m_Size: {x: 1, y: 1}\n  m_EdgeRadius: 0\n");
+    put(root, "Assets/Brick.prefab.meta", "fileFormatVersion: 2\nguid: " BRICK "\n");
+    static const char head[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n";
+    static const char *const copies[] = {
+        A_COPY(9001, PLANK, "Narrow", A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        A_COPY(9002, PLANK, "Sliced", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 103, "m_DrawMode", "1"), " []"),
+        A_COPY(9003, PLANK, "Simple", A_CHANGE(PLANK, 103, "m_DrawMode", "0"), " []"),
+        A_COPY(9004, PLANK, "Off", A_CHANGE(PLANK, 103, "m_Enabled", "0") A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        A_COPY(9005, PLANK, "High", A_CHANGE(PLANK, 103, "m_Size.y", "3"), " []"),
+        A_COPY(9006, PLANK, "Mirrored", A_CHANGE(PLANK, 103, "m_FlipX", "1") A_CHANGE(PLANK, 103, "m_Size.x", "12"), " []"),
+        // As Unity saves one changed before its scene is saved the first time: on both
+        A_COPY(9007, PLANK, "Both", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 102, DRAWN_WIDE, "12"), " []"),
+        // ...and the renderer changed again later: the collider's is the older
+        A_COPY(9008, PLANK, "Later", A_CHANGE(PLANK, 103, "m_Size.x", "6") A_CHANGE(PLANK, 102, DRAWN_WIDE, "12"), " []"),
+        // Without the renderer, or a sprite for it to draw, the collider's own counts
+        A_COPY(9009, PLANK, "Bare", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_CHANGE(PLANK, 102, DRAWN_WIDE, "10"), "\n    - {fileID: 103, guid: " PLANK ", type: 3}"),
+        A_COPY(9010, PLANK, "Blank", A_CHANGE(PLANK, 103, "m_Size.x", "12") A_REFERENCE(PLANK, 103, "m_Sprite", "", "{fileID: 0}"), " []"),
+        A_COPY(9011, PLANK, "Other", A_CHANGE(PLANK, 103, "m_Size.x", "12")
+               A_REFERENCE(PLANK, 103, "m_Sprite", "", "{fileID: 21300000, guid: 7e5700000000000000000000000000ab, type: 3}"), " []"),
+        A_COPY(9012, FLAT, "Tiled", A_CHANGE(FLAT, 103, "m_DrawMode", "2") A_CHANGE(FLAT, 103, "m_Size.x", "12"), " []"),
+        // (Unity numbers the Plank's 100 and 103 in those 900 ^ 100 and 900 ^ 103)
+        A_COPY(9013, GROUP, "Group", A_CHANGE(GROUP, 992, "m_Name", "Grouped"), " []"),
+        A_COPY(9014, GROUP, "Group", A_CHANGE(GROUP, 992, "m_Name", "Regrouped") A_CHANGE(GROUP, 995, "m_Size.x", "10"), " []"),
+        A_COPY(9015, WIDE, "", A_CHANGE(WIDE, 992, "m_Name", "Widened"), " []"),
+        A_COPY(9016, SLAB, "Gaps", A_CHANGE(SLAB, 103, "m_Size.x", "2.5"), " []"),
+        A_COPY(9017, SLAB, "Red", A_CHANGE(SLAB, 103, "m_Color.g", "0") A_CHANGE(SLAB, 103, "m_Size.x", "1"), " []"),
+        A_COPY(9018, BARB, "Barbs", A_CHANGE(BARB, 103, "m_DrawMode", "2") A_CHANGE(BARB, 103, "m_Size.x", "3"), " []"),
+        // An object of the scene's alone whose collider's own is older
+        A_LEVEL(2, "Own", "  - component: {fileID: 203}\n  - component: {fileID: 202}\n", " []", "0", "0")
+        A_SPRITE(203, 200, "2", "{x: 14, y: 1}")
+        A_TILED_BOX(202, 200, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 24, y: 1}", "2"),
+        // A renderer the scene adds to a copy, whose Auto Tiling it turns on
+        A_COPY(9019, BRICK, "Added", A_CHANGE(BRICK, 102, "m_AutoTiling", "1"), " []")
+        "--- !u!1 &9020 stripped\nGameObject:\n  m_CorrespondingSourceObject: {fileID: 100, guid: " BRICK ", type: 3}\n"
+        "  m_PrefabInstance: {fileID: 9019}\n"
+        A_SPRITE(9021, 9020, "2", "{x: 9, y: 1}"),
+    };
+    static char scene[24000];
+    strcpy(scene, head);
+    for (size_t i = 0; i < sizeof copies / sizeof copies[0]; i++) strcat(scene, copies[i]);
+    put(root, "Assets/Level.unity", scene);
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000e01\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    static const struct {
+        const char *name, *size; // NULL for 1 by 1, the package's own
+    } wide[] = {{"Narrow", "12, 1"}, {"Sliced", "12, 1"}, {"Simple", NULL}, {"Off", "12, 1"}, {"High", "24, 3"}, {"Mirrored", "12, 1"},
+                {"Both", "12, 1"}, {"Later", "6, 1"}, {"Bare", "10, 1"}, {"Blank", "24, 1"}, {"Other", "12, 1"}, {"Tiled", "12, 1"},
+                {"Grouped", "8, 1"}, {"Regrouped", "10, 1"}, {"Widened", "30, 1"}, {"Own", "14, 1"}, {"Added", "9, 1"}};
+    for (size_t i = 0; i < sizeof wide / sizeof wide[0]; i++) {
+        char entity[64], box[128];
+        snprintf(entity, sizeof entity, "entity %s ", wide[i].name);
+        if (wide[i].size) snprintf(box, sizeof box, "Box2D.Box { size = float2(%s), friction = 0.4 };", wide[i].size);
+        else snprintf(box, sizeof box, "Box2D.Box { friction = 0.4 };");
+        const char *at = strstr(level, entity), *made = at ? strstr(at, "Box2D.Box") : NULL;
+        PURR_CHECK(at != NULL);
+        PURR_CHECK(made && strncmp(made, box, strlen(box)) == 0);
+        if (!made || strncmp(made, box, strlen(box)) != 0) printf("    %s has %.60s\n", wide[i].name, made ? made : "no box");
+    }
+    PURR_CHECK(has(text_of(&s, "Assets/Plank.prefab"), "Box2D.Box { size = float2(24, 1), friction = 0.4 };"));
+    PURR_CHECK(has(text_of(&s, "Assets/Wide.prefab"), "Box2D.Box { size = float2(30, 1), friction = 0.4 };"));
+    // What the match can't make of one is said where the renderer makes it so
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Gaps (\"Gaps\") has a BoxCollider2D with Auto Tiling that covers only part of its sprite"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Barbs (\"Barbs\") has a PolygonCollider2D with Auto Tiling, which isn't supported"));
+    PURR_CHECK(times(said, "warning") == 2);
+    PURR_CHECK(lacks(said, "error"));
+    unity_sources_free(&s);
+    // Where code sizes it, what the code starts from is as wide too
+    kicker_facts(root, "\"UnityColliderSized2D\"", "");
+    kicker_prefab(root, "Sized", "7e570000000000000000000000000e08", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  A_SPRITE(103, 100, "2", "{x: 10, y: 1}")
+                  A_TILED_BOX(104, 100, "{x: 0, y: 0}", "{x: 1, y: 1}", NO_BORDER, "{x: 0.5, y: 0.5}", "{x: 1, y: 1}", "{x: 10, y: 1}", "2"));
+    put(root, "Assets/Other.unity", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_CHANGED(9001, "7e570000000000000000000000000e08", 103, "m_Size.x", "6"));
+    put(root, "Assets/Other.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000e09\n");
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *other = text_of(&s, "Assets/Other.unity");
+    PURR_CHECK(has(other, "UnityBoxCollider2DShape { size = float2(6, 1) }"));
+    PURR_CHECK(has(other, "Box2D.PolygonAt { points = [float2(3, -0.5), float2(3, 0.5), float2(-3, 0.5), float2(-3, -0.5)] }"));
+    PURR_CHECK(has(said, "Assets/Other.unity: warning: ") && has(said, "whose size your code uses"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A prefab's copy whose Material is set to None has none, not its prefab's
+PURR_TEST(unity_own_physics2d_a_copys_material_of_none)
+{
+    char *root = scratch("none");
+    put(root, "Assets/Ice.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                              "PhysicsMaterial2D:\n  m_Name: Ice\n  friction: 0.05\n  bounciness: 0.5\n");
+    put(root, "Assets/Ice.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f03\n");
+    put(root, "Assets/Puck.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Puck", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_CIRCLE(102, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000f03, type: 2}\n"));
+    put(root, "Assets/Puck.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f02\n");
+    put(root, "Assets/Level.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_COPY(9001, "7e570000000000000000000000000f02", "Icy", "", " []")
+        A_COPY(9002, "7e570000000000000000000000000f02", "Plain", A_REFERENCE("7e570000000000000000000000000f02", 102, "m_Material", "", "{fileID: 0}"), " []"));
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f01\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    const char *icy = strstr(level, "entity Icy"), *plain = strstr(level, "entity Plain");
+    PURR_REQUIRE(icy && plain);
+    PURR_CHECK(times(level, "Box2D.Circle { friction = 0.05, bounce = 0.5 };\n") == 1 && strstr(icy, "friction = 0.05") < plain);
+    PURR_CHECK(has(plain, "Box2D.Circle { friction = 0.4 };\n"));
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // PurrRigidbody2D opts its Box2D.Body into rewind history via m_Rewind: 1.
 PURR_TEST(unity_own_physics2d_rewind)
 {
