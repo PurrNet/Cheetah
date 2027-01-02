@@ -331,6 +331,24 @@ CASES(collisions)
 		Watch(TEXT("box"), Falls(V(0, 0, 180)), TEXT("Touches Parts Story"));
 		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.OffAt = 60; }), TEXT("Touches Parts Story"));
 	});
+	Scene(TEXT("zones/goes_deaf"), 1.5, TEXT("A zone that code moves over a box goes deaf with the box in it, and hears again."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(20, 0, 0); Is.DeafAt = 40; Is.HearsAt = 60; }), Notes);
+	});
+	Scene(TEXT("zones/hears_late"), 1.5, TEXT("A zone that is deaf as it's made hears from the 40th step on, with a box already in it."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(20, 0, 0); Is.Shape->SetGenerateOverlapEvents(false); Is.HearsAt = 40; }), Notes);
+	});
+	Scene(TEXT("zones/goes_deaf_still"), 1.5, TEXT("A zone that stands still goes deaf with a box at rest in it, and hears again."), []
+	{
+		Floor();
+		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts Story"));
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 60), [](AZone& Is) { Is.Number = 2; Is.DeafAt = 40; Is.HearsAt = 60; }), Notes);
+	});
 	Scene(TEXT("zones/grows"), 1, TEXT("A zone grows over a box beside it."), []
 	{
 		Floor();

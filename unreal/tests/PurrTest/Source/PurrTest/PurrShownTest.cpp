@@ -58,6 +58,13 @@ void CheckEventGraphs(UWorld* World)
 		return Node;
 	};
 
+	auto Hears = [&On](const TCHAR* Component)
+	{
+		UEdGraphNode* Node = On.Do(On.Set(TEXT("bGenerateOverlapEvents"), UPrimitiveComponent::StaticClass()));
+		On.Wire(On.Get(Component), Component, Node, TEXT("self"));
+		return Node;
+	};
+
 	// The match's: a timer that closes it, a command, and one component it turns off
 	UK2Node_CustomEvent* Close = On.Custom(TEXT("Close"));
 	On.Grow(TEXT("Uses"));
@@ -71,6 +78,7 @@ void CheckEventGraphs(UWorld* World)
 	On.Say(Timer, TEXT("Time"), TEXT("1"));
 	On.Keep(TEXT("Closing"), Timer);
 	Turns(TEXT("Shield"));
+	Hears(TEXT("Shield"));
 
 	// A function nothing of the match's calls: it's right, and Event Tick's call of it below isn't
 	On.Graph = Patch;
@@ -116,6 +124,8 @@ void CheckEventGraphs(UWorld* World)
 	Bad(Push, TEXT("changes is the match's: it does nothing here"));
 	Bad(Turns(TEXT("Shield")), TEXT("what the match meets of this component is the match's"));
 	Good(Turns(TEXT("Sash"))); // Which the match has nothing of
+	Bad(Hears(TEXT("Shield")), TEXT("what the match meets of this component is the match's"));
+	Good(Hears(TEXT("Sash")));
 	UEdGraphNode* Shut = On.Get(TEXT("Closing"));
 	On.Wire(Shut, TEXT("Closing"), On.Do(TEXT("K2_PauseTimerHandle")), TEXT("Handle"));
 	Bad(Shut, TEXT("Closing names a timer of the match's"));

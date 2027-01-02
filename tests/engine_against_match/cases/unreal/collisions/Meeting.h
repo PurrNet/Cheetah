@@ -120,6 +120,8 @@ public:
 	UPROPERTY(EditAnywhere) int32 GoneAt = -1;
 	UPROPERTY(EditAnywhere) int32 OffAt = -1;
 	UPROPERTY(EditAnywhere) int32 GrowAt = -1;
+	UPROPERTY(EditAnywhere) int32 DeafAt = -1;
+	UPROPERTY(EditAnywhere) int32 HearsAt = -1;
 	UPROPERTY() int32 In = 0; // Whom Unreal says are in it
 
 	SIMULATE() void Go()
@@ -127,6 +129,7 @@ public:
 		if (!Speed.IsZero()) AddActorWorldOffset(Speed * Match::DeltaTime());
 		if (Ticks == OffAt) SetActorEnableCollision(false);
 		if (Ticks == GrowAt) Shape->SetBoxExtent(FVector(300, 300, 50));
+		if (Ticks == DeafAt || Ticks == HearsAt) Shape->SetGenerateOverlapEvents(Ticks == HearsAt);
 		if (Ticks == GoneAt) Destroy();
 	}
 };

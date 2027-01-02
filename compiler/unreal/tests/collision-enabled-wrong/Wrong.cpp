@@ -13,6 +13,9 @@ void AWrong::Calls()
 	Shield->ComponentTags.Add(TEXT("Open"));
 	Own->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Shield->SetGenerateOverlapEvents();
+	Shield->GetGenerateOverlapEvents(true);
+	Body->SetGenerateOverlapEvents(false);
 }
 
 void AWrong::Holds()
