@@ -150,8 +150,12 @@ if (imported.code !== 0) throw new Error(`${said}: ${imported.why}\n${imported.o
 const editor = start(values.godot, ["--headless", "--editor", "--path", project], { what: "the editor", seconds: 900, env });
 const seen = {};
 function see(who) {
-    try { seen[who] = JSON.parse(readFileSync(`${at}.${who}`, "utf8")); } catch { /* Not yet, or as it is replaced */ }
-    return seen[who] ?? {};
+    for (let tries = 0; tries < 100; tries++) {
+        try { return seen[who] = JSON.parse(readFileSync(`${at}.${who}`, "utf8")); } catch { /* Not yet, or as it is replaced */ }
+        if (!seen[who]) return {};
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); // What it said before can be of the Play before
+    }
+    return seen[who];
 }
 const wait = (what, check, seconds = 180) => until(what, check, { seconds, every: 20, sees: () => JSON.stringify(seen) + editor.out.slice(-3000), wrong: () => (editor.over && "the editor ended by itself") || / error: .*/.exec(editor.out)?.[0] });
 async function tell(who, order) {
