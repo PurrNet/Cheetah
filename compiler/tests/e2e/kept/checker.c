@@ -91,6 +91,9 @@
 //   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared. And, with them, where the
 //   two confirmed ticks in other frames, until all ticks they had predicted then are confirmed: the server goes by what each
 //   says it has in what it tells it of others' inputs, so one may hear of a press some frames before the other.
+// - In a sharded world, a frame after an update that left something one client predicted to go to another shard out of that
+//   one's predicted world: an update looks for what its ticks hand over four times at most, and the next finds the rest
+//   (hands_over_yet). `again` has to find more of it at once than `kept`, which has most from the updates before.
 // - [Native] fields: a C library's own handles, and the marks.
 // - The last bit of a blend, between two ways to draw the same (only_rounded). Between the two clients nothing.
 //
@@ -504,6 +507,7 @@ typedef struct found {
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
     uint64_t went, went_far, followed, came;     // What goes with what it holds
+    uint64_t handing;                            // Frames in which an update left hand-overs for the next to find
     uint64_t twos, two_frames;                   // Things two worlds of a machine own, and the frames with any
     uint64_t elsewhere, spun, copies;            // ...in one shard's client or another's, made by what is far in one, and neighbours `again` was given as `kept` had them
     uint32_t waited_most;                        // Ticks one waited
@@ -2705,6 +2709,74 @@ static void check_named(const void *before, const void *ahead, const void *sure,
 #endif
 }
 
+#if KEPT_SHARDS
+static void heard_through(void *user, const uint32_t shard, const uint32_t number)
+{
+    uint32_t *const of = user;
+    if (shard == of[0]) of[1] = number;
+}
+
+// Through which of shard `from`'s messages a world has
+static uint32_t has_through(const void *world, const uint32_t from)
+{
+    uint32_t of[2] = {from, 0u};
+    if (world) purr_game_api.shards->taken(world, heard_through, of);
+    return of[1];
+}
+
+// Whether what went from `from`, at the tick it's at, is otherwise in `to` at that tick than `from` kept a copy of
+static bool came_otherwise(const purr_world *from, const purr_world *to, const purr_shard_outgoing *m)
+{
+    purr_reader r = {m->data, m->size, PURR_SHARD_ARRIVE_TICK, false};
+    if (!from || !to || from->Time.tick != to->Time.tick || (int32_t)purr_read_u32(&r) != from->Time.tick) return false;
+    for (uint32_t left = purr_read_u32(&r); left && !r.failed; left--) { // It and all under it
+        const uint32_t size = purr_read_u32(&r), at = r.at;
+        purr_entity e;
+        e.birth = purr_read_u64(&r);
+        e.lineage = purr_read_u64(&r);
+        if (!r.failed && purr_game_api.shards->pull(NULL, from, to, e, m->target) > 0) return true;
+        r.at = at + size;
+    }
+    return false;
+}
+
+// Whether what one of a machine's clients predicted to go to another shard isn't in the predicted world of that one's client,
+// which is as far, or is there as it was before it changed, or though the first no longer has it go: an update looks only so
+// many times for what its ticks hand over (HAND_OVERS_MOST in session_arriving.h), and the next one finds the rest
+static bool hands_over_yet(const purr_shard_client *p)
+{
+    const purr_shard_game *const api = purr_game_api.shards;
+    bool yet = false;
+    for (uint32_t from = 0; !yet && from < purr_shard_client_room(p); from++) {
+        const purr_client *const c = purr_shard_client_session(p, from);
+        const purr_view_worlds v = c ? purr_client_view(c) : (purr_view_worlds){0};
+        for (int last = 0; !yet && last < 2; last++) {
+            const purr_world *const w = last ? v.previous : v.current;
+            uint32_t size = 0;
+            uint8_t *const bytes = w ? api->outbox(w, &size) : NULL;
+            purr_reader r = {bytes, size, 0, false};
+            for (purr_shard_outgoing m; !yet && bytes && purr_shard_next_outgoing(&r, &m);) {
+                if (m.route != PURR_SHARD_TO_SHARD || m.target == from || m.target >= purr_shard_client_room(p) || !m.size || m.data[0] != PURR_SHARD_ARRIVE) continue;
+                const purr_client *const to = purr_shard_client_session(p, m.target);
+                const purr_client_status status = to ? purr_client_status_of(to) : (purr_client_status){0};
+                const purr_view_worlds its = to ? purr_client_view(to) : (purr_view_worlds){0};
+                const purr_world *const there = its.current;
+                if (!there || status.predicted_tick == status.verified_tick || there->Time.tick < w->Time.tick) continue;
+                yet = has_through(there, from) < m.number || came_otherwise(w, there, &m) || came_otherwise(w, its.previous, &m);
+            }
+            free(bytes);
+        }
+        for (uint32_t i = 0; !yet && v.current && i < purr_shard_client_room(p); i++) {
+            const purr_client *const to = i == from ? NULL : purr_shard_client_session(p, i);
+            const void *const there = to ? purr_client_view(to).current : NULL;
+            const uint32_t has = there ? has_through(there, from) : 0u;
+            yet = has > api->sent(v.current) && has > has_through(purr_client_verified_world(to), from);
+        }
+    }
+    return yet;
+}
+#endif
+
 static void watch(watched *w, const starts *began, side *kept, side *again, const uint32_t c, const bool early, const bool brief)
 {
     purr_client *const ck = kept->clients[c], *const ca = again->clients[c];
@@ -2837,6 +2909,12 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             all.waiting++;
             return;
         }
+#if KEPT_SHARDS
+        if (hands_over_yet(beside[0]) || hands_over_yet(beside[1])) {
+            all.handing++;
+            return;
+        }
+#endif
 #if KEPT_SHARDS && KEPT_KIND_TIES
         looked[0] = vk;
         looked[1] = va;
@@ -3411,6 +3489,7 @@ int main(const int argc, char **argv)
                          (unsigned long long)all.went, (unsigned long long)all.went_far, (unsigned long long)all.followed, (unsigned long long)all.came);
     if (all.elsewhere || all.spun || all.copies) printf("  %llu in another shard's client in one of the two, and the same there, %llu made by what was far in one, %llu times what the kept tick had of a neighbour\n",
                                                           (unsigned long long)all.elsewhere, (unsigned long long)all.spun, (unsigned long long)all.copies);
+    if (all.handing) printf("  %llu frames not compared, as an update left things between two shards for the next to hand over\n", (unsigned long long)all.handing);
     if (all.twos) printf("  %llu times a thing two shards' worlds own drawn once, in %llu frames\n", (unsigned long long)all.twos, (unsigned long long)all.two_frames);
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
