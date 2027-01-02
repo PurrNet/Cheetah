@@ -203,6 +203,12 @@ purr_add_game(purr_animator_nested SOURCES animator/animator_bridge.c animator/t
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/nested_test.c)
 target_include_directories(purr_animator_nested PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_nested COMMAND purr_animator_nested)
+# ...and how many blends are kept of those
+purr_add_game(purr_animator_chains SOURCES animator/animator_bridge.c animator/test/chains.purr NAME chains
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/chains_test.c)
+target_include_directories(purr_animator_chains PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_chains COMMAND purr_animator_chains)
 # ...and what stays of the looks a state changed, where a controller has one that leaves them be
 purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/test/looks.purr NAME looks
     PACKAGES Animator animator/animator.purr animator/looks.purr

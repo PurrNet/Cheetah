@@ -1,5 +1,5 @@
 // State machines and Blend Poses in states, as a baked Unreal Animation Blueprint has them (nested_test.c). The controllers were
-// made at random: of many, these four are the fewest that showed each of eighteen faults put back into the animator. Their bools
+// made at random: of many, these five are the fewest that showed each of twenty-one faults put into the animator. Their bools
 // change at random too
 
 using Animator;
@@ -37,7 +37,7 @@ singleton Nest
 
 event(EarlySpawned) Begin(mut Nest n, with Main)
 {
-    var all = [Controller.NestA, Controller.NestB, Controller.NestC, Controller.NestD];
+    var all = [Controller.NestA, Controller.NestB, Controller.NestC, Controller.NestD, Controller.NestE];
     for (var i = 0; i < all.count; i++)
     {
         var c = all[i];
@@ -74,6 +74,7 @@ system Watch(mut Nest n, Animated a, Nester its)
     foreach (var leaf in played.leaves) n.shown.Add(Plays { of = its.of, state = leaf.clip.hash - 1, weight = leaf.weight, time = leaf.time });
     foreach (var c in a.changes) n.went.Add(its.of * 1000 + c.state * 2 + (c.entered ? 1 : 0));
 }
+
 
 data Controller NestA
 {
@@ -557,6 +558,73 @@ data Controller NestD
         Condition { mode = ConditionMode.IfNot, parameter = 0 },
         Condition { mode = ConditionMode.If, parameter = 2 },
         Condition { mode = ConditionMode.IfNot, parameter = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }, MotionNode { clip = Clip.C3Clip }, MotionNode { clip = Clip.C4Clip }, MotionNode { clip = Clip.C5Clip }],
+    goesOn = true
+}
+
+data Controller NestE
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["P0", "P1", "P2", "P3"],
+    layers = [Layer { machine = 0, steps = 3 }],
+    machines = [
+        Machine { parent = -1, defaultState = 3, firstEntry = 16, entries = 1, jumps = true },
+        Machine { parent = 0, defaultState = 0, jumps = true },
+        Machine { parent = 1, defaultState = 2, jumps = true },
+        Machine { parent = 0, defaultState = 3 }
+    ],
+    states = [
+        State { machine = 1, motion = 0, firstTransition = 0, transitions = 3, startsOver = true },
+        State { machine = 2, motion = 1, firstTransition = 3, transitions = 3 },
+        State { machine = 2, motion = 2, firstTransition = 6, transitions = 3 },
+        State { machine = 3, motion = 3, firstTransition = 9, transitions = 2 },
+        State { machine = 3, motion = 4, firstTransition = 11, transitions = 2 },
+        State { machine = 3, motion = 5, firstTransition = 13, transitions = 3 }
+    ],
+    transitions = [
+        Transition { destinationMachine = 3, firstCondition = 0, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 1, conditions = 1, duration = 1 },
+        Transition { destinationMachine = 2, firstCondition = 2, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 3, firstCondition = 4, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 5, conditions = 1, duration = 1 },
+        Transition { destination = 0, firstCondition = 6, conditions = 2, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 8, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 9, conditions = 1, duration = 1 },
+        Transition { destination = 0, firstCondition = 10, conditions = 2, duration = 0.25 },
+        Transition { destinationMachine = 1, firstCondition = 12, conditions = 2, duration = 0.5 },
+        Transition { destination = 5, firstCondition = 14, conditions = 2, duration = 0.7 },
+        Transition { destinationMachine = 1, firstCondition = 16, conditions = 2, duration = 0.5 },
+        Transition { destination = 3, firstCondition = 18, conditions = 1, duration = 0.7 },
+        Transition { destinationMachine = 1, firstCondition = 19, conditions = 2, duration = 0.5 },
+        Transition { destination = 3, firstCondition = 21, conditions = 1, duration = 0.5 },
+        Transition { destination = 4, firstCondition = 22, conditions = 1, duration = 0 },
+        Transition { destinationMachine = 3 }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.125 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 }
     ],
     motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }, MotionNode { clip = Clip.C3Clip }, MotionNode { clip = Clip.C4Clip }, MotionNode { clip = Clip.C5Clip }],
     goesOn = true
