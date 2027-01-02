@@ -13174,6 +13174,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         line(g, o, "}");
         if (done.end_used) line(g, o, "%s:;", done.end);
         once_close(g, once_before, false);
+        if (view) line_directive(g, s->at); // A sanitizer clears the view here: not at the body's last line, where a breakpoint would have two places
         g->indent--;
         line(g, o, "}");
         task_pop(g, mark);
