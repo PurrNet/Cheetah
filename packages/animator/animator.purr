@@ -620,6 +620,10 @@ struct Playing
     float shows;
     float adds;
     float addsOnMesh;
+#if PACKAGE_NAMED_CurveValue
+    int asks = -1; // a state...
+    float asked; // ...and how much of what plays is it
+#endif
 }
 
 // ---------------------------------------------------------------- names
@@ -2160,6 +2164,9 @@ void StateLeaves(Controller c, Animated a, int layer, int state, float weight, f
     if (c.goesOn) GoAlong(c.states[state], time, last, fresh);
     var motion = MotionOf(c, layer, state);
     var mirror = StateMirror(c, a.values, state);
+#if PACKAGE_NAMED_CurveValue
+    if (state == p.asks) p.asked += weight;
+#endif
     if (motion < 0) p.shows -= weight;
     else Leaves(c, a.values, motion, weight, time, last, pacer, fresh, mirror, 0, p.leaves);
     if (c.states[state].added >= 0) AddedLeaves(c, a, c.states[state], weight, time, last, pacer, fresh, p);

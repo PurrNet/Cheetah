@@ -45,7 +45,7 @@
 // Code that asks for a clip's curve by its name (Animator.CurveValue, for Unreal's GetCurveValue) has the clips' `curves`, and
 // of the controller how those of its layers go together: `"curveNodes": [{ "mixed": "Blend", "first": 1, "count": 2 },
 // { "mixed": "Layer", "layer": 0 }, { "mixed": "Layer", "layer": 1, "weighs": 1 }]`, `"curveRoots": [{ "name": "Fist", "node": 3 }]`
-// for one that goes another way than the first node's, and `"curveNames"` of all there are, for `uses` of the kind "curve".
+// for one that goes another way than the first node's (a node that a bool fades in `"fades"` as one of its layers does, whose state `"off"` is out), and `"curveNames"` of all there are, for `uses` of the kind "curve".
 // An event of a clip with `"lastsUntil"` goes on to that time, and is sent as it begins, or as it `"ends"`. Two clips' of the same
 // `"lasting"` go on once.
 

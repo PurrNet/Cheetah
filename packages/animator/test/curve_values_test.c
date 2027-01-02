@@ -7,8 +7,8 @@
 
 // A clip's curves asked for by name, each way Unreal puts layers together, and events that go on: when each begins and ends.
 
-enum { IDLE, JAB, SPIN, ARM_NONE, ARM_SPIN, ARM_JAB };
-enum { BASE, BLEND, ADDS, OVERRIDE, DO_NOT_OVERRIDE, BY_WEIGHT, NORMALIZED, GREATEST, LEAST, BASE_ALONE, ONLY, UNDER };
+enum { IDLE, JAB, SPIN, ARM_NONE, ARM_SPIN, ARM_JAB, TILT, ARM_EMPTY };
+enum { BASE, BLEND, ADDS, OVERRIDE, DO_NOT_OVERRIDE, BY_WEIGHT, NORMALIZED, GREATEST, LEAST, BASE_ALONE, ONLY, UNDER, FADED };
 enum { NOTHING, BEGIN, END, MOMENT, SHORT_BEGIN, SHORT_END, SEAM_BEGIN, SEAM_END, ROUND_BEGIN, ROUND_END };
 
 static void start(purr_world *w)
@@ -102,6 +102,31 @@ PURR_TEST(layers_go_together_each_way_Unreal_has)
     // ...and one in a state with nothing in it has what's under it
     arm(&w, ARM_NONE, 1);
     PURR_CHECK(is(&w.Seen.one, OVERRIDE, 2, true) && is(&w.Seen.one, BLEND, 2, true) && is(&w.Seen.one, ONLY, 2, true));
+    purr_world_free(&w);
+}
+
+// Two layers that a bool fades in go together first, and then over what's under them by how far in they are
+PURR_TEST(layers_that_are_faded_in_together_go_over_once)
+{
+    static purr_world w;
+    start(&w);
+    go(&w, JAB, 0);
+    ticks(&w, 8);
+    PURR_CHECK(is(&w.Seen.one, FADED, 2, true));
+    go(&w, ARM_SPIN, 0.25f);
+    for (int i = 1; i <= 6; i++, purr_world_tick(&w)) {
+        const float in = i < 4 ? (float)i / 4 : 1;
+        PURR_CHECK(is(&w.Seen.one, FADED, 2 + 4 * in, true) && is(&w.Seen.three, FADED, -in, true));
+    }
+    go(&w, ARM_NONE, 0.25f);
+    PURR_CHECK(is(&w.Seen.one, FADED, 5, true));
+    ticks(&w, 4);
+    PURR_CHECK(is(&w.Seen.one, FADED, 2, true) && is(&w.Seen.three, FADED, 0, false));
+    // ...also in a state with nothing in it, which has what's under both
+    go(&w, ARM_EMPTY, 0.25f);
+    for (int i = 0; i < 6; i++, purr_world_tick(&w)) PURR_CHECK(is(&w.Seen.one, FADED, 2, true));
+    go(&w, ARM_SPIN, 0.25f); // What the second has under it is the first, in the same state
+    PURR_CHECK(is(&w.Seen.one, FADED, 2 + 4 * (0.25f + 0.75f * 0.25f), true));
     purr_world_free(&w);
 }
 

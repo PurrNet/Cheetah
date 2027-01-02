@@ -34,24 +34,29 @@ data Clip Tilt
     keys = [Key { value = 6, holds = true }, Key { value = -1, holds = true }]
 }
 
-// Two layers, and differences over them
+// Two layers, and differences over them. The last plays the second's states again, and both are faded in by them
 data Controller Fencer
 {
-    layers = [Layer { machine = 0 }, Layer { weight = 0, machine = 1, firstShare = 0 }, Layer { weight = 0.5, machine = 2, blending = LayerBlending.AdditiveOnParent }],
+    layers = [Layer { machine = 0 }, Layer { weight = 0, machine = 1, firstShare = 0 }, Layer { weight = 0.5, machine = 2, blending = LayerBlending.AdditiveOnParent },
+        Layer { machine = 1, synced = 1, quiet = true, firstShare = 0 }],
     machines = [Machine { defaultState = 0 }, Machine { defaultState = 3 }, Machine { defaultState = 6 }],
     states = [State { motion = 0 }, State { motion = 1, hash = 1 }, State { motion = 2 },
-        State { machine = 1 }, State { machine = 1, motion = 2 }, State { machine = 1, motion = 1 }, State { machine = 2, motion = 3 }],
+        State { machine = 1 }, State { machine = 1, motion = 2 }, State { machine = 1, motion = 1 }, State { machine = 2, motion = 3 }, State { machine = 1 }],
+    syncedMotions = [0, 1, 2, -1, 2, 1, 3, -1],
     motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Spin }, MotionNode { clip = Clip.Tilt }],
     bones = [Bone { }], shares = [1],
     goesOn = true, stacked = true,
     curveNodes = [CurveNode { mixed = Mixed.Layer, layer = 0 },
-        CurveNode { mixed = Mixed.Blend, first = 12, count = 2 }, CurveNode { mixed = Mixed.Adds, first = 14, count = 2 },
-        CurveNode { mixed = Mixed.Override, first = 12, count = 2 }, CurveNode { mixed = Mixed.DoNotOverride, first = 12, count = 2 },
-        CurveNode { mixed = Mixed.ByWeight, first = 12, count = 2 }, CurveNode { mixed = Mixed.Normalized, first = 12, count = 2 },
-        CurveNode { mixed = Mixed.Greatest, first = 12, count = 2 }, CurveNode { mixed = Mixed.Least, first = 12, count = 2 },
-        CurveNode { mixed = Mixed.Base, first = 12, count = 2 }, CurveNode { mixed = Mixed.Only, layer = 1, first = 12, count = 2 }, CurveNode { },
+        CurveNode { mixed = Mixed.Blend, first = 13, count = 2 }, CurveNode { mixed = Mixed.Adds, first = 15, count = 2 },
+        CurveNode { mixed = Mixed.Override, first = 13, count = 2 }, CurveNode { mixed = Mixed.DoNotOverride, first = 13, count = 2 },
+        CurveNode { mixed = Mixed.ByWeight, first = 13, count = 2 }, CurveNode { mixed = Mixed.Normalized, first = 13, count = 2 },
+        CurveNode { mixed = Mixed.Greatest, first = 13, count = 2 }, CurveNode { mixed = Mixed.Least, first = 13, count = 2 },
+        CurveNode { mixed = Mixed.Base, first = 13, count = 2 }, CurveNode { mixed = Mixed.Only, layer = 1, first = 13, count = 2 }, CurveNode { },
+        CurveNode { mixed = Mixed.Blend, first = 17, count = 2 },
         CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Layer, layer = 1, weighs = 1 },
-        CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Layer, layer = 2, weight = 0.5, weighs = 2 }],
+        CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Layer, layer = 2, weight = 0.5, weighs = 2 },
+        CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Override, first = 19, count = 2, fades = 1, off = 3 },
+        CurveNode { mixed = Mixed.Layer, layer = 1 }, CurveNode { mixed = Mixed.Layer, layer = 3 }],
     curveRoots = [CurveRoot { hash = 3, node = 3 }]
 }
 
@@ -81,10 +86,10 @@ system See(Animated a, mut Seen seen)
 {
     seen.one.Clear();
     seen.three.Clear();
-    for (var i = 0; i < 12; i++)
+    for (var i = 0; i < 13; i++)
     {
-        var one = MixOf(a, 1, i, Mix { });
-        var three = MixOf(a, 3, i, Mix { });
+        var one = MixOf(a, 1, i, Mix { }, 1);
+        var three = MixOf(a, 3, i, Mix { }, 1);
         seen.one.Add(Said { value = one.value, there = one.there });
         seen.three.Add(Said { value = three.value, there = three.there });
     }

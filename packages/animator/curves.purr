@@ -295,6 +295,8 @@ struct CurveNode
     int count;
     float weight = 1; // in the node it's a child of
     int weighs = -1; // ...times this layer's
+    int fades = -1; // ...and a bool fades all the layers of the node in together: this is one of them
+    int off; // ...and its state that is out
 }
 
 // A curve that has a tree of its own, where the others go by the first node's
@@ -318,26 +320,28 @@ float CurveValue(Animated a, int hash)
     if (c.curveNodes.count == 0 || a.layers.count == 0) return 0;
     mut int node = 0;
     foreach (var one in c.curveRoots) if (one.hash == hash) node = one.node;
-    return MixOf(a, hash, node, Mix { }).value;
+    return MixOf(a, hash, node, Mix { }, 1).value;
 }
 
-Mix MixOf(Animated a, int hash, int node, Mix under)
+// Part is how much of its layers is faded in
+Mix MixOf(Animated a, int hash, int node, Mix under, float part)
 {
     var n = a.controller.curveNodes[node];
     if (n.mixed == Mixed.Under) return under;
-    if (n.mixed == Mixed.Layer) return LayerMix(a, hash, n.layer, under);
-    var below = MixOf(a, hash, n.first, under);
+    if (n.mixed == Mixed.Layer) return LayerMix(a, hash, n.layer, under, part);
+    var below = MixOf(a, hash, n.first, under, part);
     mut var mix = below;
     mut float all = 1;
     for (var i = 1; i < n.count; i++)
     {
         var child = a.controller.curveNodes[n.first + i];
-        var weight = Math.Saturate(child.weight * (child.weighs >= 0 ? a.weights[child.weighs] : 1));
+        var shows = child.fades >= 0 ? part - ShareOf(a, child.fades, child.off) : part;
+        var weight = Math.Saturate(child.weight * (child.weighs >= 0 ? a.weights[child.weighs] : 1) * shows / part);
         if (weight < NOTHING) continue;
-        var its = MixOf(a, hash, n.first + i, n.mixed == Mixed.Adds ? Mix { } : below);
+        var its = MixOf(a, hash, n.first + i, n.mixed == Mixed.Adds ? Mix { } : below, shows);
         switch (n.mixed)
         {
-            case Mixed.Blend: mix = Mix { value = Math.Lerp(mix.value, its.value, weight), there = mix.there || its.there }; break;
+            case Mixed.Blend: mix = weight > 1 - NOTHING ? its : Mix { value = Math.Lerp(mix.value, its.value, weight), there = mix.there || its.there }; break;
             case Mixed.Adds:
             case Mixed.ByWeight:
             case Mixed.Normalized:
@@ -361,19 +365,27 @@ Mix MixOf(Animated a, int hash, int node, Mix under)
 }
 
 // ...of a layer's states, where one with nothing in it shows what's under it
-Mix LayerMix(Animated a, int hash, int layer, Mix under)
+Mix LayerMix(Animated a, int hash, int layer, Mix under, float part)
 {
     mut var p = Playing { };
     LayerLeaves(a.controller, a, layer, p);
-    var left = 1 - p.shows;
+    var left = 1 - p.shows / part;
     mut var mix = left < NOTHING ? Mix { } : Mix { value = under.value * left, there = under.there };
-    MixLeaves(p.leaves, hash, mix);
-    if (p.adds > 0) MixLeaves(p.added, hash, mix);
-    if (p.addsOnMesh > 0) MixLeaves(p.addedOnMesh, hash, mix);
+    MixLeaves(p.leaves, hash, part, mix);
+    if (p.adds > 0) MixLeaves(p.added, hash, part, mix);
+    if (p.addsOnMesh > 0) MixLeaves(p.addedOnMesh, hash, part, mix);
     return mix;
 }
 
-void MixLeaves(List<Leaf> leaves, int hash, mut Mix mix)
+// How much of what a layer plays is a state
+float ShareOf(Animated a, int layer, int state)
+{
+    mut var p = Playing { asks = state };
+    LayerLeaves(a.controller, a, layer, p);
+    return p.asked;
+}
+
+void MixLeaves(List<Leaf> leaves, int hash, float part, mut Mix mix)
 {
     foreach (var leaf in leaves)
     {
@@ -381,7 +393,7 @@ void MixLeaves(List<Leaf> leaves, int hash, mut Mix mix)
         foreach (var curve in leaf.clip.curves)
         {
             if (curve.hash != hash) continue;
-            mix.value += leaf.weight * CurveAt(leaf.clip, hash, leaf.time, 0);
+            mix.value += leaf.weight / part * CurveAt(leaf.clip, hash, leaf.time, 0);
             mix.there = true;
         }
     }

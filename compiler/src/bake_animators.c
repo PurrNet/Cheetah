@@ -872,13 +872,13 @@ static void write_curve_nodes(baker *b, const bake_controller *c, sb *out)
     rows all = {0}, others = {0};
     for (int i = 0; nodes && i < nodes->count; i++) {
         const graph_json *one = nodes->items[i];
-        bake_known(b, one, "a curve's node", "mixed layer first count weight weighs");
+        bake_known(b, one, "a curve's node", "mixed layer first count weight weighs fades off");
         const str how = bake_text(b, one, "mixed", "Under");
         int is = COUNT(mixed) - 1;
         while (is > 0 && !str_eq_c(how, mixed[is])) is--;
-        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), weighs = place_of(one, "weighs", -1);
-        if ((is == 1 && (layer < 0 || layer >= c->counts[BAKE_LAYERS])) || weighs >= c->counts[BAKE_LAYERS])
-            bake_fault(b, one, "'layer' and 'weighs' must be the places of 'layers'");
+        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), weighs = place_of(one, "weighs", -1), fades = place_of(one, "fades", -1), off = place_of(one, "off", 0);
+        if ((is == 1 && (layer < 0 || layer >= c->counts[BAKE_LAYERS])) || weighs >= c->counts[BAKE_LAYERS] || fades >= c->counts[BAKE_LAYERS] || off < 0 || off >= c->counts[BAKE_STATES])
+            bake_fault(b, one, "'layer', 'weighs' and 'fades' must be the places of 'layers', and 'off' of 'states'");
         if (is > 1 && (count < 1 || first <= i || first + count > nodes->count)) // So that none is in itself
             bake_fault(b, one, "'first' and 'count' must be the places of nodes after this one");
         sb *t = row(&all, "Animator.CurveNode");
@@ -892,6 +892,8 @@ static void write_curve_nodes(baker *b, const bake_controller *c, sb *out)
             bake_put_float(t, weight);
         }
         int_field(t, "weighs", weighs, -1);
+        int_field(t, "fades", fades, -1);
+        int_field(t, "off", off, 0);
         row_end(t);
     }
     for (int i = 0; roots && i < roots->count; i++) {
