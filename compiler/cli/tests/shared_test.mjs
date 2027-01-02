@@ -228,6 +228,16 @@ rmSync(project, { recursive: true });
 put("Duel.purr", "namespace Duel; component Spin { int turns; } component Player { Entity<Player> target; int seen; } event Struck { int by; }\n[Tick] system Look(mut Player player, World world) { if (world.Has<Spin>(player.target)) player.seen++; }\nevent(Struck struck) Hear(mut Player player) { player.seen += struck.by; }");
 for (const host of ["--bindings-gdscript", "--bindings-typescript", "--bindings-csharp", "--bindings-csharp-nodes"]) assert.equal((await run(host)).said, "", host);
 
+// Libraries can have nothing for the host's code: then there's no file for it, and that's said as well
+rmSync(project, { recursive: true });
+put("Burn.purr", "namespace Burn; extern void BurnTick(); system Burning() { BurnTick(); }");
+for (const host of [[], ["--bindings-gdscript"], ["--bindings-typescript"], ["--bindings-csharp"], ["--bindings-gdscript", "--bindings-csharp-nodes"]]) {
+    const { json, said } = await run(...host);
+    assert.equal(said, "", host.join(" "));
+    assert.ok(Array.isArray(json.files), `${host.join(" ")}: ${JSON.stringify(json)}`);
+    assert.ok(!json.files.some(f => f.path.endsWith(".gd")), JSON.stringify(json.files));
+}
+
 // A file for each namespace, whose names can't differ by case alone
 rmSync(project, { recursive: true });
 put("A.purr", "namespace Combat; int One() { return 1; }");

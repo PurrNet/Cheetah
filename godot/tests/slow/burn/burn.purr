@@ -4,6 +4,3 @@ namespace Burn;
 extern void BurnTick();
 
 system Burning() { BurnTick(); }
-
-// (A package has to share something with scripts)
-struct Burnt { int ticks; }
