@@ -1184,7 +1184,7 @@ typedef struct purr_client_status {
     float rollback_ms;
     float rollback_most_ms;
     float resim_ms;
-    uint32_t rollback_pace; // Confirmed ticks it waits for between rollbacks: 1, or 2 or 3 where one costs much of the budget
+    uint32_t rollback_pace; // Ticks it leaves between rollbacks, whatever they're for: 1, or 2 or 3 where one costs much of the budget
     float early_ms;                // How long this machine's inputs waited at the server before their ticks ran, as it last said: under 0, too late
     uint32_t late_ticks;           // Ticks the server ran without an input this machine sampled for them, which came too late, so far
     // In a Consensus room: most of this machine's inputs of the last seconds came too late, so the match goes on

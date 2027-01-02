@@ -145,8 +145,8 @@ static void heard_sent(heard_room *room, const purr_writer *w)
     room->messages[room->sent++ % HEARD_KEPT].size = w->size;
 }
 
-static uint64_t heard_clock_now;
-static uint64_t heard_clock(void) { return heard_clock_now += 700000u; } // A slow machine: every look takes most of a ms
+static uint64_t heard_clock_now, heard_clock_step = 700000u;
+static uint64_t heard_clock(void) { return heard_clock_now += heard_clock_step; } // A slow machine: every look takes most of a ms
 
 static void heard_open(heard_room *room, const uint32_t dice, const heard_way way)
 {
@@ -392,6 +392,7 @@ static double heard_at(const double step) { return 0.1 + (step + 1.0) / 60.0; }
 
 typedef struct heard_played {
     uint32_t again, wrong, told;
+    uint32_t runs, close, delay; // Updates that ran ticks again, those less than 3 after another, and the most input delay
     uint64_t world; // The relay's, after the last tick
     double known; // How much of what the others did was right in the newest predicted tick
 } heard_played;
@@ -405,7 +406,7 @@ static heard_played heard_match(const uint32_t dice, heard_way way)
     heard_open(&room, dice, way);
     heard_played played = {0};
     static uint8_t truth[HEARD_KEPT][HEARD_PLAYERS][HEARD_INPUT];
-    uint32_t known = 0, asked = 0;
+    uint32_t known = 0, asked = 0, ran = 0, own_late = 0;
     uint32_t telling = ~dice; // Dice of their own for what's told, so that the match is the same without
     for (uint32_t step = 0; step < HEARD_STEPS; step++) {
         const uint32_t tick = step + lead;
@@ -458,7 +459,15 @@ static heard_played heard_match(const uint32_t dice, heard_way way)
         for (uint32_t p = 1; p < HEARD_PLAYERS; p++, asked++) {
             if (newest <= tick) known += !memcmp(current->inputs[p], truth[newest % HEARD_KEPT][p], HEARD_INPUT);
         }
-        played.again = purr_session_status_of(room.s).client.again_ticks;
+        const purr_client_status status = purr_session_status_of(room.s).client;
+        if (step > 100 && status.again_ticks != played.again) {
+            played.close += status.late_ticks == own_late && step - ran < 3u; // (One of its own that was late waits for none)
+            played.runs++;
+            ran = step;
+        }
+        played.again = status.again_ticks;
+        own_late = status.late_ticks;
+        if (status.delay_ticks > played.delay) played.delay = status.delay_ticks;
     }
     // What the room signs is of the ticks as everyone has them
     purr_writer w = heard_message_to(&room, HEARD_STEPS + far);
@@ -767,6 +776,20 @@ PURR_TEST(early_inputs_run_ticks_again_once_a_tick)
     PURR_CHECK(purr_session_status_of(room.s).client.again_ticks > last);
     PURR_CHECK(((const heard_world *)purr_session_world(room.s))->inputs[1][2] == 7);
     purr_session_destroy(room.s);
+}
+
+// Where running ticks again costs a machine its whole budget they do every third tick, whatever they run again for: inputs
+// told early, guesses that let go, and closed ticks that came out otherwise are spaced as one, so none adds input delay
+PURR_TEST(early_inputs_share_a_slow_machines_pace)
+{
+    heard_clock_step = 1500000u;
+    for (uint32_t told = 0; told <= 100; told += 25) {
+        const heard_played played = heard_match(5 + told, (heard_way){.told = told, .slow = true});
+        PURR_CHECK(!played.wrong);
+        PURR_CHECK(played.runs > HEARD_STEPS / 10 && played.close == 0);
+        PURR_CHECK(played.delay == 0);
+    }
+    heard_clock_step = 700000u;
 }
 
 // The tick an input came for closes before its ticks ran again: they run once for it, and the frames after have nothing to do
