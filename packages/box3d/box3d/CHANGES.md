@@ -11,6 +11,20 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### A body whose center of mass moves (2027-01-02)
+
+A body's linear velocity is its center of mass's. Where the center moves (a shape comes, goes or is another size, or the
+mass is set), upstream gives a spinning body the speed of the point that's the center now, `v + w x d`. So a body given a
+speed and a spin as it's made goes another way once its shapes are on it. PhysX (Unity 6000.0.85f2) and Jolt (Godot 4.7.2)
+leave its velocity as it is, whatever moves the center, and so does this.
+
+- **`b3UpdateBodyMassData`** and **`b3Body_SetMassData`** (`body.c`) move the center and no more.
+- A kinematic body that's made dynamic goes by its center from then on and had gone by its place. Where its speed is the one it
+  was sent at, the package turns the one into the other (`sync_body`, `../bridge.c`).
+
+What it must keep: a body that doesn't spin, or whose center stays, has the same bits. `purr_box3d_lopsided` and
+`purr_box3d_sent` hold it.
+
 ### Bodies whose surface goes while they stay (2026-12-31)
 
 Upstream's own conveyor belt is `b3SurfaceMaterial::tangentVelocity`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's

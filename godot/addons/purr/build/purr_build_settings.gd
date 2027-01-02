@@ -21,7 +21,7 @@ const IGNORED := {
 	"PinJoint2D": {"softness": "Use a DampedSpringJoint2D for a soft one."},
 	"TileSet": {"physics_layer_?/collision_priority": ""},
 	"TileData": {"physics_layer_?/angular_velocity": "", "physics_layer_?/polygon_?/one_way_margin": ""},
-	"AnimationTree": {"deterministic": "", "root_motion_local": ""},
+	"AnimationTree": {"root_motion_local": ""},
 	"AnimationNodeStateMachine": {"state_machine_type": "", "reset_ends": ""},
 	"AnimationNodeStateMachineTransition": {"xfade_curve": "", "reset": ""},
 	"AnimationNodeAnimation": {"advance_on_start": ""},

@@ -1,0 +1,4 @@
+animator	AJabber	curve	Reach		Jabber.h:31
+animator	*	any curve			Jabber.cpp:23
+animator	AJabber	curve	reach		Jabber.cpp:23
+notify	StrikeBegin	FStrikeBegin	yes	Power			AJabber	Jabber.h:35

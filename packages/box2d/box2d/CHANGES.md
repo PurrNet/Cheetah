@@ -11,6 +11,18 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### A body whose center of mass moves (2027-01-02)
+
+A body's linear velocity is its center of mass's. Where the center moves (a shape comes, goes or is another size), upstream
+gives a spinning body the speed of the point that's the center now, `v + w x d`. Unity's 2D physics does the same. Godot's
+never changes a body's velocity (measured in 4.7.2).
+
+- **`b2World_KeepSpeeds( worldId, keep )`** (`box2d.h`, `physics_world.c`) says which a world does, until it's said again. None of
+  the world's state: no image has it, so the package says it each tick, before anything is done to the world.
+- **`b2UpdateBodyMassData`** and **`b2Body_SetMassData`** (`body.c`) ask it.
+
+What it must keep: a world that isn't told has the same bits. `purr_box2d_lopsided` holds it.
+
 ### Bodies whose surface goes while they stay (2026-12-31)
 
 Upstream's own conveyor belt is `b2SurfaceMaterial::tangentSpeed`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's

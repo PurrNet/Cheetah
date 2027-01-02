@@ -696,9 +696,9 @@ void b2UpdateBodyMassData( b2World* world, b2Body* body )
 	bodySim->center = b2TransformWorldPoint( bodySim->transform, bodySim->localCenter );
 	bodySim->center0 = bodySim->center;
 
-	// Update center of mass velocity
+	// Update center of mass velocity. Purr: but in a world whose bodies keep theirs (b2World_KeepSpeeds)
 	b2BodyState* state = b2GetBodyState( world, body );
-	if ( state != NULL )
+	if ( state != NULL && b2KeepsSpeeds( world ) == false )
 	{
 		b2Vec2 deltaLinear = b2CrossSV( state->angularVelocity, b2SubPos( bodySim->center, oldCenter ) );
 		state->linearVelocity = b2Add( state->linearVelocity, deltaLinear );
@@ -1550,9 +1550,9 @@ void b2Body_SetMassData( b2BodyId bodyId, b2MassData massData )
 	bodySim->center = center;
 	bodySim->center0 = center;
 
-	// Update center of mass velocity
+	// Update center of mass velocity. Purr: but in a world whose bodies keep theirs (b2World_KeepSpeeds)
 	b2BodyState* state = b2GetBodyState( world, body );
-	if ( state != NULL )
+	if ( state != NULL && b2KeepsSpeeds( world ) == false )
 	{
 		b2Vec2 deltaLinear = b2CrossSV( state->angularVelocity, b2SubPos( bodySim->center, oldCenter ) );
 		state->linearVelocity = b2Add( state->linearVelocity, deltaLinear );

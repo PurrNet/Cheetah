@@ -51,6 +51,17 @@ version or clear it so the plugin uses its own.)
 Where you installed the plugin from **Tools > PurrNet > PurrNet Packages**, press **Update** there instead, and restart
 Unreal when it asks.
 
+## From 0.60 and older
+
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
+**Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
+yourself, give the one you want the lower **Priority Order**.
+
+**An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
+the same curve added up. Take out what made up for it.
+
 ## From 0.59 and older
 
 **Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.

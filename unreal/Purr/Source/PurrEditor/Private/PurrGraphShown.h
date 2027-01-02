@@ -47,6 +47,7 @@ private:
 	bool On(const UEdGraphNode* Node, FString& Before, FString& Is);
 	bool Variable(const UK2Node_Variable* Node, FString& Before, FString& Is);
 	FString Ends(const TCHAR* Do) const;
+	FString NotMet() const; // Of a node that says what a component meets
 	static const UK2Node_VariableGet* Given(const UEdGraphPin* Pin);
 
 	FPurrBlueprints& Owner;

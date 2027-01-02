@@ -94,8 +94,8 @@ PURR_TEST(identity_points2d_run_points_and_centers)
     const Box2D_Body was = body(find_Gauge(10));
     const float a = was.angle;
     PURR_CHECK(a > 0.05f && a < 0.08f); // Turned 2 ticks at pi/2 a second
-    // Its center's: the speed its place was made with and the spin's of the meter to its center
-    PURR_CHECK(near2("the turning one's velocity", was.velocity, 1, 1.5707964f, 1e-5f));
+    // Its center's: the speed it was made with, as Unity's 2D has it (measured), though its box is a meter off its place
+    PURR_CHECK(near2("the turning one's velocity", was.velocity, 1, 0, 1e-5f));
     PURR_CHECK(near1("...its spin", was.spin, 1.5707964f, 1e-6f));
     tick_to(3);
     const Gauge turning = purr_get_Gauge(&world, find_Gauge(10)), pair = purr_get_Gauge(&world, find_Gauge(20));

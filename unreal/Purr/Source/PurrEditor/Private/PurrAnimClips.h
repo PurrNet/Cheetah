@@ -14,3 +14,19 @@ struct FPurrAnimClip
 
 	FPurrAnimClip(const FPurrAnimGraph& Graph, const FPurrAnimGraph::FClip& Clip, const USkeletalMesh* Mesh);
 };
+
+/** One of an animation's curves, as the match has it: keys that hold their value until the next one, or go there evenly. */
+struct FPurrAnimCurve
+{
+	struct FKey
+	{
+		double Time = 0, Value = 0;
+		bool bHolds = false;
+	};
+	FName Name;
+	TArray<FKey> Keys;
+
+	/** The names of all an animation has, a composite's parts' too. */
+	static TSet<FName> NamesOf(const UAnimSequenceBase* Of);
+	static TArray<FPurrAnimCurve> Of(const FPurrAnimGraph::FClip& Clip, const USkeletalMesh* Mesh, TFunctionRef<bool(FName)> Wanted);
+};

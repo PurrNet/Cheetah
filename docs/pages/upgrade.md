@@ -229,14 +229,35 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
-:::unity
+:::unity godot godot-csharp unreal
 ## From 0.60 and older
 
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+:::
+
+:::unity
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
 **An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
 later. A state's `length` now counts its speed, as in Unity.
+:::
+
+:::godot godot-csharp
+**A 2D body whose node you turn off and on** now goes on at the speed it had, as in Godot, and no longer starts still. To stop
+it, set its `linear_velocity` and `angular_velocity` (`LinearVelocity` and `AngularVelocity` in C#) to zero.
+
+**An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
+in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+:::
+
+:::unreal
+**Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
+yourself, give the one you want the lower **Priority Order**.
+
+**An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
+the same curve added up. Take out what made up for it.
 :::
 
 ## From 0.59 and older

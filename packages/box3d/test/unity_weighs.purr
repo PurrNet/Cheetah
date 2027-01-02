@@ -1,0 +1,47 @@
+// Where a body's weight is in the tick it's made in, in a Unity project's game (packages/test/unity_weighs_test.c): a collider
+// on a child, or under one, is a Part that names no body, which Unity's glue says whose it is.
+using Box3D;
+
+scene Main { }
+
+component Weighed
+{
+    int age;
+    float3 first; // Where its weight is as it's made (Start),
+    float3 then;  // ...and two ticks on, as Box3D has it
+}
+
+prefab Crane
+{
+    Transform { };
+    Body { };
+    Box { size = float3(1, 1, 1), density = 2 };
+    Weighed;
+    entity Arm
+    {
+        Transform { localPosition = float3(2, 0, 0) };
+        Part;
+        Box { size = float3(1, 1, 1), offset = float3(2, 0, 0), density = 2 };
+        entity Hook { Transform { localPosition = float3(0, 2, 0) }; Part; Box { size = float3(1, 1, 1), offset = float3(2, 2, 0), density = 4 }; }
+    }
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, 0, 0);
+    Spawn(Crane);
+}
+
+event(Spawned) Start(mut Body body, mut Weighed weighed, Physics physics)
+{
+    weighed.first = physics.LocalCenterOf(body);
+    body.velocity = float3(1, 2, 0);
+    body.angularVelocity = float3(0, 0, 3);
+}
+
+[Before(PhysicsStages.Step)]
+system Grow(mut Weighed weighed, Body body, Physics physics)
+{
+    weighed.age += 1;
+    if (weighed.age == 2) weighed.then = physics.LocalCenterOf(body);
+}

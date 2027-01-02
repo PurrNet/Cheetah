@@ -60,6 +60,9 @@ public:
 	/** ...or turns one off or on, so one with no collision has its shapes ready. */
 	bool bSwitches = false;
 
+	/** ...or turns one's overlap events off or on, so one with none has its sensor ready, and says whether it has them. */
+	bool bOverlaps = false;
+
 	/** Simulated code asks where an Actor's components are, so each it names says its place (PurrScenes.cpp, compiler/unreal/scenes.inc). */
 	bool bPlaces = false;
 

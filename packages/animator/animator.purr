@@ -298,6 +298,14 @@ data Controller
     List<ClipCurve> clipCurves; // what its clips set of the match beside bones (curves.purr)
     int curveSets;
     bool curvesKeep; // whether one of its states leaves one of them as it was (SetByClip.moved)
+    bool deterministic; // as a Godot AnimationTree that is: what nothing that plays sets goes back (PlayedCurve)
+#endif
+#if PACKAGE_NAMED_CurveValue
+    List<CurveNode> curveNodes; // how an Unreal one's curves go together (curves.purr): the first is the whole
+    List<CurveRoot> curveRoots;
+#endif
+#if PACKAGE_NAMED_tellsShares
+    bool tellsShares; // whether the clips it tells say how much of their layer they are, and it tells the layers' weights
 #endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
@@ -318,6 +326,11 @@ struct ClipEvent
     int intParameter;
     float least; // it's fired where its clip shows this much or more
     bool follows; // ...and by a state that follows another of its sync group too
+#if PACKAGE_NAMED_lastsUntil
+    float lastsUntil = -1; // one that goes on, an Unreal Notify State: it's fired as it begins
+    bool ends; // ...or as it ends, or what plays has it no more
+    int lasting; // which it is: one that two clips go through at once goes on once
+#endif
 }
 
 // A clip as the editor sampled it on the model: `frames` samples, `rate` a
@@ -336,8 +349,8 @@ data Clip
     List<string> eventFunctions; // an event's Function each
     List<string> eventStrings; // and its String
     int hash; // Animator.StringToHash of its name
-#if PACKAGE_NAMED_curveSets
-    List<Curve> curves; // what it sets of the match beside bones (curves.purr)
+#if PACKAGE_NAMED_curveSets || PACKAGE_NAMED_CurveValue
+    List<Curve> curves; // what it sets of the match beside bones, or code asks for (curves.purr)
     List<Key> keys;
 #endif
 }
@@ -402,6 +415,19 @@ struct Fired
     int intParameter;
 }
 
+#if PACKAGE_NAMED_lastsUntil
+// An event that goes on, as what plays went through a part of it in the last step
+struct Lasting
+{
+    Clip clip;
+    int index;
+    int layer;
+    float weight;
+    bool begins; // in this step
+    bool passed; // in it, so far
+}
+#endif
+
 // A state entered or left in this tick's step
 struct StateChange
 {
@@ -454,6 +480,10 @@ struct ShownClip
     float weight;
     float time;
     int group; // a layer's state's, the one that's left before the one it goes to
+#if PACKAGE_NAMED_tellsShares
+    float share; // ...of its layer, whatever the layer shows by: Unreal puts curves together its own way. With no hash
+    // it's no clip, and the weight is its layer's
+#endif
 }
 
 // ...with how far its time went in the tick
@@ -482,6 +512,9 @@ component Animated
     List<LayerPlay> layers;
     List<Under> under;
     List<Fired> fired; // this tick's
+#if PACKAGE_NAMED_lastsUntil
+    List<Lasting> lasting; // the events that go on
+#endif
     List<StateChange> changes; // this tick's
     float3 rootPosition; // how far root motion moved this tick, in the object's space
     quaternion rootRotation = quaternion.identity;
@@ -594,6 +627,10 @@ struct Playing
     float shows;
     float adds;
     float addsOnMesh;
+#if PACKAGE_NAMED_CurveValue
+    int asks = -1; // a state...
+    float asked; // ...and how much of what plays is it
+#endif
 }
 
 // ---------------------------------------------------------------- names
@@ -1916,6 +1953,13 @@ bool Waits(Controller c, Animated a, int index)
 // Whether a layer hides others by its states, so that theirs wait for its step
 bool HidesByStates(Layer layer) { return layer.hides >= 0 && layer.weightParameter < 0; }
 
+// Whether a state that's left and waits after that does so from this step on, the one that its transition ends in
+bool IsDone(Controller c, int state, float elapsed, float duration, float error, float scale)
+{
+    mut float at = error;
+    return c.states[state].waits && AdvanceClock(elapsed, scale, at) >= duration;
+}
+
 // A step of a layer: its transitions, then its states' time
 void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float scale)
 {
@@ -1941,7 +1985,8 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (!Take(c, a, index, l, first && layer.jumps)) break;
     Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
-    if (!IsLeft(c, l)) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+    var all = l.next >= 0 && IsDone(c, l.state, l.elapsed, l.duration, l.elapsedError, scale);
+    if (!IsLeft(c, l) && !all) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
     l.since += scale;
     if (l.next >= 0)
     {
@@ -1956,7 +2001,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (u.layer != index) continue;
         Follow(c, a.values, u.state, u.time, u.timeError, u.pacer);
         u.last = u.time;
-        if (!IsLeft(c, a, i, l)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
+        if (!IsLeft(c, a, i, l) && !IsDone(c, u.state, u.elapsed, u.duration, u.elapsedError, scale)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
         if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
         a.under[i] = u;
     }
@@ -2134,6 +2179,9 @@ void StateLeaves(Controller c, Animated a, int layer, int state, float weight, f
     if (c.goesOn) GoAlong(c.states[state], time, last, fresh);
     var motion = MotionOf(c, layer, state);
     var mirror = StateMirror(c, a.values, state);
+#if PACKAGE_NAMED_CurveValue
+    if (state == p.asks) p.asked += weight;
+#endif
     if (motion < 0) p.shows -= weight;
     else Leaves(c, a.values, motion, weight, time, last, pacer, fresh, mirror, 0, p.leaves);
     if (c.states[state].added >= 0) AddedLeaves(c, a, c.states[state], weight, time, last, pacer, fresh, p);
@@ -2249,7 +2297,11 @@ float Shows(Controller c, Animated a, int index)
 float Uncovered(Controller c, Animated a, int index)
 {
     mut float left = 1;
+#if PACKAGE_NAMED_hides
+    for (var i = index + 1; i < a.layers.count; i++) left *= 1 - (c.layers[i].hides >= 0 && c.layers[i].hides <= index ? Shows(c, a, i) : Covers(c, a, i));
+#else
     for (var i = index + 1; i < a.layers.count; i++) left *= 1 - Covers(c, a, i);
+#endif
     return left;
 }
 
@@ -2286,12 +2338,67 @@ void Fire(mut Animated a, int layer, List<Leaf> leaves, float part, bool follows
         for (var i = 0; i < leaf.clip.events.count; i++)
         {
             var e = leaf.clip.events[i];
+#if PACKAGE_NAMED_lastsUntil
+            if (e.lastsUntil >= 0)
+            {
+                if (GoesThrough(leaf, e) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows))) Last(a, layer, leaf, i, leaf.weight * part);
+                continue;
+            }
+#endif
             if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows)))
                 a.fired.Add(Fired { clip = leaf.clip, index = i, kind = e.kind, layer = layer, weight = leaf.weight * part,
                     floatParameter = e.floatParameter, intParameter = e.intParameter });
         }
     }
 }
+
+#if PACKAGE_NAMED_lastsUntil
+const float AT_ONCE = 0.00001; // Two times so near are one
+
+// Whether a step went through a part of an event that goes on, in any round of a loop. One that ends where the step began
+// was over, as Unreal has it: so the shortest begins in a step, and ends in the one after it
+bool GoesThrough(Leaf leaf, ClipEvent e)
+{
+    var length = ClipLength(leaf.clip);
+    if (!leaf.clip.loop || length <= 0) return e.time <= Math.Min(leaf.time, length) + AT_ONCE && e.lastsUntil > Math.Min(leaf.last, length) + AT_ONCE;
+    var round = Math.Floor((leaf.time - e.time + AT_ONCE) / length) * length; // the last it has begun in
+    return e.lastsUntil + round > leaf.last + AT_ONCE;
+}
+
+void Last(mut Animated a, int layer, Leaf leaf, int index, float weight)
+{
+    var which = leaf.clip.events[index].lasting;
+    for (var i = 0; i < a.lasting.count; i++)
+    {
+        var was = a.lasting[i];
+        if (was.clip.events[was.index].lasting != which) continue;
+        a.lasting[i].passed = true;
+        return;
+    }
+    a.lasting.Add(Lasting { clip = leaf.clip, index = index, layer = layer, weight = weight, passed = true, begins = true });
+}
+
+// Those that ended in this step, and then those that began in it
+void FireLasting(mut Animated a)
+{
+    for (var i = 0; i < a.lasting.count; i++) if (!a.lasting[i].passed) FireLasting(a, a.lasting[i], true);
+    for (var i = a.lasting.count - 1; i >= 0; i--) if (!a.lasting[i].passed) a.lasting.RemoveAt(i);
+    for (var i = 0; i < a.lasting.count; i++)
+    {
+        if (a.lasting[i].begins) FireLasting(a, a.lasting[i], false);
+        a.lasting[i].begins = false;
+        a.lasting[i].passed = false;
+    }
+}
+
+void FireLasting(mut Animated a, Lasting one, bool ends)
+{
+    var e = one.clip.events[one.index];
+    if (e.ends == ends)
+        a.fired.Add(Fired { clip = one.clip, index = one.index, kind = e.kind, layer = one.layer, weight = one.weight,
+            floatParameter = e.floatParameter, intParameter = e.intParameter });
+}
+#endif
 
 void Fire(mut Animated a, int layer, Playing p, float part, bool follows = false)
 {
@@ -2385,6 +2492,9 @@ void Step(mut Animated a, float dt)
             Fire(a, i, p, part);
         }
     }
+#if PACKAGE_NAMED_lastsUntil
+    if (a.lasting.count > 0) FireLasting(a);
+#endif
     // What was entered is played from its start in the step it was entered in, by Play before it or a transition in it
     for (var i = 0; i < a.layers.count; i++)
     {
@@ -3830,12 +3940,27 @@ List<ShownClip> ClipsBetween(List<ToldClip> was, List<ToldClip> now, float t)
             others.RemoveAt(at);
             if (goes) clip.time = other.clip.time + other.step * (t - 1);
             clip.weight = Math.Lerp(goes ? clip.weight : other.clip.weight, goes ? other.clip.weight : clip.weight, t);
+#if PACKAGE_NAMED_tellsShares
+            clip.share = Math.Lerp(goes ? clip.share : other.clip.share, goes ? other.clip.share : clip.share, t);
+#endif
         }
         else clip.weight *= goes ? 1 - t : t;
+#if PACKAGE_NAMED_tellsShares
+        if (at < 0 && HasClips(goes ? now : was, clip.layer)) clip.share *= goes ? 1 - t : t; // (Else its layer comes or goes whole)
+#endif
         clips.Add(clip);
     }
     return others.count == 0 ? clips : ClipsAt(now); // (Some went and others came: as the tick has them)
 }
+
+#if PACKAGE_NAMED_tellsShares
+bool HasClips(List<ToldClip> told, int layer)
+{
+    for (var i = 0; i < told.count; i++)
+        if (told[i].clip.layer == layer && told[i].clip.hash != 0) return true;
+    return false;
+}
+#endif
 
 // The clips an animator plays
 List<ToldClip> Told(Controller c, Animated a)
@@ -3852,8 +3977,15 @@ List<ToldClip> Told(Controller c, Animated a)
     mut var p = Playing { };
     for (var i = 0; i < a.layers.count; i++)
     {
+#if PACKAGE_NAMED_tellsShares
+        if (c.tellsShares && i > 0 && a.weights[i] > 0) clips.Add(ToldClip { clip = ShownClip { layer = i, weight = Math.Saturate(a.weights[i]) } });
+#endif
         var w = (i == 0 ? 1 : Math.Saturate(a.weights[i])) * (c.stacked ? Uncovered(c, a, i) : 1);
+#if PACKAGE_NAMED_tellsShares
+        if (c.layers[i].quiet || (w <= 0 && (!c.tellsShares || (i > 0 && a.weights[i] <= 0)))) continue; // (One that's covered whole has its curves still)
+#else
         if (w <= 0 || c.layers[i].quiet) continue;
+#endif
         LayerLeaves(c, a, i, p);
         TellClips(clips, i, p.leaves, w, 0, p.left);
         TellClips(clips, i, p.added, w, 0, p.added.count);
@@ -3870,6 +4002,9 @@ void TellClips(mut List<ToldClip> clips, int layer, List<Leaf> leaves, float w, 
         var leaf = leaves[i];
         if (leaf.weight > 0)
             clips.Add(ToldClip { clip = ShownClip { hash = leaf.clip.hash, layer = layer, weight = leaf.weight * w, time = leaf.time,
+#if PACKAGE_NAMED_tellsShares
+                share = leaf.weight,
+#endif
                 group = i < left ? group : group + 1 }, step = leaf.time - leaf.last });
     }
 }

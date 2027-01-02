@@ -46,11 +46,6 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 2d/sent/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
 2d/sent/moved_against_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
 3d/told/moved_into_a_wall: differs: a body that transform.Translate moves into a wall goes through it, and Unity holds it
-2d/told/values: differs: a body's center of mass reads as nothing in its first tick
-3d/told/values: differs: a body's center of mass reads as nothing in its first tick
-2d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
-3d/told/values_at_once: differs: a speed and a spin set in a body's first tick send it elsewhere: its center of mass isn't known yet
-2d/masses/auto: differs: a body's center of mass reads as nothing in its first tick
 2d/told/rotation: differs: a Rigidbody2D's rotation goes round at 180. The page says so
 2d/pushed/frozen_on_a_slope: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope
 2d/scaled/polygon_even: differs: a ball whose x is frozen sinks 8 cm and more into a steep slope

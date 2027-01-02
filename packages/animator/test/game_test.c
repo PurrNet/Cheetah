@@ -1515,10 +1515,10 @@ PURR_TEST(animator_a_blend_that_stops_and_a_state_that_waits)
     PURR_CHECK(plays(&w, 3, 3, 0.625f, 4) && plays(&w, 3, 4, 0.375f, 3));
     ticks(&w, 2);
     PURR_CHECK(plays(&w, 3, 3, 0.875f, 6) && plays(&w, 3, 4, 0.125f, 5));
-    ticks(&w, 5);
+    ticks(&w, 5); // (It waits from the step on that it's through in, as what shows nothing isn't played)
     PURR_CHECK(plays(&w, 3, 3, 1, 11) && w.GoProbe.under == 1);
     go(&w, WHICH, 1);
-    PURR_CHECK(plays(&w, 3, 3, 0.75f, 12) && plays(&w, 3, 4, 0.25f, 7) && w.GoProbe.under == 0);
+    PURR_CHECK(plays(&w, 3, 3, 0.75f, 12) && plays(&w, 3, 4, 0.25f, 6) && w.GoProbe.under == 0);
     purr_world_free(&w);
 }
 
