@@ -1,5 +1,6 @@
 // The Made scene, played in Unity (Assets/Editor/MadeSetup.cs makes it): what code sets of a body on the lines after the
-// Instantiate that made it, through a reference it keeps, is what the body starts with, and the reference stays.
+// Instantiate that made it, through a reference it keeps, is what the body starts with, and the reference stays. And a
+// doll's limb hangs from its prefab's root, spawned as placed.
 // The scene is not in Build Settings (the match starts in the Physics scene), so it is opened by its path: an editor's test.
 
 #if UNITY_EDITOR
@@ -52,6 +53,29 @@ namespace Yard.Tests
             Held(rink.pushed, "the disc pushed", new Vector3(0, 5, 20), null, 3);
             Assert.AreEqual(4, rink.flungAtOnce, 0.0001f, "its own script's method runs on the line that calls it");
             Held(rink.flung, "the disc flung", new Vector3(0, 5, 30), new Vector3(4, 0, 0), 4);
+        }
+
+        // A doll's limb is on a PurrHingeJoint to the body of its prefab's root. In the one placed in the scene and in the one the
+        // Rink spawns its own code has the hinge in every tick (Limb), connected to the root's body, and it swings about the
+        // root, its arm as long throughout
+        [UnityTest]
+        public IEnumerator ALimbHangsFromTheRootOfItsPrefab([Values("PlacedDoll", "Doll(Clone)")] string name)
+        {
+            var started = Time.realtimeSinceStartup;
+            Limb limb = null;
+            float lowest = 0, longest = 0;
+            while (limb == null || limb.transform.localPosition.x > -0.5f)
+            {
+                if (Time.realtimeSinceStartup - started > 30) Assert.Fail($"{name}'s limb didn't swing past its root in 30 seconds: {(limb ? "it's at " + limb.transform.localPosition.ToString("F3") : "there is none")}");
+                yield return null;
+                if (limb == null) limb = GameObject.Find(name) is GameObject doll ? doll.GetComponentInChildren<Limb>() : null;
+                if (limb == null || limb.ticks == 0) continue;
+                lowest = Mathf.Min(lowest, limb.transform.localPosition.y);
+                longest = Mathf.Max(longest, Mathf.Abs(limb.transform.localPosition.magnitude - 1));
+            }
+            Assert.Less(longest, 0.02f, "the hinge keeps the limb on its arm");
+            Assert.AreEqual(-1f, lowest, 0.05f, "it swings through the bottom, a meter under its root");
+            Assert.AreEqual(limb.ticks, limb.held, "its code has its hinge, connected to the root's body, in every tick");
         }
 
         static void Held(PurrRigidbody body, string what, Vector3 from, Vector3? speed, float went)

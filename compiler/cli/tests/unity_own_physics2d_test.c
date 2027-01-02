@@ -16,6 +16,7 @@
 #include "sys.h"
 #include "purr_test.h"
 #include "unity_assets.h"
+#include "unity_doll.h"
 #include "unity_layer_matrix.h"
 #include "unity_settings_unread.h"
 #include "unity_twins.h"
@@ -625,6 +626,36 @@ static int times(const char *in, const char *what)
     int count = 0;
     for (const char *at = in ? strstr(in, what) : NULL; at; at = strstr(at + 1, what)) count++;
     return count;
+}
+
+// A prefab's joints to its own root (unity_doll.h): in its own text, which code spawns, the root is `this.root`, as it has no
+// name there; in a scene that has the prefab it is the object's name. All four joints are in both
+PURR_TEST(unity_own_physics2d_joints_to_their_prefabs_root)
+{
+    char *root = scratch("doll");
+    static const unity_doll doll = {PURR_RIGIDBODY_2D_YAML, PURR_HINGE_JOINT_2D_YAML, PURR_FIXED_JOINT_2D_YAML, "m_ConnectedRigidBody"};
+    put(root, "Assets/Doll.prefab", doll_prefab(&doll));
+    put(root, "Assets/Doll.prefab.meta", DOLL_META);
+    put(root, "Assets/Shelf.unity", doll_scene);
+    put(root, "Assets/Shelf.unity.meta", DOLL_SCENE_META);
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(lacks(said, "Joint"));
+    const char *prefab = text_of(&s, "Assets/Doll.prefab"), *scene = text_of(&s, "Assets/Shelf.unity");
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = this.root, b = Head, anchorB = float2(0, 1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso, b = this.root, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso.Arm, b = Torso, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(prefab, "Box2D.Joint { a = Torso.Arm, b = this.root, anchorB = float2(0, -2) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll, b = Doll.Head, anchorB = float2(0, 1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso, b = Doll, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso.Arm, b = Doll.Torso, anchorB = float2(0, -1) };\n"));
+    PURR_CHECK(has(scene, "Box2D.Joint { a = Doll.Torso.Arm, b = Doll, anchorB = float2(0, -2) };\n"));
+    PURR_CHECK(times(prefab, "Box2D.Joint {") == 4 && times(scene, "Box2D.Joint {") == 4);
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
 }
 
 // A prefab of one object with the simulated class Kicker, whose C# reads GetComponent<Rigidbody2D>() (its facts need a

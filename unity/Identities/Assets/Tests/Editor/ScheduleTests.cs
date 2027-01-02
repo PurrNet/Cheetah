@@ -36,7 +36,7 @@ namespace Identities.EditorTests
         // The handlers of an object or a script turned on or off
         static readonly string[] Turned =
         {
-            "UnityEngine.Enabling: Identities.Candle.OnSpawned, Identities.Doorman.Settle, Identities.Ember.OnSpawned, Identities.Fading.OnSpawned, Identities.Lantern.OnSpawned, Identities.Ringer.OnEarlySpawned, Identities.Route.OnEarlySpawned, Identities.Spinner.OnEarlySpawned, Identities.Spinner.OnEnabled, Identities.Spinner.OnSpawned, Identities.Steward.Settle, Identities.Timer.OnEarlySpawned, Identities.Timer.OnSpawned, Shown.Spark.Awake",
+            "UnityEngine.Enabling: Identities.Candle.OnSpawned, Identities.Doorman.Settle, Identities.Ember.OnSpawned, Identities.Fading.OnSpawned, Identities.Lantern.OnSpawned, Identities.Precinct.OnSpawned, Identities.Ringer.OnEarlySpawned, Identities.Route.OnEarlySpawned, Identities.Spinner.OnEarlySpawned, Identities.Spinner.OnEnabled, Identities.Spinner.OnSpawned, Identities.Steward.Settle, Identities.Timer.OnEarlySpawned, Identities.Timer.OnSpawned, Shown.Spark.Awake",
             "UnityEngine.Disabling: Identities.Fuse, Identities.Lantern, Identities.Napper.OnDisabled, Identities.Timer, Shown.Health",
             "Identities.Candle_Enabling: Identities.Candle.OnSpawned",
         };
