@@ -13,5 +13,6 @@ PURR_TEST(objects_prefabs)
     PURR_CHECK(t->own == 6); // Each entity's own
     PURR_CHECK(t->t == 41);
     PURR_CHECK(t->cell == 21 && t->cells == 21);
+    PURR_CHECK(t->alone == 2 && t->beside == 13 && t->side == 23 && t->arm == 23 && t->none == 3 && t->all == 1023);
     purr_world_free(&world);
 }

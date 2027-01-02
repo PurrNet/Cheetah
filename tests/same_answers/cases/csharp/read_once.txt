@@ -1,0 +1,104 @@
+A place that a line picks, with a name made in it, `((first ? row : other)?.gems ?? spare)[i]`, asked with a `?.`, a `??` or a
+comparison: C# works it out once, and the match reads it by a name. And a struct that may be none after another `?.`.
+
+### ReadOnceThen: refused PCS0547
+public struct ItVec { public int x; public int? y; }
+public class ItGem : object { public int v; public ItVec? at; public ItRow up; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public int n; public ItVec? to; }
+public class It
+{
+    List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, new ItGem { v = 3, at = new ItVec { x = 6 }, up = new ItRow { n = 4, to = new ItVec { x = 7 } } } }; List<int> nums = new List<int>();
+    void Run() { for (int i = 0; i < 2; i++) { Say($"{spare[i].up?.to?.x ?? 10}"); } }
+}
+
+### ReadOnceThrough: refused PCS0535
+public struct ItVec { public int x; public int? y; }
+public class ItGem : object { public int v; public ItVec? at; }
+public class ItRow : object { public ItGem gem; public ItVec to; }
+public class It
+{
+    ItRow row; ItVec? far;
+    void Run() { Say($"{row?.gem?.at?.x ?? 10} {row?.to.y ?? 11} {far?.y ?? 12}"); row = new ItRow(); Say($"{row?.gem?.at?.x ?? 10}"); row.gem = new ItGem { at = new ItVec { x = 2, y = 3 } }; far = row.gem.at; Say($"{row?.gem?.at?.x ?? 10} {row?.gem?.at?.y ?? 10} {far?.y ?? 12}"); }
+}
+
+### ReadOnceElement: refused PCS0535
+public class ItGem : object { public int v; public float? aim; public ItVec at; }
+public struct ItVec { public int x; public int? y; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public ItGem one; }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, null, new ItGem { v = 4, aim = 3f, at = new ItVec { y = 6 } } }; ItGem held; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { nums.Add(((i > 5 ? row : other)?.gems ?? spare)[i]?.v ?? 7); Say($"{nums[i]}"); }
+    }
+}
+
+### ReadOnceCounted: refused PCS0535
+public class ItGem : object { public int v; public float? aim; public ItVec at; }
+public struct ItVec { public int x; public int? y; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public ItGem one; }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, null, new ItGem { v = 4, aim = 3f, at = new ItVec { y = 6 } } }; ItGem held; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { nums.Add((((i > 5 ? row : other)?.gems ?? spare)[i]?.v * 2) ?? 7); Say($"{nums[i]}"); }
+    }
+}
+
+### ReadOnceCompared: refused PCS0535
+public class ItGem : object { public int v; public float? aim; public ItVec at; }
+public struct ItVec { public int x; public int? y; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public ItGem one; }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, new ItGem { v = 3 }, new ItGem { v = 4, aim = 3f, at = new ItVec { y = 6 } } }; ItGem held; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { nums.Add((((i > 5 ? row : other)?.gems ?? spare)[i].aim > 2f) ? 1 : 0); Say($"{nums[i]}"); }
+    }
+}
+
+### ReadOnceInside: refused PCS0535
+public class ItGem : object { public int v; public float? aim; public ItVec at; }
+public struct ItVec { public int x; public int? y; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public ItGem one; }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, new ItGem { v = 3 }, new ItGem { v = 4, aim = 3f, at = new ItVec { y = 6 } } }; ItGem held; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { nums.Add((((i > 5 ? row : other)?.gems ?? spare)[i].at.y + 2) ?? 5); Say($"{nums[i]}"); float? k = ((i > 5 ? held : other?.one) ?? spare[i]).aim; Say($"{k ?? 3f}"); }
+    }
+}
+
+### ReadOnceStruct: refused PCS0535
+public struct ItVec { public int x; public int? y; }
+public class ItGem : object { public int v; public ItVec? at; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, new ItGem { v = 3, at = new ItVec { x = 6 } } }; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 2; i++) { nums.Add(((i > 5 ? row : other)?.gems ?? spare)[i].at?.x ?? 5); Say($"{nums[i]}"); }
+    }
+}
+
+### ReadOnceEach: refused PCS0547
+public struct ItVec { public int x; public int? y; }
+public class ItGem : object { public int v; public ItVec? at; public ItRow up; }
+public class ItRow : object { public List<ItGem> gems = new List<ItGem>(); public int n; public ItVec? to; }
+public class It
+{
+    ItRow row; ItRow other; List<ItGem> spare = new List<ItGem> { new ItGem { v = 2 }, new ItGem { v = 3, at = new ItVec { x = 6 }, up = new ItRow { n = 4, to = new ItVec { x = 7 } } } }; List<int> nums = new List<int>();
+    void Run()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            nums.Clear(); nums.Add((((i > 5 ? row : other)?.gems ?? spare)[i].at?.x + 1) ?? 5); nums.Add(((i > 5 ? row : other)?.gems ?? spare)[i].at?.y ?? 8); nums.Add(((i > 5 ? row : other)?.gems ?? spare)[i].up?.n ?? 9); nums.Add(((i > 5 ? row : other)?.gems ?? spare)[i].up?.to?.x ?? 10);
+            Say($"{nums[0]} {nums[1]} {nums[2]} {nums[3]}"); Say($"{(((i > 5 ? row : other)?.gems ?? spare)[i].at == null ? 1 : 0)} {(((i > 5 ? row : other)?.gems ?? spare)[i].at?.x > 5 ? 1 : 0)} {(((i > 5 ? row : other)?.gems ?? spare)[i].at?.x != 6 ? 1 : 0)}");
+        }
+    }
+}

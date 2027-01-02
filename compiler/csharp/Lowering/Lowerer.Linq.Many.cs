@@ -780,6 +780,11 @@ namespace PurrNet.Cheetah.CSharp
         // is that list or read of it.
         string grows;
 
+        // Its type where two names can be of one list, and whether the loop can add what the source didn't have, or takes
+        // out: the source's own items at the start are gone through then (ChainHeader)
+        ITypeSymbol grown;
+        bool grownAnew;
+
         bool Grows(string text) => grows != null && Regex.IsMatch(text, @"(?<![\w.])" + Regex.Escape(grows) + @"\b");
 
         // ---- `SequenceEqual` ----

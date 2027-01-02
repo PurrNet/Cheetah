@@ -149,6 +149,11 @@ namespace PurrNet.Cheetah.Editor
                 why = "the build left it out because nothing sets or uses it. Set it outside Play";
                 return false;
             }
+            if (value.HasAgain())
+            {
+                why = "something in it holds itself, or goes too deep. Set it in a [Simulate] method";
+                return false;
+            }
             var had = value.Write();
             why = change(value);
             if (why != null)
@@ -216,6 +221,7 @@ namespace PurrNet.Cheetah.Editor
             public bool Put(PurrValue v, Type type, object from, string path)
             {
                 if (path.Length == 0 || from == null) return Whole(v, type, from);
+                if (v.type.one) return v.items.Count == 0 ? Whole(v, type, from) : Put(v.items[0], type, from, path);
                 var name = Top(path, out var rest);
                 if (from is IList list)
                 {
@@ -225,7 +231,7 @@ namespace PurrNet.Cheetah.Editor
                     if (!int.TryParse(entry.Substring(data.Length, entry.Length - data.Length - 1), out var i) || i >= list.Count) return Whole(v, type, from);
                     return Put(v.items[i], Element(type), list[i], inner);
                 }
-                var field = type.GetField(name, Own);
+                var field = Field(type.IsValueType ? type : from.GetType(), name);
                 if (field == null) return Whole(v, type, from);
                 if (v.type.kind == PurrValueType.Kind.Struct)
                 {
@@ -237,9 +243,36 @@ namespace PurrNet.Cheetah.Editor
                 return true;
             }
 
+            // (a class's own, or one of a class above it)
+            static FieldInfo Field(Type type, string name)
+            {
+                for (; type != null; type = type.BaseType)
+                {
+                    if (type.GetField(name, Own) is FieldInfo field) return field;
+                }
+                return null;
+            }
+
+            int depth; // Objects with their own kind in them, one in another: C#'s can go round
+
             bool Whole(PurrValue v, Type type, object from)
             {
                 var t = v.type;
+                if (t.one)
+                {
+                    v.items.Clear();
+                    if (from == null) return true;
+                    if (depth >= 64)
+                    {
+                        why = "something in it holds itself, or goes too deep. Set it in a [Simulate] method";
+                        return false;
+                    }
+                    v.items.Add(PurrValue.Zero(now.types, t.element));
+                    depth++;
+                    var put = Whole(v.items[0], type, from);
+                    depth--;
+                    return put;
+                }
                 if (type.IsArray || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))) return Items(v, Element(type), from as IList);
                 if (t.kind == PurrValueType.Kind.Text)
                 {
@@ -339,7 +372,21 @@ namespace PurrNet.Cheetah.Editor
             bool Row(PurrValue v, Type type, object from)
             {
                 var any = false;
-                foreach (var field in type.GetFields(Own))
+                if (!type.IsValueType)
+                {
+                    // Which class it is, where the match keeps that: of a null the Inspector made an object of too
+                    type = from.GetType();
+                    foreach (var (field, value) in v.fields)
+                    {
+                        if (field.kinds < 0) continue;
+                        var number = PurrObjects.Number(now.runner.schema.enums[field.kinds], type);
+                        if (number == 0) return false;
+                        BitConverter.GetBytes(number).CopyTo(value.bytes, 0);
+                        any = true;
+                    }
+                }
+                for (var of = type; of != null && of != typeof(object); of = of.BaseType)
+                foreach (var field in of.GetFields(Own))
                 {
 #pragma warning disable SYSLIB0050 // [NonSerialized] is asked for, and nothing is serialized
                     if (field.IsNotSerialized || field.IsInitOnly || (!field.IsPublic && !field.IsDefined(typeof(SerializeField), false))) continue;

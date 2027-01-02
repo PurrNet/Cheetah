@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/packet_pairs.h"
 #include "purr/page.h"
 #include "purr/player.h"
 
@@ -66,13 +67,19 @@ static void put_double(purr_writer *w, const double v, const bool single)
 // ---------------------------------------------------------------------------
 // What a value holds
 
+// The place among the packet's entries that the handle at `v` says, of one that's in its value again too (purr_packet_hold)
+static uint32_t place_of(const uint8_t *v)
+{
+    uint32_t place;
+    memcpy(&place, v, sizeof place);
+    return place;
+}
+
 // The text, or the bytes of the list, map, set or grid, that the handle at `v` is of
 static const uint8_t *entry_of(const purr_inspect_source *s, const uint8_t *v, uint32_t *length)
 {
-    uint64_t handle;
-    memcpy(&handle, v, 8);
     *length = 0;
-    const uint8_t *bytes = purr_packet_text_of(s->packet, s->size, handle, length);
+    const uint8_t *bytes = purr_packet_text_of(s->packet, s->size, place_of(v) & ~PURR_PACKET_AGAIN, length);
     if (!bytes) *length = 0;
     return bytes;
 }
@@ -281,8 +288,8 @@ static void put_grid(purr_writer *w, const purr_inspect_source *s, const purr_em
     purr_inspect_put(w, "}");
 }
 
-void purr_inspect_fields(purr_writer *w, const purr_inspect_source *s, const int32_t type, const uint8_t *v, const char **between,
-                         const uint32_t depth)
+static void put_fields(purr_writer *w, const purr_inspect_source *s, const int32_t type, const uint8_t *v, const char **between,
+                       const uint32_t depth)
 {
     const uint16_t *shapes = purr_shapes_of(s->shapes, s->layout, type);
     if (!shapes) return;
@@ -345,7 +352,7 @@ static void put_value(purr_writer *w, const purr_inspect_source *s, const purr_e
     case PURR_SHAPE_STRUCT: {
         const char *between = "";
         purr_inspect_put(w, "{");
-        purr_inspect_fields(w, s, t->ref, v, &between, depth);
+        put_fields(w, s, t->ref, v, &between, depth);
         purr_inspect_put(w, "}");
         return;
     }
@@ -363,11 +370,15 @@ static void put_value(purr_writer *w, const purr_inspect_source *s, const purr_e
         uint32_t length = 0, count = 0;
         const uint8_t *bytes = entry_of(s, v, &length);
         const purr_embed_shape *held = shape_at(s, t->item);
-        if (t->kind == PURR_SHAPE_TEXT) put_text(w, bytes, length);
+        bool first = true;
+        if (length && t->kind != PURR_SHAPE_TEXT) (void)purr_packet_pair(s->met, place_of(v), place_of(v), &first);
+        if (!first) put_unread(w, t, length); // Written already
+        else if (t->kind == PURR_SHAPE_TEXT) put_text(w, bytes, length);
         else if (t->kind == PURR_SHAPE_GRID) put_grid(w, s, t, bytes, length, depth);
         else if (t->kind != PURR_SHAPE_LIST) put_map(w, s, t, bytes, length, depth);
-        else if (!length) purr_inspect_put(w, "[]");
+        else if (!length) purr_inspect_put(w, t->count ? "null" : "[]");
         else if (!list_of(held, length, &count)) put_unread(w, t, length);
+        else if (t->count) put_value(w, s, held, bytes, depth + 1u); // An object, which is a list of one
         else put_items(w, s, held, bytes, count, depth);
         return;
     }
@@ -379,7 +390,20 @@ static void put_value(purr_writer *w, const purr_inspect_source *s, const purr_e
 
 void purr_inspect_value(purr_writer *w, const purr_inspect_source *s, const purr_embed_shape *t, const uint8_t *v)
 {
-    put_value(w, s, t, v, 0u);
+    purr_packet_pairs met = {0};
+    purr_inspect_source own = *s;
+    own.met = &met;
+    put_value(w, &own, t, v, 0u);
+    purr_packet_pairs_free(&met);
+}
+
+void purr_inspect_fields(purr_writer *w, const purr_inspect_source *s, const int32_t type, const uint8_t *v, const char **between)
+{
+    purr_packet_pairs met = {0};
+    purr_inspect_source own = *s;
+    own.met = &met;
+    put_fields(w, &own, type, v, between, 0u);
+    purr_packet_pairs_free(&met);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,8 +451,9 @@ static bool same_value(const purr_inspect_source *a, const purr_inspect_source *
         uint32_t la = 0, lb = 0, na = 0, nb = 0;
         const uint8_t *ea = entry_of(a, va, &la), *eb = entry_of(b, vb, &lb);
         const purr_embed_shape *item = shape_at(a, t->item), *value = t->kind == PURR_SHAPE_MAP ? shape_at(a, t->value) : NULL;
-        if (la != lb) return false;
-        if (!la) return true;
+        bool first = true;
+        if (la != lb || (la && t->kind != PURR_SHAPE_TEXT && !purr_packet_pair(a->met, place_of(va), place_of(vb), &first))) return false;
+        if (!la || !first) return true;
         if (t->kind == PURR_SHAPE_LIST && list_of(item, la, &na)) return same_items(a, b, item, ea, eb, na, depth + 1u);
         map_entry ma, mb;
         if ((t->kind == PURR_SHAPE_MAP || t->kind == PURR_SHAPE_SET) && map_of(item, value, ea, la, &ma) && map_of(item, value, eb, lb, &mb)) {
@@ -458,5 +483,10 @@ static bool same_value(const purr_inspect_source *a, const purr_inspect_source *
 bool purr_inspect_same(const purr_inspect_source *a, const purr_inspect_source *b, const purr_embed_shape *t, const uint8_t *va,
                        const uint8_t *vb)
 {
-    return same_value(a, b, t, va, vb, 0u);
+    purr_packet_pairs met = {0};
+    purr_inspect_source own = *a;
+    own.met = &met;
+    const bool same = same_value(&own, b, t, va, vb, 0u);
+    purr_packet_pairs_free(&met);
+    return same;
 }

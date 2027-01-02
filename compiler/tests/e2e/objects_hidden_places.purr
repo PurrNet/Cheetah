@@ -15,6 +15,10 @@ struct Count
     int Last { get { return last.hp; } set { last = Item { hp = value, name = "set" }; } }
 }
 
+struct Slot { Item? item; int of; }
+
+component Board { Grid2<Slot> slots = Grid2(4, 4); int n; }  // Objects in a grid's cells
+component Hoard { Grid2<Slot> slots = Grid2(4, 4); }        // ...and in one only the second player may see
 component Open { int hp; Item item; Item loop; Box box; Bag bag; Count count; Entity last; }
 component Kept { Item item; int hp; }                       // Added and put away again
 component Den { int n; List<Item> more; }                    // The second player's alone
@@ -35,7 +39,8 @@ scene Room { Item item; int hp; }
 event(EarlySpawned) Setup(with Main)
 {
     var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
-    Spawn(Den { }, Digs { }, Visibility { group = second });
+    Spawn(Den { }, Digs { }, Hoard { }, Visibility { group = second });
+    Spawn(Board { });
     Spawn(Open { hp = 1, item = Item { hp = 1, name = "first" } });
 }
 
@@ -250,6 +255,24 @@ system StepsOfRows(Time time, Open open, query (Open open) rows, query (Den den,
     }
 }
 
+// Cells of a grid have them as any place does, and a grid nobody else may see says nothing of its own
+system Pile(mut Hoard hoard, Digs digs, Den den)
+{
+    for (int i = 0; i < digs.makes; i++) hoard.slots[i % 4, den.n % 4] = Slot { item = Item { hp = i, name = "piled" }, of = i };
+    if (den.n == 2) hoard.slots.Clear();
+}
+
+[After(Pile)]
+system Fill(mut Board board, query (Den den, Digs digs) dens)
+{
+    board.n += 1;
+    board.slots[board.n % 4, Dig(dens)] = Slot { item = Item { hp = Dig(dens) + board.n, name = "slot" }, of = Dig(dens) };
+    board.slots[3, 3] = Slot { item = board.slots[board.n % 4, 0].item, of = Dig(dens) + 1 };
+    if (board.slots[3, 3].item is Item one) one.hp += Dig(dens) + 1;
+    parallel (var at in board.slots) if (at.x == 2) board.slots[at] = Slot { item = Item { hp = at.y }, of = at.x };
+    if (board.n == 6) board.slots.Clear();
+}
+
 event(Ping ping) Heard(mut Open open)
 {
     open.bag.items.Add(ping.item);
@@ -259,4 +282,4 @@ event(Loud loud) HeardLoud(mut Open open)
 {
     open.loop = loud.item;
 }
-// plain values: Box,Bag,Count
+// plain values: Box,Bag,Count,Slot

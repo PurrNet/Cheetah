@@ -3,6 +3,8 @@
 struct Card { int cost; }
 struct Rune { int cost; }
 struct Gem { int cost; }
+// Which of some classes it is one of: a place nothing was put in has none of them, and no object
+struct Shape { [Kind("Round", "Flat")] int kind; int size = 3; }
 
 singleton Hand
 {
@@ -21,6 +23,10 @@ singleton Hand
     int taken;
     int added;
     int sum;
+    Shape none;
+    Shape also;
+    List<Shape> shapes;
+    int alike;
 }
 
 void Draw(mut Hand hand) { hand.nums.RemoveAt(0); }
@@ -53,6 +59,12 @@ event(EarlySpawned) Deal(mut Hand hand)
         hand.added = hand.added * 10 + n;
     }
     foreach (var n in hand.kept.Copy()) hand.sum += n; // (Nothing changes a list here: no copy is made)
+
+    hand.shapes.Resize(2);
+    mut Shape held = default;
+    mut Shape round = Shape { kind = 1 };
+    hand.alike = (hand.none == hand.also ? 1 : 0) + (hand.none == held ? 10 : 0) + (hand.shapes[0] == hand.shapes[1] ? 100 : 0)
+        + (hand.none == round ? 1000 : 0) + hand.none.size * 10000 + round.size * 100000;
 }
 
 scene Main { }

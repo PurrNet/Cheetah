@@ -1,0 +1,35 @@
+settings
+{
+    title = "Sharded lists";
+    shards = true;
+    reach = 8;
+}
+
+scene Main { }
+
+component Bag
+{
+    List<int> nums;
+    List<Item> items;
+    Item held;
+}
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Bag { nums = [], items = [], held = Item { } });
+}
+
+[Tick]
+system Rules_Fill(mut Bag bag)
+{
+    bag.nums.Add(bag.nums.count);
+    foreach (var n in bag.nums) bag.held.count += n;
+    if (bag.items.count < 4) bag.items.Add(Item { count = bag.held.count });
+    for (int itemAt = 0; itemAt < bag.items.count; itemAt++) bag.items[itemAt].count += 1;
+    bag.items[0].count -= bag.held.count;
+}
+
+struct Item
+{
+    int count;
+}

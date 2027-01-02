@@ -1,35 +1,19 @@
-// A game of random programs with lists and maps that a local has, and what each has to end with. A list only one local ever
-// has stays a plain value (compiler/src/mentions.h, 5). A third of these programs have only such ones, and each of the others
-// does one of WAYS, that gives a list a second name or might, and then changes it by one name to read it by the other. Each
-// program has a type of its own in its lists, so that one can't put another's in the store.
+// A game of random programs with lists and maps that a local has, and what each has to end with. In a third of them no list has
+// a second name, and each of the others does one of WAYS, that gives a list one or might, and then changes it by one name to
+// read it by the other. Code of a file of values, a constant and a foreach over a component's own list are among them.
 //
-// The answers are JavaScript's: each program is written in it too, with lists that every name shares. The game is built twice,
-// with the types that have to be in the store there and with all of them (e2e/objects_random_test.c).
+// The answers are JavaScript's: each program is written in it too, with lists that every name shares (e2e/objects_random_test.c).
 //
-//   node compiler/tests/objects_own_random.mjs <game.purr> <seed> [<programs>]
-//   node compiler/tests/objects_own_random.mjs --plain <purrc> <game.purr> <folder>     that most of them have plain lists
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+//   node compiler/tests/objects_own_random.mjs <game.purr> <seed> [<programs> [<way>]]     by that one of WAYS alone
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-if (process.argv[2] === "--plain") {
-    const [, , , purrc, game, folder] = process.argv;
-    mkdirSync(folder, { recursive: true });
-    const said = spawnSync(purrc, [game, "-o", folder, "--sharing", join(folder, "types.tsv")], { encoding: "utf8" });
-    if (said.status !== 0) throw Error(said.stdout + said.stderr);
-    const stored = new Set([...readFileSync(join(folder, "types.tsv"), "utf8").matchAll(/^(?:List<|Map<int, )N_(\d+)>\t/gm)].map(m => m[1]));
-    const text = readFileSync(game, "utf8"), all = [...text.matchAll(/^\/\/ Seed \d+, (\d+) that may share\nstruct N_(\d+)/gm)];
-    const calm = all.filter(m => m[1] === "0"), plain = calm.filter(m => !stored.has(m[2]));
-    console.log(`${plain.length} of ${calm.length} programs that share nothing have plain lists and maps, and ${all.length - stored.size - plain.length} of the other ${all.length - calm.length}`);
-    if (calm.length < 5 || plain.length < calm.length) throw Error(`stored: ${calm.filter(m => stored.has(m[2])).map(m => m[2]).join(" ")}`);
-    process.exit(0);
-}
-const [, , out, seedText, countText] = process.argv, first = Number(seedText), COUNT = Number(countText ?? 80);
+const [, , out, seedText, countText, only] = process.argv, first = Number(seedText), COUNT = Number(countText ?? 80);
 if (!out || !(first > 0)) throw Error("needs the file to write and a seed: see the top of this file");
 
 // What may give a list a second name: where the other comes from, and where it goes
 const FROM = ["name", "place", "gives", "either", "back", "copy", "row"], TO = ["var", "set", "field", "add"];
-const WAYS = [...FROM.flatMap(from => TO.map(to => [to, from])), ...["look", "block", "loop", "sort", "call", "touch", "fill", "renew", "bump", "count", "kept", "keep", "each"].map(way => [way])];
+const WAYS = [...FROM.flatMap(from => TO.map(to => [to, from])), ...["look", "block", "loop", "sort", "call", "touch", "fill", "renew", "bump", "count", "kept", "keep", "walk", "mid", "far", "held"].map(way => [way])].filter(([way]) => !only || way === only);
 
 // Each part of a program is written twice: { p: in Purr, j: in JavaScript }. `#` stands for the program's number. `mood`: it
 // shares nothing (0), does so in this one way (1), or in all (2)
@@ -54,7 +38,7 @@ function make(seed, id, mood, [way, from]) {
         if (r < 10 && x) { const i = rnd(3) ? 0 : 1, other = rnd(9); return both(`(${x.p}.count > ${i} ? ${x.p}[${i}].v : ${other})`, `(${x.j}.count > ${i} ? ${x.j}.at(${i}).v : ${other})`); }
         if (r < 11 && env.c) return both("c.n");
         if (r < 12 && env.c && env.next) return both("Next_#(c)", "Next(c)");
-        if (r < 13 && depth < 2) { // Lines in the middle of one. (What they change of a list around them puts it in the store)
+        if (r < 13 && depth < 2) { // Lines in the middle of one. (They may change a list around them)
             const own = { ...env, has: [...env.has], frozen: env.frozen || !risky("block") }, body = [];
             for (let k = 1 + rnd(2); k > 0; k--) body.push(stmt(own, 2));
             body.push(read(own, env.has.length));
@@ -86,7 +70,7 @@ function make(seed, id, mood, [way, from]) {
         return [q, both(`foreach (var ${q} in ${x.p})`, `for (const ${q} of ${x.j}.each())`)];
     }
     function stmt(env, depth) {
-        const x = env.frozen ? null : list(env), any = list(env), f = env.frozen ? null : field(env), r = rnd(30), add = both("t");
+        const x = env.frozen ? null : list(env), any = list(env), f = env.frozen ? null : field(env), r = rnd(42), add = both("t");
         const set = v => both(`t = (t * 3 + ${v.p}) % 997;\n`, `t = (t * 3 + ${v.j}) % 997;\n`);
         if (r < 4) return set(int(env));
         if (r < 7 && !env.frozen) return local(env);
@@ -126,15 +110,50 @@ function make(seed, id, mood, [way, from]) {
             return pick(ways);
         }
         if (r < 25 && f) { // What the component has, at a place of it
-            const calm = { ...env, simple: !risky("call") }, v = int(calm), w = made(calm); // (A call in a line with such a place puts its list in the store)
+            const calm = { ...env, simple: !risky("call") }, v = !calm.simple && env.next && rnd(2) ? both("Next_#(c)", "Next(c)") : int(calm), w = made(calm); // (A call in a line with such a place puts its list in the store)
             return pick([both(`${f.p}.Add(${N(v).p});\n`, `${f.j}.add(${N(v).j});\n`), both(`${f.p} = ${w.p};\n`, `${f.j} = ${w.j};\n`), both(`if (${f.p}.count > 0) ${f.p}[0].v += 5;\n`, `if (${f.j}.count > 0) ${f.j}.at(0).v += 5;\n`),
                 both(`c.rows.Add(${w.p});\n`, `c.rows.add(${w.j});\n`), set(both(`${f.p}.count`))]);
         }
+        if (r > 32 && !env.frozen) return calm(env, depth, x, f, r) ?? set(int(env));
         if (r > 24 && !env.frozen) {
             const s = risk(env, x, f);
             if (s) return changed(env, s, x);
         }
         return any && rnd(3) ? set(int(env)) : null;
+    }
+    // Code of a file of values, a constant, a foreach over a component's list, and a plain value with a list in it
+    function calm(env, depth, x, f, r) {
+        const set = v => both(`t = (t * 3 + ${v.p}) % 997;\n`, `t = (t * 3 + ${v.j}) % 997;\n`), n = rnd(9), simple = () => (rnd(2) ? "t" : String(rnd(40)));
+        const place = f && (!x || rnd(2)) ? f : x, h = pick(env.has.filter(v => v.t === "H"))?.id;
+        if (r < 34 && place) { const v = simple(); return both(`Push_#(${place.p}, ${v});\n`, `Push(${place.j}, ${v});\n`); }
+        if (r < 35 && place && x) return both(`${x.p} = Twice_#(${place.p}, ${n});\n`, `${x.j} = Twice(${place.j}, ${n});\n`);
+        if (r < 36 && place) return set(both(`Sum_#(${place.p}) + ${place.p}.count`, `Sum(${place.j}) + ${place.j}.count`));
+        if (r < 38 && f && depth < 2) { // (What its block changes is of another type, or a local's own)
+            const [q, head] = over(f), own = { ...env, has: env.has.filter(v => v.t !== "H"), c: false, next: false, makes: env.makes?.filter(m => !m.c) }, around = own.has.length, body = [];
+            for (let k = rnd(3); k > 0; k--) body.push(stmt(own, depth + 1));
+            body.push(read(own, around));
+            body.push(pick([both(`c.seen.Add(${q}.v);\n`, `c.seen.push(${q}.v);\n`), both("c.n++;\n"), both(`Step_#(t, ${q}.v);\n`, `t += ${q}.v * 2;\n`), null]));
+            if (risky("walk")) body.push(pick([both(`c.f.Add(${q});\nc.g.Add(${q});\nbreak;\n`, `c.f.add({ ...${q} });\nc.g.add({ ...${q} });\nbreak;\n`), both(`${f.p} = [${q}];\n`, `${f.j} = new L([{ ...${q} }]);\n`),
+                both(`t += Next_#(c);\nif (t > 200) break;\n`, `t += Next(c);\nif (t > 200) break;\n`), both(`Push_#(${f.p}, ${q}.v);\nbreak;\n`, `Push(${f.j}, ${q}.v);\nbreak;\n`)]));
+            return both(`${head.p}\n{\nt = (t * 3 + ${q}.v) % 997;\n${body.map(b => b?.p ?? "").join("")}}\n`, `${head.j} {\nt = (t * 3 + ${q}.v) % 997;\n${body.map(b => b?.j ?? "").join("")}}\n`);
+        }
+        if (r < 39) { const q = "q" + names++; return rnd(2) ? set(both(`K_#[${n % 2}].v + K_#.count`, `K.at(${n % 2}).v + K.count`)) : both(`foreach (var ${q} in K_#) t = (t * 3 + ${q}.v) % 997;\n`, `for (const ${q} of K.each()) t = (t * 3 + ${q}.v) % 997;\n`); }
+        if (r < 40 && env.c) {
+            const id = "h" + names++, v = made({ ...env, simple: true });
+            env.has.push({ id, t: "H" });
+            return both(`mut H_# ${id} = H_# { all = ${v.p}, n = ${n} };\nt += ${id}.all.count + ${id}.n;\n`, `let ${id} = { all: ${v.j}, n: ${n} };\nt += ${id}.all.count + ${id}.n;\n`);
+        }
+        if (h) {
+            const v = simple(), w = made({ ...env, simple: true });
+            if (risky("held")) {
+                const b = "h" + names++;
+                return changed(env, pick([both(`mut H_# ${b} = ${h};\n${b}.all.Add(N_# { v = 2 });\nt += ${b}.all.count;\n`, `let ${b} = { ...${h} };\n${b}.all.add({ v: 2 });\nt += ${b}.all.count;\n`), both(`c.g = ${h}.all;\n`, `c.g = ${h}.all;\n`),
+                both(`c.n += HeldGrows_#(${h});\n`, `c.n += HeldGrows(${h});\n`)].slice(0, env.c ? 3 : 1)), both(h + ".all"));
+            }
+            return pick([both(`${h}.all.Add(N_# { v = ${v} });\n`, `${h}.all.add({ v: ${v} });\n`), both(`if (${h}.all.count > 0) ${h}.all[0].v += 3;\n`, `if (${h}.all.count > 0) ${h}.all.at(0).v += 3;\n`), both(`${h}.all = ${w.p};\n`, `${h}.all = ${w.j};\n`),
+                both(`Push_#(${h}.all, ${v});\n`, `Push(${h}.all, ${v});\n`), set(both(`Held_#(${h}) + ${h}.all.count`, `Held(${h}) + ${h}.all.count`))]);
+        }
+        return null;
     }
     // ...and then what may have two names is changed by one of them, and by the other
     function changed(env, s, ...of) {
@@ -158,7 +177,11 @@ function make(seed, id, mood, [way, from]) {
         if (x && env.c) Object.assign(ways, { kept: both(`FillKept_#(c, out ${x.p}, ${n});\n`, `${x.j} = same(FillKept(c, ${n}));\n`), keep: both(`Keep_#(c, ${x.p});\n`, `c.g = same(${x.j});\n`) });
         if (x && v) ways.set = both(`${x.p} = ${v.p};\n`, `${x.j} = ${v.j};\n`);
         if (f && v) Object.assign(ways, { field: both(`${f.p} = ${v.p};\n`, `${f.j} = ${v.j};\n`), add: both(`c.rows.Add(${v.p});\n`, `c.rows.add(${v.j});\n`) });
-        if (f) { const [q, head] = over(f); ways.each = both(`${head.p} t = (t * 3 + ${q}.v) % 997;\n`, `${head.j} t = (t * 3 + ${q}.v) % 997;\n`); }
+        // (Code of values that changes one in the middle of a line that has it elsewhere, or two of it, or one it comes to by a World)
+        const z = f && (!x || rnd(2)) ? f : x, sum = l => both(`t = (t * 3 + ${l.p}) % 997;\n`, `t = (t * 3 + ${l.j}) % 997;\n`);
+        if (z) ways.mid = pick([sum(both(`${z.p}.count + Push_#(${z.p}, ${n}) * 2 + ${z.p}.count`, `${z.j}.count + Push(${z.j}, ${n}) * 2 + ${z.j}.count`)), sum(both(`Both_#(${z.p}, ${z.p}, ${n}) + ${z.p}.count`, `Both(${z.j}, ${z.j}, ${n}) + ${z.j}.count`)),
+            sum(both(`Sum_#(${z.p}) + Push_#(${z.p}, ${n})`, `Sum(${z.j}) + Push(${z.j}, ${n})`)), both(`${z.p}.Add(N_# { v = Push_#(${z.p}, ${n}) });\n`, `{ const n = Push(${z.j}, ${n}); ${z.j}.add({ v: n }); }\n`)]);
+        if (f && env.next) ways.far = pick([both(`c.n = Far_#(world, this, ${f.p}, ${n});\n`, `c.n = Far(c, ${f.j}, ${n});\n`), sum(both(`${f.p}.count + Far_#(world, this, ${f.p}, ${n}) + ${f.p}.count`, `${f.j}.count + Far(c, ${f.j}, ${n}) + ${f.j}.count`))]);
         const kind = mood === 1 ? way : pick(Object.keys(ways));
         return ways[kind] && risky(kind) ? ways[kind] : null;
     }
@@ -172,7 +195,7 @@ function make(seed, id, mood, [way, from]) {
         return both(`mut List<N_#> ${id} = ${v.p};\n`, `let ${id} = ${v.j};\n`);
     }
     // Every list declared since `from` is read: what it has is checked, and purrc warns of one that nothing reads
-    const read = (env, from) => both(env.has.slice(from).map(v => `t = (t * 3 + ${v.id}.count) % 997;\n`).join(""));
+    const read = (env, from) => both(env.has.slice(from).map(v => `t = (t * 3 + ${v.id}${v.t === "H" ? ".all" : ""}.count) % 997;\n`).join(""));
     function block(env, depth, count = 1 + rnd(3)) {
         const before = env.has.length, p = [], j = [];
         for (; count > 0; count--) { const s = stmt(env, depth); if (s) { p.push(s.p); j.push(s.j); } }
@@ -204,14 +227,24 @@ void Fill_#(out List<N_#> x, int n) { x = [N_# { v = n }]; }
 void FillKept_#(mut C_# c, out List<N_#> x, int n) { x = [N_# { v = n }]; c.g = x; }
 void Keep_#(mut C_# c, List<N_#> x) { c.g = x; }
 void Renew_#(mut List<N_#> x) { x = [N_# { v = 6 }]; }
-void Bump_#(mut N_# x, int n) { x.v += n; }`.split("\n").filter(l => all.includes(/ (\w+_#)\(/.exec(l)[1]));
+void Bump_#(mut N_# x, int n) { x.v += n; }
+void Step_#(mut int t, int n) { t += n * 2; }
+int HeldGrows_#(H_# h) { mut var own = h; own.all.Add(N_# { v = 7 }); return own.all.count; }`.split("\n").filter(l => all.includes(/ (\w+_#)\(/.exec(l)[1]));
+    const values = `int Push_#(mut List<N_#> x, int n) { x.Add(N_# { v = n }); return x.count; }
+List<N_#> Twice_#(List<N_#> x, int n) { mut var all = x; all.Add(N_# { v = n }); return all; }
+int Sum_#(List<N_#> x) { mut int n = 0; foreach (var one in x) n += one.v; return n; }
+int Both_#(List<N_#> x, mut List<N_#> y, int n) { y.Add(N_# { v = n }); return x.count * 5 + y.count; }
+int Far_#(mut World world, Entity to, List<N_#> x, int n) { world.Edit<C_#>(to, it) { it.f.Add(N_# { v = n }); } return x.count; }
+int Held_#(H_# h) { return h.all.count * 2 + h.n; }`.split("\n").filter(l => all.includes(/ (\w+_#)\(/.exec(l)[1])).map(l => l + "\n").join("");
     const purr = `struct N_# { int v; }
+struct H_# { List<N_#> all; int n; }
+const List<N_#> K_# = [N_# { v = 4 }, N_# { v = ${seed % 50} }];
 component C_#
 {
-List<N_#> f; List<N_#> g; List<List<N_#>> rows; int n;
+List<N_#> f = [N_# { v = 3 }, N_# { v = 5 }, N_# { v = 8 }]; List<N_#> g = [N_# { v = 2 }, N_# { v = 6 }]; List<List<N_#>> rows; List<int> seen; int n;
 }
 int Next_#(mut C_# c) { ${next.p}return c.n; }
-${called.map(l => l + "\n").join("")}${fns.map(f => f.p).join("")}event(Spawned) Go_#(mut C_# c)
+${called.map(l => l + "\n").join("")}${fns.map(f => f.p).join("")}event(Spawned) Go_#(mut C_# c${/Far_#/.test(all) ? ", mut World world" : ""})
 {
 mut int t = 1;
 ${start.p}${body.p}${shown.map(s => s.p).join("")}Said(#, "t", t);
@@ -219,7 +252,7 @@ ${start.p}${body.p}${shown.map(s => s.p).join("")}Said(#, "t", t);
 [Tick] system Ends_#(C_# c, Time time)
 {
 if (time.tick != 2) return;
-Said(#, "n", c.n);
+Said(#, "n", c.n + c.seen.count);
 mut int n = c.f.count;
 Said(#, "f", n);
 for (int i = 0; i < c.f.count; i++) { n = c.f[i].v; Said(#, "v", n); }
@@ -236,13 +269,16 @@ for (int i = 0; i < c.rows[k].count; i++) { n = c.rows[k][i].v; Said(#, "v", n);
 `;
     const script = `function Next(c) { ${next.j}return c.n; }
 const Look = x => x.count * 2, Back = x => x, Touch = (x, n) => x.add({ v: n }), Fill = n => new L([{ v: n }]), FillKept = (c, n) => (c.g = new L([{ v: n }]));
-${fns.map(f => f.j).join("")}const c = { f: new L([]), g: new L([]), rows: new L([]), n: 0 };
+const Push = (x, n) => { x.add({ v: n }); return x.count; }, Twice = (x, n) => { const all = x.copy(); all.add({ v: n }); return all; }, Sum = x => x.v.reduce((n, one) => n + one.v, 0), Held = h => h.all.count * 2 + h.n;
+const Both = (x, y, n) => { const before = x.count; y.add({ v: n }); return before * 5 + y.count; }, Far = (c, x, n) => { const before = x.count; c.f.add({ v: n }); return before; }, HeldGrows = h => { h.all.add({ v: 7 }); return h.all.count; };
+const K = new L([{ v: 4 }, { v: ${seed % 50} }]);
+${fns.map(f => f.j).join("")}const c = { f: new L([{ v: 3 }, { v: 5 }, { v: 8 }]), g: new L([{ v: 2 }, { v: 6 }]), rows: new L([]), seen: [], n: 0 };
 let t = 1;
 ${start.j}${body.j}${shown.map(s => s.j).join("")}said("t", t);
-said("n", c.n);
+said("n", c.n + c.seen.length);
 for (const [name, l] of [["f", c.f], ["g", c.g], ...c.rows.v.map(l => ["row", l])]) { said(name, l.count); for (const one of l.v) said("v", one.v); }
 `;
-    return mood && !risks ? {} : { purr: indented(purr.replaceAll("#", String(id))), script, risks };
+    return mood && !risks ? {} : { purr: indented(purr.replaceAll("#", String(id))), values: values.replaceAll("#", String(id)), script, risks };
 }
 
 function indented(text) {
@@ -291,11 +327,11 @@ function play(script, same = list => list) {
 const all = [];
 let turns = first; // Every way has its turn
 for (let seed = first; all.length < COUNT; seed++) {
-    const id = all.length + 1, mood = [0, 1, 1, 0, 1, 1, 1, 2][id % 8], { purr, script, risks } = make(seed, id, mood, WAYS[turns % WAYS.length]), said = script && play(script);
+    const id = all.length + 1, mood = [0, 1, 1, 0, 1, 1, 1, 2][id % 8], { purr, values, script, risks } = make(seed, id, mood, WAYS[turns % WAYS.length]), said = script && play(script);
     if (!said) continue;
     if (mood === 1 && script.includes("same(") && !/same\(x\d+\.copy/.test(script) && String(play(script, list => list.copy())) === String(said)) continue; // (Two lists would say the same)
     turns += mood === 1;
-    all.push({ id, seed, said, text: `// Seed ${seed}, ${risks} that may share\n${purr}` });
+    all.push({ id, seed, said, values, text: `// Seed ${seed}, ${risks} that may share\n${purr}` });
 }
 const checks = [];
 for (let i = 0; i < all.length; i += 25) checks.push(all.slice(i, i + 25)); // (A function of thousands of lines is slow to compile)
@@ -332,5 +368,7 @@ ${checks.map((part, i) => `void Checks${i}() given (mut AllSaid all)\n{\n${part.
 ${checks.map((_, i) => `    Checks${i}();`).join("\n")}
 }
 
-// plain values: ${all.map(p => "N_" + p.id).join(",")}
+// plain code:
+${all.map(p => p.values).join("")}
+// plain values: ${all.map(p => `N_${p.id},H_${p.id}`).join(",")}
 `);

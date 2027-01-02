@@ -55,6 +55,18 @@ public class Tiers : SimulatedIdentity
         stages = new[] { made, made }; // expect: PCS0534
     }
 
+    // One whose length is said goes where no array of any length does
+    [Simulate]
+    void Lanes()
+    {
+        total += Sum(lanes); // expect: PCS0015
+        total += (total > 3 ? lanes : costs)[0]; // expect: PCS0015
+        total += Kept()[1];
+        lanes = costs; // expect: PCS0015
+    }
+
+    int[] Kept() => lanes; // expect: PCS0015
+
     // An element changed through a parameter: the caller's, as in C# (the parameter is `mut`, the caller's own)
     static void Fill(int[] values)
     {

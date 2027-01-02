@@ -1,0 +1,69 @@
+// What a front end says of a `ref`, `mut purr_ref`: the place it's handed, whatever object comes to be there. A `mut` that the
+// code never puts another object in is the object it was handed. And a list that a line makes is no other list
+component Held { Gem gem; Gem other; Row row; List<int> nums; List<Gem> gems; }
+
+singleton Seen { int checks; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Held); }
+
+void Ref(mut purr_ref Gem p, mut Seen seen) given (mut Held held)
+{
+    held.gem = held.other;
+    if (p == held.other) seen.checks++;
+    p.n++;
+    if (held.other.n == 21) seen.checks++;
+    p = Gem { n = 5 };
+    if (held.gem.n == 5 && held.other.n == 21) seen.checks++;
+}
+
+void Mut(mut Gem p, mut Seen seen) given (mut Held held)
+{
+    held.gem = held.other;
+    p.n++;
+    if (p != held.other && p.n == 6 && held.other.n == 21) seen.checks++;
+}
+
+void OfRow(mut purr_ref Gem p, mut Seen seen) given (mut Held held)
+{
+    held.row = Row { gem = Gem { n = 60 } };
+    p.n++;
+    if (p.n == 8 && held.row.gem.n == 60) seen.checks++;
+}
+
+void Lists(mut purr_ref List<int> p, mut Seen seen) given (mut Held held)
+{
+    held.nums = [5, 6];
+    p.Add(7);
+    if (p.count == 3 && held.nums.count == 3) seen.checks++;
+}
+
+void Through(mut purr_ref Gem p, mut Seen seen) given (mut Held held)
+{
+    Ref(p, seen);
+    if (p == held.gem) seen.checks++;
+}
+
+system Places(mut Held held, mut Seen seen)
+{
+    if (held.gem.n != 0) return;
+    held.gem = Gem { n = 1 };
+    held.other = Gem { n = 20 };
+    Through(held.gem, seen);
+    Mut(held.gem, seen);
+    held.row = Row { gem = Gem { n = 7 } };
+    OfRow(held.row.gem, seen);
+    Lists(held.nums, seen);
+
+    held.gems = [held.gem];
+    if (held.gems.Copy() != held.gems && !(held.gems == held.gems.Copy())) seen.checks++;
+    var nums = held.nums;
+    if (held.nums.Copy() != held.nums.Copy() && held.nums == nums) seen.checks++;
+}
+
+struct Gem { int n; }
+struct Row { Gem gem; }
+
+// plain code:
+// plain values: Held,Seen,Main

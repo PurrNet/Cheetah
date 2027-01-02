@@ -196,6 +196,7 @@ public:
   `weapon is Sword sword`, `weapon as Sword` and `base.Hit()` work as in any C#. A generic class can't be read by simulated code.
 - **Null checks**: you can check whether the asset reference itself is set (`if (spec == null) return;`). An array field of a
   baked asset is never null: read `spec.tierMultipliers.Length` directly instead of checking `spec.tierMultipliers != null`.
+- **While you play**: change a value in an asset and save the project, and the running match has it a moment later.
 :::
 
 :::godot

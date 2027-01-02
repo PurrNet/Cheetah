@@ -1,7 +1,6 @@
 // A game of random programs over lists, maps and objects that are kept in several places, and what each has to end with.
 // The answers are JavaScript's: a program is run here too, on objects that every name shares, as C#, GDScript and
-// TypeScript mean it. The game (e2e/objects_random_test.c) holds each program to its answer, built with the types that have
-// to be in the store there (compiler/src/mentions.h) and with every type of object there.
+// TypeScript mean it. The game (e2e/objects_random_test.c) holds each program to its answer.
 //
 //   node compiler/tests/objects_random.mjs <game.purr> <seed>
 import { mkdirSync, writeFileSync } from "node:fs";

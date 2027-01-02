@@ -299,7 +299,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kept = FormLocal(e, "value");
                 if (aheadMade.Add(e))
-                    ahead.Add(KeptIn(kept, e, Expression(e)));
+                    ahead.Add((IsNulled(type) ? "mut " : "") + KeptIn(kept, e, Expression(e)));
                 return new PatternValue { Text = kept, Type = type, Prefab = prefab };
             }
             if (before == null)
@@ -421,6 +421,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case DeclarationPatternSyntax _ when model.GetTypeInfo(pattern.Expression).Type is ITypeSymbol own && (IsPlainValue(own) || IsCollection(own)):
                     break;
+                case ConstantPatternSyntax _ or TypePatternSyntax _ or DeclarationPatternSyntax _ or UnaryPatternSyntax _ when IsNulled(model.GetTypeInfo(pattern.Expression).Type): // (Lowerer.Nulls.cs)
+                    break;
                 case ConstantPatternSyntax constant when !MayBeNone(pattern.Expression) || IsNull(constant.Expression):
                 case DeclarationPatternSyntax _:
                 case TypePatternSyntax _:
@@ -428,19 +430,21 @@ namespace PurrNet.Cheetah.CSharp
                     return null;
             }
             // What it names is a local of its own (Designated), of a value: a list there is the place's own in C#
-            if (pattern.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().FirstOrDefault(d => !(model.GetDeclaredSymbol(d) is ILocalSymbol local && IsPlainValue(local.Type))) is SingleVariableDesignationSyntax named)
+            if (pattern.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().FirstOrDefault(d => !(model.GetDeclaredSymbol(d) is ILocalSymbol local && (IsPlainValue(local.Type) || IsNulled(local.Type)))) is SingleVariableDesignationSyntax named)
                 return RefuseAt(named, "PCS0149", $"`{named.Identifier.ValueText}` can't be declared inside this pattern. Test first, then declare it: `var {named.Identifier.ValueText} = ...;`");
             int tests = pattern.Pattern.DescendantNodesAndSelf().Count(n => n is ConstantPatternSyntax || n is RelationalPatternSyntax || n is RecursivePatternSyntax || n is SingleVariableDesignationSyntax);
             // (one that may be none is read twice: asked whether it's there, then compared)
             if (MayBeNone(pattern.Expression) && pattern.Pattern.DescendantNodesAndSelf().Any(n => n is RelationalPatternSyntax || n is ConstantPatternSyntax c && !IsNull(c.Expression)))
                 tests++;
+            else if (IsNulled(model.GetTypeInfo(pattern.Expression).Type) && pattern.Pattern.DescendantNodesAndSelf().Any(n => n is SingleVariableDesignationSyntax)) // (`Next() is Gem gem`)
+                tests++;
             PatternValue value;
             // `Next() is > 3 and < 9`: worked out once, in a local the test itself declares
             if (tests > 1 && !IsRepeatable(pattern.Expression) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { IsTupleType: false } once
-                && IsPlainValue(once))
+                && (IsPlainValue(once) || IsNulled(once)))
             {
                 value = new PatternValue { Text = ChainName("value", pattern), Type = once };
-                string kept = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + ", out " + TypeName(once, pattern) + " " + value.Text + ")";
+                string kept = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + (IsNulled(once) ? ", out mut " : ", out ") + TypeName(once, pattern) + " " + value.Text + ")";
                 return PatternTest(pattern.Pattern, value, null, "PCS0149") is string of ? AllOf(new[] { kept, of }) : "false";
             }
             if (tests > 1 && !IsRepeatable(pattern.Expression) && !(Strip(pattern.Expression) is TupleExpressionSyntax))
@@ -524,7 +528,7 @@ namespace PurrNet.Cheetah.CSharp
                 case UnaryPatternSyntax not:
                 {
                     if (not.Pattern is ConstantPatternSyntax unlike && value.Parts == null)
-                        return IsNull(unlike.Expression) && !IsText(value.Type) ? value.Text + " != " + value.None : ConstantTest(value, unlike.Expression, negated: true);
+                        return IsNull(unlike.Expression) && !IsText(value.Type) && NoneTag(value.Type) == null ? value.Text + " != " + value.None : ConstantTest(value, unlike.Expression, negated: true);
                     var inner = PatternTest(not.Pattern, value, designations, id);
                     return inner == null ? null : Negated(inner);
                 }
@@ -560,6 +564,8 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(constant, "PCS0117", "Test each part of the tuple: `case (0, 0):`.");
                 return null;
             }
+            if (IsNull(constant) && NoneTag(value.Type) is string tag)
+                return OperandText(value.Text) + "." + tag + (negated ? " != 0" : " == 0");
             if (IsNull(constant) && !IsText(value.Type))
                 return value.Text + (negated ? " != " : " == ") + value.None;
             // `case OreTile:`, a class that C# reads as a name
@@ -587,7 +593,7 @@ namespace PurrNet.Cheetah.CSharp
             if (value.Parts == null && IsAsset(type) && Same(type, value.Type))
                 return OperandText(value.Text) + " != default";
             if (Same(type, value.Type))
-                return "true";
+                return NoneTag(type) is string tag ? OperandText(value.Text) + "." + tag + " != 0" : "true";
             if (value.Type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Same(n.TypeArguments[0], type) && value.Parts == null)
                 return value.Text + " != null";
             RefuseAt(at, id, $"Testing whether a `{value.Type.ToDisplayString()}` is a `{type.ToDisplayString()}` isn't supported in simulated code. Store an enum and compare it instead.");
@@ -656,6 +662,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 tests.Add(value.Text + " != null");
                 value = new PatternValue { Text = value.Text + "!", Type = maybe.TypeArguments[0] };
+            }
+            else if (value.Parts == null && NoneTag(value.Type) is string tag)
+            {
+                tests.Add(OperandText(value.Text) + "." + tag + " != 0");
             }
             else if (value.Parts == null && IsAsset(value.Type))
             {

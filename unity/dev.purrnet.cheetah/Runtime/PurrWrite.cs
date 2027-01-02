@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Unity.Collections.LowLevel.Unsafe;
@@ -35,6 +36,25 @@ namespace PurrNet.Cheetah.Unity
         byte* packed;
         int packedCapacity;
         readonly PurrRunner runner;
+        internal static string Refused; // Why the last write isn't one the game can be given, until it's said
+
+        // Whether something in the value holds itself, which these bytes can't say: then there are none
+        internal bool Round { get; private set; }
+        string round; // What does, as C# writes its type
+
+        internal void GoesRound(Type type)
+        {
+            round = type.Name;
+            if (type.IsGenericType) round = round.Substring(0, round.IndexOf('`')) + "<" + string.Join(", ", System.Array.ConvertAll(type.GetGenericArguments(), of => of.Name)) + ">";
+            Round = true;
+            RoundIn(null);
+        }
+
+        // ...and the field or the command's value it is in: said by each on the way out, so what is kept is the one that was set
+        internal void RoundIn(string field)
+        {
+            Refused = $"a {round} in {(field == null ? "it" : $"`{field}`")} holds itself, or goes too deep. Set it in a [Simulate] method.";
+        }
 
         // What goes to Purr another way, after the value: Unity's objects for fields of their own, by their places in
         // the value
@@ -77,6 +97,8 @@ namespace PurrNet.Cheetah.Unity
             if (current != null) Buffer.MemoryCopy(current, value, valueCapacity, size);
             else if (size > 0) UnsafeUtility.MemClear(value, size);
             heldSize = entryCount = 0;
+            Round = false;
+            Refused = null;
             for (var i = 0; i < ObjectCount; i++) Objects[i] = null;
             ObjectCount = 0;
             Kept(value, size, schema, laid, 0);
@@ -91,6 +113,8 @@ namespace PurrNet.Cheetah.Unity
             valueSize = size;
             if (size > 0) UnsafeUtility.MemClear(value, size);
             heldSize = entryCount = 0;
+            Round = false;
+            Refused = null;
             for (var i = 0; i < ObjectCount; i++) Objects[i] = null;
             ObjectCount = 0;
             return value;
@@ -145,7 +169,7 @@ namespace PurrNet.Cheetah.Unity
                 head[1 + i * 2] = (uint)entries[i * 2];
                 head[2 + i * 2] = (uint)entries[i * 2 + 1];
             }
-            size = (uint)whole;
+            size = Round ? 0u : (uint)whole;
             return start;
         }
 
@@ -186,6 +210,14 @@ namespace PurrNet.Cheetah.Unity
             return new PurrText { handle = handle };
         }
 
+        // False where `one` is being written already, as it holds itself (or lies too deep): these bytes can't say that
+        internal bool Into(object one)
+        {
+            if (!Round && RuntimeHelpers.TryEnsureSufficientExecutionStack() && PurrAround.Here.Written.Add(one)) return true;
+            GoesRound(one.GetType());
+            return false;
+        }
+
         // A list of values laid out as Unity code has them
         public PurrList List<T>(List<T> items) where T : unmanaged
         {
@@ -200,12 +232,15 @@ namespace PurrNet.Cheetah.Unity
         public PurrList List<C, L>(List<C> items, Func<C, PurrLocalWriter, L> conv) where L : unmanaged
         {
             if (items == null || items.Count == 0) return default;
+            var again = PurrHoldsItself<C>.Is;
+            if (again && !Into(items)) return default;
             var handle = Reserve(items.Count * sizeof(L), out var at);
             for (var i = 0; i < items.Count; i++)
             {
                 var e = conv(items[i], this);
                 *(L*)HeldAt(at + i * sizeof(L)) = e;
             }
+            if (again) PurrAround.Here.Written.Remove(items);
             return new PurrList { handle = handle };
         }
 
@@ -268,6 +303,8 @@ namespace PurrNet.Cheetah.Unity
             where LK : unmanaged where LV : unmanaged
         {
             if (items == null || items.Count == 0) return default;
+            var again = PurrHoldsItself<CV>.Is;
+            if (again && !Into(items)) return default;
             var keys = (items.Count * sizeof(LK) + 7) & ~7;
             var handle = Reserve(8 + keys + items.Count * sizeof(LV), out var at);
             *(uint*)HeldAt(at) = (uint)items.Count;
@@ -280,6 +317,7 @@ namespace PurrNet.Cheetah.Unity
                 *(LV*)HeldAt(at + 8 + keys + i * sizeof(LV)) = v;
                 i++;
             }
+            if (again) PurrAround.Here.Written.Remove(items);
             return new PurrMap { handle = handle };
         }
 
@@ -312,6 +350,21 @@ namespace PurrNet.Cheetah.Unity
     // lambda that takes nothing from around it is (C# makes it once).
     public static class PurrSame
     {
+        [ThreadStatic] static int within;
+
+        // Two of what can hold itself: false where they are being compared already, or were, or lie deeper than a compare goes
+        static bool Into(object a, object b)
+        {
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack() || !PurrAround.Here.Compared.Add((a, b))) return false;
+            within++;
+            return true;
+        }
+
+        static void Out()
+        {
+            if (--within == 0) PurrAround.Here.Compared.Clear();
+        }
+
         public static bool Text(string a, string b)
         {
             return string.IsNullOrEmpty(a) ? string.IsNullOrEmpty(b) : string.Equals(a, b, StringComparison.Ordinal);
@@ -321,11 +374,13 @@ namespace PurrNet.Cheetah.Unity
         {
             var count = a?.Count ?? 0;
             if (count != (b?.Count ?? 0)) return false;
-            for (var i = 0; i < count; i++)
-            {
-                if (!same(a[i], b[i])) return false;
-            }
-            return true;
+            if (count == 0 || ReferenceEquals(a, b)) return true;
+            var again = PurrHoldsItself<T>.Is;
+            if (again && !Into(a, b)) return true;
+            var are = true;
+            for (var i = 0; are && i < count; i++) are = same(a[i], b[i]);
+            if (again) Out();
+            return are;
         }
 
         public static bool Set<T>(HashSet<T> a, HashSet<T> b)
@@ -344,12 +399,17 @@ namespace PurrNet.Cheetah.Unity
         {
             var count = a?.Count ?? 0;
             if (count != (b?.Count ?? 0)) return false;
-            if (count == 0) return true;
+            if (count == 0 || ReferenceEquals(a, b)) return true;
+            var again = PurrHoldsItself<V>.Is;
+            if (again && !Into(a, b)) return true;
+            var are = true;
             foreach (var pair in a)
             {
-                if (!b.TryGetValue(pair.Key, out var other) || !same(pair.Value, other)) return false;
+                are = b.TryGetValue(pair.Key, out var other) && same(pair.Value, other);
+                if (!are) break;
             }
-            return true;
+            if (again) Out();
+            return are;
         }
 
         public static bool Array<T>(T[] a, T[] b, Func<T, T, bool> same)

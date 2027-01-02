@@ -326,7 +326,7 @@ uint32_t purr_packet_diff(const purr_layout *layout, const purr_shapes *shapes, 
     diff_out d = {out, capacity, 0, max, 0, a_name ? a_name : "a", b_name ? b_name : "b"};
     if (out && capacity) out[0] = '\0';
     if (!layout || !a || !b) return 0;
-    const purr_inspect_source of_a = {layout, shapes, a, a_size}, of_b = {layout, shapes, b, b_size};
+    const purr_inspect_source of_a = {layout, shapes, a, a_size, NULL}, of_b = {layout, shapes, b, b_size, NULL};
     diff_entity *in_a = NULL, *in_b = NULL;
     const uint32_t a_count = entities_of(a, a_size, &in_a), b_count = entities_of(b, b_size, &in_b);
     for (uint32_t i = 0; i < a_count; i++) {

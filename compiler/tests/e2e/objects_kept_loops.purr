@@ -48,7 +48,7 @@ local singleton Ui
     List<int> list;
     Map<int, int> map;
     int[2] two;
-    int[38] sums;
+    int[39] sums;
     Box? none;   // There's never one
 }
 
@@ -454,6 +454,20 @@ int Turns(Box r, bool go) fails Why
 scene Main { }
 
 // ...as what's written where there's nothing to write it to, which outside of a loop says it too
+[After(Keep)] view CountsIn(mut Ui ui)
+{
+    if (ui.kept is Box r)
+    {
+        mut int sum = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            if (ui.go) sum += r.list.count;
+            if (ui.rounds > 100) sum += r.list[i];
+        }
+        ui.sums[38] = sum;
+    }
+}
+
 [After(Keep)] view Writes(mut Ui ui)
 {
     if (ui.kept is Box r)

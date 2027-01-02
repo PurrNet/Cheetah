@@ -1,0 +1,23 @@
+// The first look at another entity's local fields makes the lists they start with, which can move the others: a name for an
+// element of a list, which finds the list again after
+component Box { local List<List<int>> rows; local List<List<int>> more; local List<int> last; local int seen; }
+
+local singleton Seen { int right; int moved; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { for (int i = 0; i < 40; i++) Spawn(Box); }
+
+view Loop(mut Box box, mut Seen seen, query (Box other) all)
+{
+    box.rows = [[1, 2, 3]];
+    box.seen = 0;
+    foreach (purr_ref var row in box.rows) {
+        foreach (var one in all) {
+            box.seen += one.other.last.count + row.count;
+            if (row[2] != 3) seen.moved++;
+        }
+    }
+    if (box.seen != 120) seen.moved++;
+    seen.right++;
+}

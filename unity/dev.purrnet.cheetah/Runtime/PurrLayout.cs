@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Scripting;
@@ -218,6 +219,21 @@ namespace PurrNet.Cheetah.Unity
         // Where nothing reads it: what it holds emptied, a reference kept
         internal abstract void Clear(byte* value);
 
+        // Each of `held`, a value's: an object that is in two of them is one object
+        internal static void ReadAll(PurrHeld[] held, byte* value, byte* bytes, uint stride, PurrPacket packet, PurrRunner runner)
+        {
+            if (held.Length == 0) return;
+            var around = PurrAround.Open();
+            try
+            {
+                foreach (var h in held) h.Read(value, bytes, stride, packet, runner);
+            }
+            finally
+            {
+                around?.Close();
+            }
+        }
+
         // What reads `cs` (a field's C# type) from what the match has there, the schema's shape `shape`, or null for one it
         // can't
         internal static PurrHeld Make(Type cs, PurrSchema schema, int shape)
@@ -251,6 +267,7 @@ namespace PurrNet.Cheetah.Unity
         {
             if (From < 0 || (uint)(From + codec.Size) > stride) return;
             codec.Write(UnsafeUtility.As<byte, F>(ref *(value + To)), into + From, writer, Top ? From : -1);
+            if (writer.Round) writer.RoundIn(Name);
         }
 
         internal override bool Same(byte* a, byte* b)
@@ -294,6 +311,8 @@ namespace PurrNet.Cheetah.Unity
         // kept one is to see the match in it. An array and an object are left alone, and Read makes others: another object
         // may have them too (`static readonly Calm Rest`)
         internal virtual F Mine(F had, F kept) => had;
+        // What Read gives back for what's at `at`, before it's filled: `had`, or another where it can't be that
+        internal virtual F Begin(byte* at, PurrPacket packet, F had) => had;
         internal override void WriteAny(object value, byte* at, PurrLocalWriter writer) => Write((F)value, at, writer, -1);
     }
 
@@ -303,22 +322,52 @@ namespace PurrNet.Cheetah.Unity
         // nothing does
         internal static object Make(Type cs, PurrSchema schema, int index)
         {
-            // A struct holding a list of itself would make its codec without end: that deep, none
             var shape = schema?.Shape(index);
-            if (shape == null || depth > 16) return null;
-            depth++;
+            if (shape == null) return null;
+            var place = Holds(cs, schema, shape);
+            if (place < 0) return Sized(Made(cs, schema, shape), shape);
+            making ??= new List<(Type, int, PurrCodec)>();
+            for (var i = 0; i < making.Count; i++)
+            {
+                if (making[i].Item1 != cs || making[i].Item2 != index) continue;
+                // One that can hold itself (the class Node's list of Nodes), met in what it holds: itself, which is still being made
+                var again = making[i].Item3 ?? (PurrCodec)Activator.CreateInstance(typeof(PurrAgainCodec<>).MakeGenericType(cs), place, (int)shape.size);
+                making[i] = (cs, index, again);
+                return again;
+            }
+            // (an object with its own kind in it is kept by what it holds itself through: it can be in two places of a value)
+            making.Add((cs, index, IsOne(shape) ? (PurrCodec)Activator.CreateInstance(typeof(PurrAgainCodec<>).MakeGenericType(cs), place, (int)shape.size) : null));
             try
             {
-                var made = Made(cs, schema, shape);
-                return made != null && SizeOf(made) == shape.size ? made : null;
+                var made = Sized(Made(cs, schema, shape), shape);
+                var again = making[making.Count - 1].Item3;
+                if (made == null || again == null) return made;
+                ((IPurrAgain)again).Is(made);
+                return again;
             }
             finally
             {
-                depth--;
+                making.RemoveAt(making.Count - 1);
             }
         }
 
-        [ThreadStatic] static int depth;
+        // What is being made, each by its type and the schema's shape, and itself where that was asked for meanwhile
+        [ThreadStatic] static List<(Type, int, PurrCodec)> making;
+
+        // One object of a class with its own kind in it, or null: a list of none or one in the match's bytes
+        internal static bool IsOne(PurrSchemaShape shape) => shape.kind == "list" && shape.count == 1;
+
+        static object Sized(object made, PurrSchemaShape shape) => made != null && SizeOf(made) == shape.size ? made : null;
+
+        // Where the packet's handle is in what's kept of a list, a map, or one of .NET's whose items the match has as a list:
+        // whatever holds itself does through one of these. -1 for anything else
+        static int Holds(Type cs, PurrSchema schema, PurrSchemaShape shape)
+        {
+            if (cs.IsValueType) return -1;
+            if (shape.kind == "list" || shape.kind == "map") return 0;
+            if (shape.kind != "struct" || !PurrObjects.HasItems(cs)) return -1;
+            return schema.Type(shape.@ref)?.Field("items") is PurrSchemaField items ? (int)items.offset : -1;
+        }
 
         // What reads a field of a C# type that Purr keeps as an entity: the object showing it (PurrReferences, whose
         // assembly has the API's types). Null with none, and for a type that names no entity
@@ -354,6 +403,11 @@ namespace PurrNet.Cheetah.Unity
                 case "text": return cs == typeof(string) ? new PurrTextCodec() : null;
                 case "player": return cs == typeof(PlayerID) ? new PurrPlayerCodec() : Plain(cs, shape);
                 case "char": return cs == typeof(char) ? new PurrCharCodec() : Plain(cs, shape);
+                case "list" when IsOne(shape):
+                {
+                    var inner = cs.IsValueType ? null : Make(cs, schema, shape.item);
+                    return inner != null ? Of(typeof(PurrOneCodec<>), cs, inner) : null;
+                }
                 case "list":
                 {
                     // An array is one too, copied whole where its elements' bytes are the match's as they are
@@ -565,7 +619,7 @@ namespace PurrNet.Cheetah.Unity
                 }
                 if (copies != null) PurrLayout.Copy(copies, at, (uint)Size, into, runner);
                 else if (Size == csSize) UnsafeUtility.MemCpy(into, at, Size);
-                foreach (var h in held) h.Read(into, at, (uint)Size, packet, runner);
+                PurrHeld.ReadAll(held, into, at, (uint)Size, packet, runner);
             }
             return value;
         }
@@ -623,6 +677,206 @@ namespace PurrNet.Cheetah.Unity
         }
     }
 
+    // What can hold itself: the class Node's List<Node>, or a Dictionary, an array or a Queue of what has one again, and a Node
+    // with a Node in it. The match says each such once in a value and names its place from then on, so that is one object here
+    // too, and each is filled after the one that holds it, however far they go
+    internal interface IPurrAgain
+    {
+        void Is(object made);
+        unsafe void Fill(object value, byte* at, PurrPacket packet, PurrRunner runner);
+        bool SameAs(object a, object b);
+    }
+
+    internal sealed unsafe class PurrAgainCodec<F> : PurrCodec<F>, IPurrAgain where F : class
+    {
+        PurrCodec<F> inner; // What reads one, and this again for those in it
+        readonly int place; // Where the packet's handle is
+
+        [Preserve]
+        public PurrAgainCodec(int place, int size)
+        {
+            this.place = place;
+            Size = size;
+        }
+
+        void IPurrAgain.Is(object made) => inner = (PurrCodec<F>)made;
+        void IPurrAgain.Fill(object value, byte* at, PurrPacket packet, PurrRunner runner) => inner.Read(at, packet, runner, (F)value);
+        bool IPurrAgain.SameAs(object a, object b) => inner.Same((F)a, (F)b);
+
+        internal override F Read(byte* at, PurrPacket packet, PurrRunner runner, F had)
+        {
+            if (at == null || packet == null) return inner.Read(at, packet, runner, had);
+            var all = PurrAround.Here;
+            var handle = *(uint*)(at + place) & ~PurrPacket.Again;
+            if (handle != 0 && all.Read.TryGetValue(handle, out var known) && known is F it) return it;
+            // (what had it by another name was given it in this read already, and isn't emptied)
+            var value = inner.Begin(at, packet, had != null && all.Given.Contains(had) ? null : had);
+            if (value == null) return null;
+            all.Fill(this, handle, (IntPtr)at, value, packet, runner);
+            return value;
+        }
+
+        internal override F Mine(F had, F kept) => inner.Mine(had, kept);
+
+        internal override void Write(in F value, byte* at, PurrLocalWriter writer, int offset)
+        {
+            if (value != null && !writer.Into(value))
+            {
+                UnsafeUtility.MemClear(at, Size);
+                return;
+            }
+            try
+            {
+                inner.Write(value, at, writer, offset);
+            }
+            finally
+            {
+                if (value != null) PurrAround.Here.Written.Remove(value);
+            }
+        }
+
+        // Two that are being compared already are the same, as far as they are compared there
+        internal override bool Same(in F a, in F b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return inner.Same(a, b);
+            var all = PurrAround.Here;
+            if (!all.Compared.Add((a, b))) return true;
+            all.ToCompare.Add((this, a, b));
+            if (all.ToCompare.Count > 1) return true;
+            try
+            {
+                for (var i = 0; i < all.ToCompare.Count; i++)
+                {
+                    var (by, one, two) = all.ToCompare[i];
+                    if (!by.SameAs(one, two)) return false;
+                }
+                return true;
+            }
+            finally
+            {
+                all.ToCompare.Clear();
+                all.Compared.Clear();
+            }
+        }
+    }
+
+    // What one read, write or compare of such has come by so far, each object by itself and not by what it holds
+    internal sealed class PurrAround : IEqualityComparer<object>, IEqualityComparer<(object, object)>
+    {
+        [ThreadStatic] static PurrAround here;
+        internal static PurrAround Here => here ??= new PurrAround();
+
+        internal readonly Dictionary<uint, object> Read = new Dictionary<uint, object>(); // By its place in the packet
+        internal readonly HashSet<object> Given, Written;
+        internal readonly List<(IPurrAgain, IntPtr, object)> Next = new List<(IPurrAgain, IntPtr, object)>(); // Still to be filled
+        internal readonly HashSet<(object, object)> Compared;
+        internal readonly List<(IPurrAgain, object, object)> ToCompare = new List<(IPurrAgain, object, object)>();
+
+        // Whether a game read here has a class with its own kind in it: the match says each such object once in all its
+        // component has, and not in each field
+        internal static bool Wide;
+        int open;
+
+        // Until Close, what was read stays known: around the fields of one component. Null where there's nothing to keep
+        internal static PurrAround Open()
+        {
+            if (!Wide) return null;
+            Here.open++;
+            return here;
+        }
+
+        internal void Close()
+        {
+            if (--open == 0) Forget();
+        }
+
+        void Forget()
+        {
+            Read.Clear();
+            Given.Clear();
+        }
+
+        // `value`, what the packet has at `handle`, filled by `by` after what holds it is
+        internal unsafe void Fill(IPurrAgain by, uint handle, IntPtr at, object value, PurrPacket packet, PurrRunner runner)
+        {
+            Given.Add(value);
+            if (handle != 0) Read[handle] = value;
+            Next.Add((by, at, value));
+            if (Next.Count > 1) return;
+            try
+            {
+                for (var i = 0; i < Next.Count; i++)
+                {
+                    var (next, from, one) = Next[i];
+                    next.Fill(one, (byte*)from, packet, runner);
+                }
+            }
+            finally
+            {
+                Next.Clear();
+                if (open == 0) Forget();
+            }
+        }
+
+        PurrAround()
+        {
+            Given = new HashSet<object>(this);
+            Written = new HashSet<object>(this);
+            Compared = new HashSet<(object, object)>(this);
+        }
+
+        bool IEqualityComparer<object>.Equals(object a, object b) => ReferenceEquals(a, b);
+        int IEqualityComparer<object>.GetHashCode(object one) => RuntimeHelpers.GetHashCode(one);
+        bool IEqualityComparer<(object, object)>.Equals((object, object) a, (object, object) b) => ReferenceEquals(a.Item1, b.Item1) && ReferenceEquals(a.Item2, b.Item2);
+        int IEqualityComparer<(object, object)>.GetHashCode((object, object) two) => unchecked(RuntimeHelpers.GetHashCode(two.Item1) * 31 + RuntimeHelpers.GetHashCode(two.Item2));
+    }
+
+    // An object of a class with its own kind in it, or null: a list of none or one in the match's bytes (PurrCodecs.IsOne)
+    internal sealed unsafe class PurrOneCodec<F> : PurrCodec<F> where F : class
+    {
+        readonly PurrCodec<F> inner;
+
+        [Preserve]
+        public PurrOneCodec(PurrCodec<F> inner)
+        {
+            this.inner = inner;
+            Size = 8;
+        }
+
+        byte* At(byte* at, PurrPacket packet)
+        {
+            var count = 0;
+            var one = packet != null && at != null ? (byte*)packet.List(*(uint*)at, (uint)inner.Size, out count) : null;
+            return count > 0 ? one : null;
+        }
+
+        internal override F Read(byte* at, PurrPacket packet, PurrRunner runner, F had) => inner.Read(At(at, packet), packet, runner, had);
+
+        internal override F Begin(byte* at, PurrPacket packet, F had)
+        {
+            var one = At(at, packet);
+            return one != null ? inner.Begin(one, packet, had) : null;
+        }
+
+        internal override F Mine(F had, F kept) => inner.Mine(had, kept);
+
+        internal override void Write(in F value, byte* at, PurrLocalWriter writer, int offset)
+        {
+            *(ulong*)at = 0;
+            var each = inner.Size;
+            if (value == null || each > 4096) return; // An element bigger than any Purr makes a list of
+            var handle = writer.Reserve(each, out var place);
+            var one = stackalloc byte[each];
+            for (var b = 0; b < each; b++) one[b] = 0;
+            inner.Write(value, one, writer, -1);
+            UnsafeUtility.MemCpy(writer.HeldAt(place), one, each);
+            *(uint*)at = handle;
+        }
+
+        internal override bool Same(in F a, in F b) => inner.Same(a, b);
+    }
+
     // A list: its elements side by side, each `inner.Size` bytes
     internal sealed unsafe class PurrListCodec<E> : PurrCodec<List<E>>
     {
@@ -649,6 +903,8 @@ namespace PurrNet.Cheetah.Unity
             if (list.Count > count) list.RemoveRange(count, list.Count - count);
             return list;
         }
+
+        internal override List<E> Begin(byte* at, PurrPacket packet, List<E> had) => had ?? new List<E>();
 
         internal override List<E> Mine(List<E> had, List<E> kept)
         {
@@ -696,6 +952,12 @@ namespace PurrNet.Cheetah.Unity
         {
             this.inner = inner;
             Size = 8;
+        }
+
+        internal override E[] Begin(byte* at, PurrPacket packet, E[] had)
+        {
+            packet.List(((PurrText*)at)->handle, (uint)inner.Size, out var count);
+            return had != null && had.Length == count ? had : new E[count];
         }
 
         internal override E[] Read(byte* at, PurrPacket packet, PurrRunner runner, E[] had)
@@ -1016,6 +1278,8 @@ namespace PurrNet.Cheetah.Unity
             return map;
         }
 
+        internal override Dictionary<K, V> Begin(byte* at, PurrPacket packet, Dictionary<K, V> had) => had ?? new Dictionary<K, V>();
+
         internal override Dictionary<K, V> Mine(Dictionary<K, V> had, Dictionary<K, V> kept)
         {
             if (!ReferenceEquals(had, kept)) had?.Clear();
@@ -1231,7 +1495,7 @@ namespace PurrNet.Cheetah.Unity
             if (shape.kind == "optional") return Unlike(Nullable.GetUnderlyingType(cs) ?? cs, schema, shape.item, depth + 1);
             if (shape.kind == "list")
             {
-                return cs.IsArray ? Unlike(cs.GetElementType(), schema, shape.item, depth + 1)
+                return PurrCodecs.IsOne(shape) ? null : cs.IsArray ? Unlike(cs.GetElementType(), schema, shape.item, depth + 1)
                     : cs.IsGenericType ? Unlike(cs.GetGenericArguments()[0], schema, shape.item, depth + 1) : null;
             }
             if (shape.kind != "struct" || !cs.IsValueType || cs.IsPrimitive || cs.IsEnum || PurrCodecs.Own.ContainsKey(cs)) return null;
@@ -1415,7 +1679,7 @@ namespace PurrNet.Cheetah.Unity
                     return value;
                 }
                 PurrLayout.Copy(localCopies, bytes, stride, into, runner);
-                foreach (var h in localHeld) h.Read(into, bytes, stride, packet, runner);
+                PurrHeld.ReadAll(localHeld, into, bytes, stride, packet, runner);
             }
             return value;
         }
@@ -1483,7 +1747,12 @@ namespace PurrNet.Cheetah.Unity
         static T ReadHeld(byte* bytes, uint stride, PurrPacket packet, PurrRunner runner, T had)
         {
             T value = default;
-            if (registered != null) return registered(bytes, packet, runner, had);
+            if (registered != null)
+            {
+                var around = PurrAround.Open();
+                try { return registered(bytes, packet, runner, had); }
+                finally { around?.Close(); }
+            }
             if (copies == null && !Unmanaged) return value;
             if (Fills) value = had;
             ref var start = ref UnsafeUtility.As<T, byte>(ref value);
@@ -1491,7 +1760,7 @@ namespace PurrNet.Cheetah.Unity
             {
                 if (copies != null) PurrLayout.Copy(copies, bytes, stride, into, runner);
                 else if (stride == (uint)Size) UnsafeUtility.MemCpy(into, bytes, Size);
-                foreach (var h in held) h.Read(into, bytes, stride, packet, runner);
+                PurrHeld.ReadAll(held, into, bytes, stride, packet, runner);
             }
             return value;
         }

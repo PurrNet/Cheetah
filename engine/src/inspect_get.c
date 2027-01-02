@@ -276,8 +276,8 @@ static void answer(asked *a, const purr_inspect_source *s, const purr_entity *en
         else put(w, "null");
     } else {
         const char *between = "";
-        if (own) purr_inspect_fields(w, s, (int32_t)a->type, own, &between, 0);
-        if (ours) purr_inspect_fields(w, part_source, a->part, ours, &between, 0);
+        if (own) purr_inspect_fields(w, s, (int32_t)a->type, own, &between);
+        if (ours) purr_inspect_fields(w, part_source, a->part, ours, &between);
     }
     put(w, "}}\n");
     a->lines++;
@@ -363,7 +363,7 @@ bool purr_inspect_get(const purr_layout *layout, const purr_shapes *shapes, cons
         put(out, "%s is the match's, and this machine isn't in a match now; ask again some frames later", short_name(layout->types[a.type].name));
         return false;
     }
-    const purr_inspect_source of_match = {layout, shapes, match->bytes, match->size}, of_local = {layout, shapes, local->bytes, local->size};
+    const purr_inspect_source of_match = {layout, shapes, match->bytes, match->size, NULL}, of_local = {layout, shapes, local->bytes, local->size, NULL};
     answer_from(&a, &of_match, &of_local, false);
     answer_from(&a, &of_local, &of_local, true);
     if (!a.lines) put(out, "purr: get {%s\"type\":\"%s\",\"count\":0}\n", a.head, layout->types[a.type].name);

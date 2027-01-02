@@ -568,6 +568,16 @@ namespace PurrNet.Cheetah.CSharp
             List<string> lines = new List<string>(), first = new List<string>();
             var one = fe as ForEachStatementSyntax;
             string wanted = one?.Identifier.ValueText ?? each;
+            if (begins == null && IsNamedEach(one)) // (Lowerer.Sharing.cs)
+            {
+                var named = model.GetDeclaredSymbol(one);
+                string read = wanted = FreshName(fe, named.Name + "Each");
+                begins = inside =>
+                {
+                    Line(inside, "mut var " + named.Name + " = " + (renamed.TryGetValue(named, out var element) ? element : read) + ";");
+                    renamed[named] = named.Name;
+                };
+            }
             // A list the code asks for (the loop's body may change what the chain reads), and a sorted chain, are a
             // list first, which the loop then goes through
             bool sorted = chain.Steps.Any(step => IsOrder(StepName(step, model)));
@@ -1167,7 +1177,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "Contains":
                 {
                     string sought = ChainName("sought", at);
-                    before.Add("var " + sought + " = " + Expression(endCall.ArgumentList.Arguments[0].Expression) + ";");
+                    before.Add(KeptIn(sought, endCall.ArgumentList.Arguments[0].Expression, Expression(endCall.ArgumentList.Arguments[0].Expression)));
                     before.Add("mut bool " + into + " = false;");
                     Found(lines, element.Operand + " == " + sought, into + " = true;");
                     break;
@@ -1298,7 +1308,7 @@ namespace PurrNet.Cheetah.CSharp
                         if (!SortLines(after, into, elementType, sorts, (step, side) => SortSide(chain, step, StepParameter(step), side), at))
                             return null;
                     }
-                    if (!quietList)
+                    if (!quietList && !(SayCopies && IsLoopedCopy(at, chain.Source)))
                         Report(endCall ?? order ?? at, "PCS0916", order != null
                             ? $"{Shown(order)} builds and sorts a list each time this line runs. If you only need the first item, use {(order is InvocationExpressionSyntax ? $"`.{StepName(order, model)}(...).First()`" : "`(from ... orderby ... select ...).First()`")}."
                             : endCall == null

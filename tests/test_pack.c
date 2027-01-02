@@ -15,7 +15,7 @@
 #include "purr_test.h"
 
 // Grid2<Color>, as purrc shapes it: cells of 16 bytes, chunks of 32 by 32.
-static const purr_grid_shape color_shape = {16u, 2u, {5u, 5u, 0u}};
+static const purr_grid_shape color_shape = {16u, 2u, {5u, 5u, 0u}, NULL};
 
 static uint32_t hash_key(const void *key)
 {

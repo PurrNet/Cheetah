@@ -187,8 +187,8 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var target in Writes(scope))
                 yield return (Writing(target), target, !IsHanded(target));
             foreach (var call in scope.Under<InvocationExpressionSyntax>())
-                if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && Changes(method, on.Expression))
-                    yield return (call, on.Expression, false);
+                if (CalledWithin(call) is ExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && Changes(method, on))
+                    yield return (call, on, false);
         }
 
         // A value kept in `Of`, or `Level` elements into it: `rows[0]` is one into `rows`.
@@ -696,7 +696,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 // `(open ? rows : others).Add(1);`, and `(open ? slots : others)[1].Fill(5);` of an array's own struct
                 bool shared = IsShared(method.ContainingType);
-                if ((shared || Chain(on.Expression).OfType<ElementAccessExpressionSyntax>().All(element => IsArray(element.Expression)))
+                if (!SayCopies && (shared || Chain(on.Expression).OfType<ElementAccessExpressionSyntax>().All(element => IsArray(element.Expression)))
                     && MadeWith(on.Expression, element: shared) is ExpressionSyntax there && IsMadeThere(there))
                 {
                     CopyChangedAt(call, there);
@@ -706,7 +706,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (shared && !RunsInPlace(method))
                     continue;
                 // `Rows()[0].Add(1);`
-                if (Strip(on.Expression) is ElementAccessExpressionSyntax && Chain(on.Expression).Last() is InvocationExpressionSyntax gives && Chain(on.Expression).All(part => part == gives || part is ElementAccessExpressionSyntax)
+                if (!SayCopies && Strip(on.Expression) is ElementAccessExpressionSyntax && Chain(on.Expression).Last() is InvocationExpressionSyntax gives && Chain(on.Expression).All(part => part == gives || part is ElementAccessExpressionSyntax)
                     && model.GetSymbolInfo(gives).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } })
                 {
                     RefuseAt(call, "PCS0403", $"`{gives}` gives a copy, so this change is lost. " + (HandsBack(gives) is ExpressionSyntax whole ? $"Change `{whole}` itself." : $"Store it first, and use that: `var rows = {gives};`"));
@@ -716,7 +716,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var type = model.GetTypeInfo(part).Type;
                     if (Strip(part) is InvocationExpressionSyntax made && model.GetSymbolInfo(made).Symbol is IMethodSymbol by && by.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(by)
-                        && (IsShared(type) || type is { TypeKind: TypeKind.Struct }))
+                        && (IsShared(type) && !SayCopies || type is { TypeKind: TypeKind.Struct }))
                     {
                         string name = FormLocal(call, "copy");
                         string rest = on.Expression.ToString().Substring(Math.Min(on.Expression.ToString().Length, part.ToString().Length));
@@ -742,6 +742,9 @@ namespace PurrNet.Cheetah.CSharp
                         break;
                 }
             }
+            // (What a line picks and what a method hands back is the object itself then: Lowerer.Sharing.cs)
+            if (SayCopies)
+                return;
             // `Rows()[0] = 1;`, `(open ? rows : others)[i]++;`
             foreach (var place in Writes(body))
                 if (MadeWith(place, element: false) is ExpressionSyntax made)

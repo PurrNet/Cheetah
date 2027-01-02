@@ -30,6 +30,7 @@ singleton Order
     string said;
     Prefab<Enemy> other; // The one of the two the order isn't, from a `?:` of names
     int number;          // ...and its number: its place among the game's prefabs, from 1
+    int picked;          // ...and names that functions of one name, and a generic one, are handed
 }
 local singleton UI
 {
@@ -68,6 +69,10 @@ command(Prefab<Enemy> what, Prefab any = default) Choose(mut Order order, Player
     order.history.Add(what);
 }
 
+int Number(Prefab<Enemy> of) { return int(of); }
+int Number(int of) { return of * -1000; }
+T Beside<T>(T of, Prefab<Enemy> what) { return what == default ? default : of; }
+
 view Submit(mut UI ui)
 {
     if (!ui.send) return;
@@ -94,4 +99,5 @@ system Make(mut Order order, World world)
     order.said = $"{order.what} and {order.any}";
     order.other = order.what == Wolf ? Bear : order.what == Bear ? Wolf : default;
     order.number = int(order.other);
+    order.picked = Number(Bear) * 100 + Number(order.what == Wolf ? Bear : order.what) * 10 + Beside(7, Wolf);
 }

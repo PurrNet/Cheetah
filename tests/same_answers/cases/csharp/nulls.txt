@@ -1,0 +1,497 @@
+`null` of a class of the game's own: no object in a field, a local, a list, an array or a map; tests for it, `?.`, `??` and
+`??=`; and what two names of one object say when one of them is given `null`. Today's form stores an object by value, so that
+it refuses most of these. Where objects are shared (`--shared yes`) each is C#'s own answer.
+
+### NullTest: refused PCS0534
+public class GemTest { public int hp; public int more = 3; }
+public class It
+{
+    List<GemTest> rows = new List<GemTest> { new GemTest { hp = 5 }, new GemTest { hp = 6 } }; GemTest held; GemTest worn;
+    void Run()
+    {
+        Say($"{(held == null ? 1 : 0)} {(worn != null ? 1 : 0)} {(held == worn ? 1 : 0)}");
+        held = rows[1]; Say($"{(held == null ? 1 : 0)} {(null != held ? 1 : 0)} {held.hp} {held.more}");
+        worn = held; worn.hp++; Say($"{rows[1].hp} {(held == worn ? 1 : 0)}");
+        held = null; Say($"{(held == null ? 1 : 0)} {(worn == null ? 1 : 0)} {worn.hp}");
+        worn = default; Say($"{(worn is null ? 1 : 0)} {(worn is not null ? 1 : 0)}");
+    }
+}
+
+### NullBest
+public class GemBest { public int hp; }
+public class It
+{
+    List<GemBest> rows = new List<GemBest> { new GemBest { hp = 5 }, new GemBest { hp = 6 }, new GemBest { hp = 2 } };
+    GemBest Best(int over) { GemBest best = null; foreach (var g in rows) if (g.hp > over && (best == null || g.hp > best.hp)) best = g; return best; }
+    void Run()
+    {
+        var b = Best(3); if (b != null) b.hp = 20; Say($"{rows[1].hp}");
+        var none = Best(100); if (none == null) Say($"none"); else Say($"some");
+        if (Best(4) != null && Best(4).hp > 10) Say($"big");
+        GemBest last = null; for (int i = 0; i < rows.Count; i++) if (rows[i].hp > 2) last = rows[i]; last.hp = 77; Say($"{rows[0].hp} {rows[1].hp}");
+        var pick = rows.Count > 5 ? rows[0] : null; Say($"{(pick == null ? 1 : 0)}"); pick = rows[2]; pick.hp++; Say($"{rows[2].hp}");
+    }
+}
+
+### NullFound: refused PCS0536
+public class GemFound { public int id; public int hp; }
+public class It
+{
+    List<GemFound> rows = new List<GemFound> { new GemFound { id = 1, hp = 5 }, new GemFound { id = 2, hp = 6 } };
+    GemFound Of(int id) => rows.Find(g => g.id == id);
+    GemFound First(int id) { return rows.FirstOrDefault(g => g.id == id); }
+    void Run()
+    {
+        var a = Of(2); a.hp++; Say($"{rows[1].hp}"); Say($"{(Of(9) == null ? 1 : 0)} {(First(9) == null ? 1 : 0)} {(First(1) != null ? 1 : 0)}");
+        var f = rows.Find(g => g.id == 1); if (f != null) { f.hp = 50; rows.Remove(f); } Say($"{rows.Count} {f.hp}");
+        var n = rows.Find(g => g.id == 1); if (n == null) { n = new GemFound { id = 1, hp = 1 }; rows.Add(n); } n.hp++; Say($"{rows.Count} {rows[1].hp}");
+        var l = rows.LastOrDefault(); if (l != null) l.hp += 5; Say($"{rows[1].hp}"); rows.Clear(); Say($"{(rows.FirstOrDefault() == null ? 1 : 0)} {(rows.LastOrDefault() == null ? 1 : 0)}");
+    }
+}
+
+### NullInArray: refused PCS0535
+public class GemInArray { public int hp; }
+public class It
+{
+    GemInArray[] slots = new GemInArray[3];
+    void Run()
+    {
+        int full = 0; foreach (var s in slots) if (s != null) full++; Say($"{full}");
+        slots[1] = new GemInArray { hp = 4 }; full = 0; for (int i = 0; i < slots.Length; i++) { if (slots[i] == null) continue; full += slots[i].hp; slots[i].hp--; } Say($"{full} {slots[1].hp}");
+        var t = slots[1]; slots[1] = null; slots[2] = t; Say($"{(slots[1] == null ? 1 : 0)} {slots[2].hp}"); t.hp = 9; Say($"{slots[2].hp}");
+        int at = -1; for (int i = 0; i < slots.Length; i++) if (slots[i] == null) { at = i; break; } slots[at] = new GemInArray { hp = 1 }; Say($"{at} {slots[0].hp} {(slots[1] == null ? 1 : 0)}");
+    }
+}
+
+### NullAsked: refused PCS0535
+public class GemAsked { public int hp; public int Twice() => hp * 2; public void Hit(int n) { hp -= n; } }
+public class It
+{
+    GemAsked held; GemAsked spare = new GemAsked { hp = 8 };
+    int Hp(GemAsked g) => g?.hp ?? -1;
+    void Run()
+    {
+        Say($"{Hp(held)} {Hp(spare)} {held?.Twice() ?? 7} {spare?.Twice() ?? 7}");
+        held?.Hit(3); spare?.Hit(3); Say($"{spare.hp}");
+        var g = held ?? spare; g.hp++; Say($"{spare.hp}"); held ??= new GemAsked { hp = 30 }; held.hp++; held ??= spare; Say($"{held.hp} {(held == spare ? 1 : 0)}");
+        if (held?.hp > 20) Say($"over"); held = null; if (held?.hp > 20) Say($"over"); else Say($"not"); int? may = held?.hp; Say($"{(may == null ? 1 : 0)} {may ?? 5}");
+        if (held?.hp == null) Say($"no hp"); if (spare?.hp != null) Say($"hp");
+    }
+}
+
+### NullGiven: refused PCS0534
+public class GemGiven { public int hp; }
+public class It
+{
+    GemGiven held = new GemGiven { hp = 3 }; List<GemGiven> rows = new List<GemGiven>();
+    void Put(GemGiven g) { if (g == null) { Say($"nothing"); return; } rows.Add(g); g.hp++; }
+    bool Take(out GemGiven g) { if (rows.Count == 0) { g = null; return false; } g = rows[0]; rows.RemoveAt(0); return true; }
+    bool Has(GemGiven g = null) => g != null;
+    void Run()
+    {
+        Put(null); Put(held); Put(held); Say($"{held.hp} {rows.Count}"); held = null; Put(held); Say($"{rows[1].hp}");
+        if (Take(out var g)) { g.hp = 40; Say($"{rows[0].hp}"); } Take(out g); if (!Take(out var h)) Say($"{(h == null ? 1 : 0)} {g.hp}");
+        Say($"{(Has() ? 1 : 0)} {(Has(g) ? 1 : 0)}"); rows.Add(null); rows.Add(g); int n = 0; foreach (var r in rows) if (r == null) n++; Say($"{n} {rows.Count} {rows.IndexOf(null)} {(rows.Contains(null) ? 1 : 0)}");
+        rows.RemoveAll(r => r == null); Say($"{rows.Count}"); rows.Remove(null); Say($"{rows.Count}");
+    }
+}
+
+### NullInMap: refused PCS0536
+public class GemInMap { public int hp; }
+public class It
+{
+    Dictionary<int, GemInMap> by = new Dictionary<int, GemInMap>();
+    void Run()
+    {
+        by[1] = new GemInMap { hp = 1 }; by[2] = null; Say($"{by.Count} {(by[2] == null ? 1 : 0)} {(by[1] == null ? 1 : 0)}");
+        if (by.TryGetValue(1, out var g) && g != null) g.hp++; Say($"{by[1].hp}"); if (by.TryGetValue(2, out var h) && h != null) Say($"no"); else Say($"yes");
+        if (!by.TryGetValue(9, out var k)) Say($"{(k == null ? 1 : 0)}"); by[2] = by[1]; by[2].hp = 30; Say($"{by[1].hp}"); by[1] = null; Say($"{by[2].hp} {(by[1] == null ? 1 : 0)}");
+        foreach (var v in by.Values) Say($"{(v == null ? 1 : 0)}"); foreach (var e in by) if (e.Value != null) e.Value.hp++; Say($"{by[2].hp}");
+    }
+}
+
+### NullInside: refused PCS0534
+public class PinInside { public int n; }
+public class GemInside { public int hp; public PinInside pin; public List<PinInside> pins = new List<PinInside>(); }
+public class It
+{
+    GemInside a = new GemInside(); GemInside b = new GemInside { hp = 1, pin = new PinInside { n = 4 } };
+    void Run()
+    {
+        Say($"{(a.pin == null ? 1 : 0)} {(b.pin == null ? 1 : 0)}"); a.pin = b.pin; a.pin.n++; Say($"{b.pin.n} {(a.pin == b.pin ? 1 : 0)}"); b.pin = null; Say($"{a.pin.n} {(b.pin == null ? 1 : 0)}");
+        a.pins.Add(null); a.pins.Add(a.pin); Say($"{(a.pins[0] == null ? 1 : 0)} {a.pins[1].n}"); Say($"{b.pin?.n ?? -1} {a.pin?.n ?? -1}");
+    }
+}
+
+### NullPattern: refused PCS0536
+public class GemPattern { public int hp; public int kind; }
+public class It
+{
+    GemPattern held; GemPattern worn = new GemPattern { hp = 4, kind = 2 };
+    void Run()
+    {
+        if (held is GemPattern g) Say($"no"); else Say($"yes"); if (worn is GemPattern w) { w.hp++; Say($"{worn.hp} {worn.kind}"); } if (held is { }) Say($"no"); if (worn is { } x) { x.hp++; Say($"{worn.hp}"); }
+        if (worn is { hp: > 3 }) Say($"deep"); if (held is { hp: 0 }) Say($"no"); Say($"{(held is null || worn is null ? 1 : 2)}"); worn.kind = 9; Say($"{worn.kind} {(worn == null ? 1 : 0)}");
+        switch (held) { case null: Say($"null"); break; default: Say($"some"); break; } Say($"{(worn switch { null => 1, _ => 2 })}");
+    }
+}
+
+### NullOnly: refused PCS0535
+public class GemOnly { public int hp; }
+public class PlainOnly { public int hp = 2; }
+public class It
+{
+    GemOnly held; PlainOnly p = new PlainOnly();
+    void Run() { Say($"{p.hp}"); held = new GemOnly(); held.hp++; Say($"{held.hp}"); held = null; Say($"{(held == null ? 1 : 0)}"); }
+}
+
+### NullAskedInTurn: refused PCS0535
+public class PinAskedInTurn { public int n; public int Add(int k) { n += k; return n; } }
+public class GemAskedInTurn { public int hp; public PinAskedInTurn pin; public PinAskedInTurn Take() { hp--; return pin; } }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    GemAskedInTurn a = new GemAskedInTurn { hp = 5, pin = new PinAskedInTurn { n = 2 } }; GemAskedInTurn b = new GemAskedInTurn { hp = 7 }; GemAskedInTurn c; PinAskedInTurn spare = new PinAskedInTurn { n = 100 };
+    void Run()
+    {
+        Say($"{a?.pin?.n ?? -1} {b?.pin?.n ?? -1} {c?.pin?.n ?? -1}"); var p = a?.pin; p.n++; Say($"{a.pin.n}"); var q = b?.pin; Say($"{(q == null ? 1 : 0)}"); var r = c?.pin ?? spare; r.n++; Say($"{spare.n}");
+        var s = b?.pin ?? spare; s.n++; Say($"{spare.n}"); Say($"{a?.Take()?.n ?? -1} {b?.Take()?.n ?? -1} {c?.Take()?.n ?? -1} {a.hp} {b.hp}"); a?.pin?.Add(4); b?.pin?.Add(4); c?.pin?.Add(4); Say($"{a.pin.n}");
+        Say($"{a?.Take()?.Add(1) ?? -1} {a.hp}"); if (a?.pin != null) Say($"pin"); if (b?.pin == null) Say($"no pin"); if (c?.pin is null) Say($"none"); var t = (a?.Take() ?? spare); t.n = 9; Say($"{a.pin.n} {a.hp}");
+    }
+}
+
+### NullWorkedOutOnce: refused PCS0535
+public class GemWorkedOutOnce { public int hp; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    List<GemWorkedOutOnce> rows = new List<GemWorkedOutOnce> { new GemWorkedOutOnce { hp = 1 }, null, new GemWorkedOutOnce { hp = 3 } }; int at; GemWorkedOutOnce spare = new GemWorkedOutOnce { hp = 50 }; GemWorkedOutOnce kept;
+    GemWorkedOutOnce Next() => rows[at++ % 3]; GemWorkedOutOnce Made(int n) { at++; return new GemWorkedOutOnce { hp = n }; }
+    GemWorkedOutOnce Kept() => kept ??= Made(7); GemWorkedOutOnce Lazy() { if (kept == null) kept = Made(8); return kept; }
+    void Run()
+    {
+        Say($"{Next()?.hp ?? -1} {at}"); Say($"{Next()?.hp ?? -1} {at}"); var g = Next() ?? spare; g.hp++; Say($"{rows[2].hp} {at}"); Next(); g = Next() ?? spare; g.hp++; Say($"{spare.hp} {at}"); if (Next() == null) Say($"null"); else Say($"not {at}");
+        Kept().hp++; Say($"{Kept().hp} {at}"); kept = null; Lazy().hp++; Say($"{Lazy().hp} {at}"); rows[at % 2] ??= Made(4); rows[1] ??= Made(5); rows[1] ??= Made(6); Say($"{rows[1].hp} {at}"); var l = kept ?? Made(1); Say($"{l.hp} {at}"); kept = null; l = kept ?? Made(1); Say($"{l.hp} {at}");
+        GemWorkedOutOnce x = null; x ??= spare; x.hp++; Say($"{spare.hp}"); (x ?? kept).hp++; Say($"{spare.hp}"); GemWorkedOutOnce y = at > 100 ? spare : null; Say($"{(at > 100 ? y : x).hp} {(y ?? kept ?? spare).hp}");
+    }
+}
+
+### NullInLambdas: refused PCS0535
+public class GemInLambdas { public int hp; public int id; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    List<GemInLambdas> rows = new List<GemInLambdas> { new GemInLambdas { hp = 1, id = 3 }, null, new GemInLambdas { hp = 3, id = 1 }, null };
+    void Run()
+    {
+        Say($"{rows.Count(r => r != null)} {B(rows.Any(r => r == null))} {B(rows.All(r => r != null))} {rows.Count(r => r?.hp > 1)}"); var there = rows.Where(r => r != null).ToList(); there[0].hp = 9; Say($"{rows[0].hp} {there.Count}"); Say($"{rows.Where(r => r != null).Sum(r => r.hp)}");
+        foreach (var r in rows.Where(r => r != null).OrderBy(r => r.id)) Say($"{r.id}"); var f = rows.FirstOrDefault(r => r != null && r.hp == 3); f.hp++; Say($"{rows[2].hp}"); var n = rows.FirstOrDefault(r => r != null && r.hp == 77); Say($"{(n == null ? 1 : 0)}"); Say($"{rows.Select(r => r?.hp ?? 0).Sum()} {rows.Max(r => r == null ? 0 : r.hp)}");
+        int i = rows.FindIndex(r => r == null); rows[i] = f; f.hp = 30; Say($"{i} {rows[1].hp} {rows[2].hp}"); rows.RemoveAll(r => r == null); Say($"{rows.Count} {rows.IndexOf(f)}"); var m = rows.OrderByDescending(r => r.hp).FirstOrDefault(); m.hp = 2; Say($"{f.hp}"); var d = rows.Find(r => r.id == 99)?.hp ?? -5; Say($"{d}");
+    }
+}
+
+### NullInStruct: refused PCS0536
+public class GemInStruct { public int hp; }
+public struct SlotInStruct { public GemInStruct gem; public int count; public bool Empty => gem == null; public GemInStruct Or(GemInStruct other) => gem ?? other; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    SlotInStruct[] slots = new SlotInStruct[3]; SlotInStruct one; List<SlotInStruct> list = new List<SlotInStruct>(); GemInStruct spare = new GemInStruct { hp = 5 };
+    void Run()
+    {
+        int n = 0; foreach (var s in slots) if (s.gem == null) n++; Say($"{n} {B(one.Empty)}"); slots[1].gem = new GemInStruct { hp = 2 }; slots[1].count = 1; one = slots[1]; one.gem.hp++; Say($"{slots[1].gem.hp} {B(one.Empty)} {B(slots[0].Empty)} {B(slots[1].Empty)}");
+        one.gem = null; Say($"{B(slots[1].Empty)} {B(one.Empty)}"); one.Or(spare).hp++; slots[1].Or(spare).hp++; Say($"{spare.hp} {slots[1].gem.hp}"); list.Add(new SlotInStruct()); list.Add(new SlotInStruct { gem = spare, count = 2 }); list.Add(default); n = 0; foreach (var s in list) n += s.gem?.hp ?? 100; Say($"{n}");
+        slots[1] = default; Say($"{(slots[1].gem == null ? 1 : 0)}"); var e = new SlotInStruct { count = 4 }; Say($"{B(e.Empty)} {e.count} {e.gem?.hp ?? 0}");
+    }
+}
+
+### NullInQueues: refused PCS0536
+public class GemInQueues { public int hp; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    Queue<GemInQueues> line = new Queue<GemInQueues>(); Stack<GemInQueues> pile = new Stack<GemInQueues>(); GemInQueues[,] grid = new GemInQueues[2, 3]; Dictionary<string, GemInQueues> named = new Dictionary<string, GemInQueues>();
+    void Run()
+    {
+        line.Enqueue(null); line.Enqueue(new GemInQueues { hp = 3 }); var a = line.Dequeue(); var b = line.Peek(); b.hp++; Say($"{(a == null ? 1 : 0)} {line.Peek().hp}"); if (!line.TryPeek(out var no) || no == null) Say($"no"); line.Clear(); if (!line.TryDequeue(out var gone)) Say($"{(gone == null ? 1 : 0)}");
+        pile.Push(b); pile.Push(null); Say($"{(pile.Pop() == null ? 1 : 0)} {(pile.Pop() == b ? 1 : 0)}"); int n = 0; foreach (var g in grid) if (g == null) n++; Say($"{n}"); grid[1, 2] = b; grid[0, 0] = b; grid[1, 2].hp = 40; Say($"{grid[0, 0].hp} {(grid[0, 1] == null ? 1 : 0)} {grid[0, 1]?.hp ?? 6}"); grid[1, 2] = null; Say($"{(grid[1, 2] == null ? 1 : 0)} {b.hp}");
+        Say($"{(named.GetValueOrDefault("x") == null ? 1 : 0)}"); named["x"] = b; named.GetValueOrDefault("x").hp++; Say($"{b.hp}"); named["x"] = null; Say($"{named.Count} {named["x"]?.hp ?? -1}"); named.Remove("x"); Say($"{B(named.ContainsKey("x"))}");
+    }
+}
+
+### NullProperties: refused PCS0535
+public class GemProperties { public int hp; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    public GemProperties Held { get; set; } public GemProperties Worn { get; private set; } = new GemProperties { hp = 6 }; bool HasHeld => Held != null; int Power => (Held?.hp ?? 0) + (Worn?.hp ?? 0); GemProperties Best => Held != null && Held.hp > Worn.hp ? Held : Worn;
+    void Swap() { var t = Held; Held = Worn; Worn = t; }
+    void Run()
+    {
+        Say($"{B(HasHeld)} {Power}"); Best.hp++; Say($"{Worn.hp}"); Swap(); Say($"{B(HasHeld)} {(Worn == null ? 1 : 0)} {Power}"); Held = null; Say($"{B(HasHeld)} {Power}"); Held = new GemProperties { hp = 2 }; Held.hp *= 3; Say($"{Power}");
+    }
+}
+
+### NullMore: refused PCS0534
+public struct SpotMore { public float x; }
+public class GemMore { public int hp; public string name = "x"; public List<int> nums = new List<int>(); public SpotMore at; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    GemMore held; GemMore worn = new GemMore { hp = 3, name = "ring", nums = new List<int> { 4, 5 } };
+    string Name(GemMore g) => g?.name ?? "none"; int Len(GemMore g) => g?.nums.Count ?? 0;
+    bool Same(GemMore a, GemMore b) => a == b; void Reset(ref GemMore g) { g = null; } void Fill(ref GemMore g, int n) { g ??= new GemMore { hp = n }; g.hp++; }
+    void Run()
+    {
+        Say($"{Name(held)} {Name(worn)} {Len(held)} {Len(worn)} {worn?.nums[1] ?? 0} {held?.nums[1] ?? 0}"); Say($"{B(Same(held, null))} {B(Same(worn, null))} {B(Same(worn, worn))}"); Fill(ref held, 10); Fill(ref held, 20); Say($"{held.hp}"); Reset(ref held); Say($"{(held == null ? 1 : 0)}");
+        if (held is null or { hp: 0 }) Say($"bare"); if (worn is not null and { hp: 3 }) Say($"three"); if (worn is not { hp: > 5 }) Say($"weak"); if (held is not { hp: > 5 }) Say($"weaker"); worn?.nums.Add(6); held?.nums.Add(6); Say($"{worn.nums.Count}"); worn = worn.hp > 2 ? null : worn; Say($"{(worn == null ? 1 : 0)}");
+        GemMore loop = new GemMore { hp = 3 }; int steps = 0; while (loop != null) { loop.hp--; steps++; if (loop.hp == 0) loop = null; } Say($"{steps}"); for (GemMore g = new GemMore(); g != null; g = g.hp++ < 2 ? g : null) steps++; Say($"{steps}"); do { held ??= new GemMore(); held.hp++; } while (held != null && held.hp < 4); Say($"{held.hp}"); Say($"{held?.at.x ?? 1f}");
+    }
+}
+
+### NullTwoNames: refused PCS0534
+public class GemTwoNames { public int hp; }
+public class It
+{
+    int B(bool b) => b ? 1 : 0;
+    GemTwoNames a; GemTwoNames b; GemTwoNames c = new GemTwoNames { hp = 1 };
+    void Run()
+    {
+        Say($"{B(a == b)} {B(a == c)} {B(a != b)} {B(b != c)}"); a = c; Say($"{B(a == c)} {B(a == b)}"); a = b; Say($"{B(a == null)} {B(a == b)}"); (a, c) = (c, a); Say($"{B(a == null)} {B(c == null)}"); a.hp++; b = a; Say($"{b.hp} {B(b == a)}"); a = b = null; Say($"{B(a == null)} {B(b == null)}");
+        var list = new List<GemTwoNames> { a, b }; Say($"{B(list[0] == list[1])} {list.Count}"); GemTwoNames[] three = { null, new GemTwoNames(), null }; Say($"{B(three[0] == three[2])} {B(three[1] == null)}"); GemTwoNames d = null, e = null; Say($"{B(d == e)}");
+    }
+}
+
+### NullOnlyAsked: refused PCS0535
+public class GemOnlyAsked { public int hp; public List<int> nums = new List<int>(); public void Hit() { hp++; } }
+public class It
+{
+    GemOnlyAsked held = new GemOnlyAsked { hp = 1 }; GemOnlyAsked none; GemOnlyAsked Get(bool b) => b ? held : null;
+    void A() { held?.Hit(); none?.Hit(); } void B() { held?.nums.Add(5); none?.nums.Add(6); } void C(GemOnlyAsked g) { g?.Hit(); g?.nums.Add(1); } void D() { Get(true)?.Hit(); Get(false)?.Hit(); }
+    void Run() { A(); Say($"{held.hp}"); B(); Say($"{held.nums.Count} {held.nums[0]}"); C(held); C(none); C(null); Say($"{held.hp} {held.nums.Count}"); D(); Say($"{held.hp}"); E(true); E(false); F(true); H(); G(held, none); Say($"{held.hp} {held.nums.Count} {none.hp}"); }
+    void E(bool b) { (b ? held : none)?.Hit(); } void F(bool b) { (none ?? held).hp++; } void G(GemOnlyAsked a, GemOnlyAsked b) { (b ?? a).hp += 100; } void H() { none = new GemOnlyAsked { hp = 5 }; (held ?? none).nums.Add(1); }
+}
+
+### NullSwitched: refused PCS0536
+public class GemSwitched { public int hp; }
+public class It
+{
+    GemSwitched a = new GemSwitched { hp = 4 }; GemSwitched b; GemSwitched c = new GemSwitched { hp = 1 };
+    int Of(GemSwitched g) => g switch { null => -1, { hp: > 3 } => 1, _ => 2 };
+    int Also(GemSwitched g) { switch (g) { case null: return 10; case { hp: 1 }: return 20; default: return 30; } }
+    int Named(GemSwitched g) { switch (g) { case GemSwitched x when x.hp > 3: x.hp++; return x.hp; case GemSwitched y: return y.hp; default: return 0; } }
+    void Run() { Say($"{Of(a)} {Of(b)} {Of(c)}"); Say($"{Also(a)} {Also(b)} {Also(c)}"); Say($"{Named(a)} {Named(b)} {Named(c)} {a.hp}"); if (a is GemSwitched g) { g.hp = 40; } Say($"{a.hp}"); if (b is GemSwitched h) Say($"{h.hp}"); else Say($"none"); if (!(a is { hp: 40 } z)) return; z.hp++; Say($"{a.hp}"); }
+}
+
+### NullSearched: refused PCS0535
+public class GemSearched { public int hp; }
+public class It
+{
+    List<GemSearched> rows = new List<GemSearched> { null, new GemSearched { hp = 2 }, null, new GemSearched { hp = 3 } };
+    void Run()
+    {
+        Say($"{(rows.Contains(null) ? 1 : 0)} {rows.IndexOf(null)} {rows.LastIndexOf(null)} {rows.IndexOf(rows[3])}"); rows.Remove(null); Say($"{rows.Count} {rows[0].hp}"); rows.Insert(0, null); rows[2] ??= new GemSearched { hp = 8 }; Say($"{rows.Count} {rows[1].hp} {(rows[2] == null ? 1 : 0)}");
+        rows.RemoveAt(0); Say($"{rows.Count} {(rows.Contains(null) ? 1 : 0)}"); var all = new List<GemSearched>(new GemSearched[2]); Say($"{all.Count} {(all[0] == null ? 1 : 0)}"); all.AddRange(rows); Say($"{all.Count} {(all[3] == rows[1] ? 1 : 0)}");
+        rows.Sort((x, y) => (y?.hp ?? 0) - (x?.hp ?? 0)); Say($"{rows[0]?.hp ?? 0} {rows[1]?.hp ?? 0}");
+    }
+}
+
+### NullOuts: refused PCS0535
+public class GemOuts { public int hp; }
+public class It
+{
+    Dictionary<int, GemOuts> by = new Dictionary<int, GemOuts> { { 1, new GemOuts { hp = 1 } }, { 2, null } };
+    bool Try(int n, out GemOuts g) { g = null; if (n > 2) return false; g = by[n]; return g != null; }
+    (GemOuts gem, int n) Pair(int n) => (by[n], n);
+    void Run()
+    {
+        if (Try(1, out var a)) a.hp++; Say($"{by[1].hp}"); Say($"{(Try(2, out var b) ? 1 : 0)} {(b == null ? 1 : 0)} {(Try(3, out var c) ? 1 : 0)} {(c == null ? 1 : 0)}"); if (by.TryGetValue(1, out var d) && d != null) d.hp++; if (by.TryGetValue(2, out var e) && e != null) e.hp++; if (!by.TryGetValue(5, out var f)) Say($"{(f == null ? 1 : 0)} {by[1].hp}");
+        var p = Pair(1); p.gem.hp++; var q = Pair(2); Say($"{by[1].hp} {(q.gem == null ? 1 : 0)} {q.n}"); var (g, n) = Pair(1); g.hp++; Say($"{by[1].hp} {n}"); GemOuts h; if (n > 5) h = g; else h = null; Say($"{h?.hp ?? 3}");
+    }
+}
+
+### NullNested: refused PCS0534
+public class GemNested { public int hp; }
+public class CellNested { public GemNested at; public int n; }
+public class It
+{
+    CellNested one; CellNested two = new CellNested { n = 1 }; CellNested three;
+    GemNested First(List<GemNested> xs) { return xs.Count > 0 ? xs[0] : null; }
+    void Run()
+    {
+        Say($"{(one == null ? 1 : 0)} {(two == null ? 1 : 0)} {(two.at == null ? 1 : 0)}"); one = new CellNested { n = 4 }; one.n++; Say($"{one?.n ?? 0}"); two.at = new GemNested { hp = 3 }; var g = two.at; g.hp++; Say($"{two.at.hp} {three?.at?.hp ?? -1} {two?.at?.hp ?? -1}"); three = two; three.n = 9; Say($"{two.n}"); two = null; Say($"{three.n} {(two == null ? 1 : 0)}");
+        var l = new List<GemNested>(); Say($"{(First(l) == null ? 1 : 0)}"); l.Add(g); First(l).hp = 70; Say($"{g.hp}");
+    }
+}
+
+### NullMade: refused PCS0534
+public class GemMade { public int hp = 5; public GemMade() { } public GemMade(int n) { hp = n; } public static GemMade None => null; public static GemMade Of(int n) => n > 0 ? new GemMade(n) : null; public override string ToString() => $"gem {hp}"; }
+public sealed class RingMade { public readonly int Size; public int worn; public RingMade(int size) { Size = size; } }
+public class It
+{
+    GemMade a = new GemMade(); GemMade b = new GemMade(2); GemMade c; RingMade r = new RingMade(3); RingMade s;
+    void Run()
+    {
+        Say($"{a.hp} {b.hp} {(c == null ? 1 : 0)}"); c = GemMade.Of(7); Say($"{c.hp}"); c = GemMade.Of(0); Say($"{(c == null ? 1 : 0)} {(GemMade.None == null ? 1 : 0)} {GemMade.None?.hp ?? 3}"); Say($"{a} {b?.ToString() ?? "none"} {c?.ToString() ?? "none"}"); s = r; s.worn++; Say($"{r.worn} {s?.Size ?? 0}"); s = null; Say($"{s?.Size ?? 0} {(r != null ? 1 : 0)} {(r == s ? 1 : 0)}"); c = new(9); Say($"{c.hp}");
+    }
+}
+
+### NullMoved: refused PCS0534
+public class PinMoved { public int n; }
+public class GemMoved { public int hp; public PinMoved pin; public PinMoved spare = new PinMoved { n = 3 }; }
+public class It
+{
+    GemMoved a = new GemMoved { hp = 1 }; GemMoved[] two = new GemMoved[2]; GemMoved shared;
+    void Run()
+    {
+        Say($"{(a.pin == null ? 1 : 0)} {(a.spare == null ? 1 : 0)} {a.spare.n}"); a.pin = a.spare; a.pin.n++; Say($"{a.spare.n}"); a.spare = null; Say($"{a.pin.n} {(a.spare == null ? 1 : 0)}"); two[0] = a; two[1] = two[0]; two[1].pin.n++; Say($"{a.pin.n}"); two[0].pin = null; Say($"{(a.pin == null ? 1 : 0)}"); Array.Clear(two, 0, 2); Say($"{(two[0] == null ? 1 : 0)} {(two[1] == null ? 1 : 0)} {a.hp}");
+        Say($"{(shared == null ? 1 : 0)}"); shared = a; shared.hp++; Say($"{a.hp}"); Array.Resize(ref two, 4); Say($"{two.Length} {(two[3] == null ? 1 : 0)}"); two[3] = a; (two[0], two[3]) = (two[3], two[0]); Say($"{(two[0] == a ? 1 : 0)} {(two[3] == null ? 1 : 0)}"); a = two[1] ?? two[0] ?? new GemMoved(); Say($"{a.hp}");
+    }
+}
+
+### NullTarget: refused PCS0535
+public class GemTarget { public int hp; public bool dead; }
+public class It
+{
+    List<GemTarget> rows = new List<GemTarget>(); GemTarget target; int seen;
+    GemTarget Nearest(int over) { GemTarget found = null; int best = int.MaxValue; foreach (var r in rows) { if (r == null || r.dead) continue; if (r.hp < over) continue; if (r.hp < best) { best = r.hp; found = r; } } return found; }
+    void Step() { if (target == null || target.dead) target = Nearest(0); if (target == null) { seen++; return; } target.hp--; if (target.hp <= 0) { target.dead = true; target = null; } }
+    void Run()
+    {
+        Step(); for (int i = 1; i < 4; i++) rows.Add(new GemTarget { hp = i }); rows.Add(null); for (int i = 0; i < 9; i++) Step(); Say($"{seen} {rows[0].hp} {rows[1].hp} {rows[2].hp} {(target == null ? 1 : 0)}");
+        foreach (var r in rows) { if (r is null) { seen += 10; continue; } r.hp = 5; r.dead = false; } target = rows[1]; rows[1] = null; Step(); Say($"{target.hp} {seen} {(rows[1] == null ? 1 : 0)}"); rows.RemoveAll(r => r == null || r.hp > 100); Say($"{rows.Count}");
+    }
+}
+
+### NullSaved: refused PCS0535
+[System.Serializable] public class GemSaved { public int hp = 3; }
+public class It
+{
+    public GemSaved saved; public GemSaved said = null; private GemSaved own; [System.NonSerialized] public GemSaved not; public GemSaved given = new GemSaved { hp = 5 };
+    void Run() { Say($"{(own == null ? 1 : 0)} {(not == null ? 1 : 0)} {given.hp}"); own = saved; saved = null; Say($"{(saved == null ? 1 : 0)}"); }
+}
+
+### NullPatternOnce: refused PCS0535
+public class GemPatternOnce { public int hp; public GemPatternOnce Twin(bool b) => b ? Made(hp) : null; static GemPatternOnce Made(int n) => new GemPatternOnce { hp = n }; }
+public class It
+{
+    List<GemPatternOnce> rows = new List<GemPatternOnce> { new GemPatternOnce { hp = 4 }, null, new GemPatternOnce { hp = 1 } }; int at;
+    GemPatternOnce Least { get { GemPatternOnce l = null; foreach (var r in rows) if (r != null && (l == null || r.hp < l.hp)) l = r; return l; } } GemPatternOnce Next() => rows[at++ % rows.Count];
+    void Run()
+    {
+        if (Least is { } cold) cold.hp += 10; Say($"{rows[2].hp}"); if (Least is { hp: > 3 and < 9 } some) some.hp++; Say($"{rows[0].hp}"); if (Next() is GemPatternOnce g && g.hp > 2) g.hp++; Say($"{rows[0].hp} {at}"); if (Next() is { } none) Say($"some"); else Say($"none {at}"); if (Next() is not { hp: 11 } last) return; last.hp = 0; Say($"{rows[2].hp} {at}"); if (rows[0].Twin(true) is { hp: 6 } twin) twin.hp++; Say($"{rows[0].hp}"); if (rows[0].Twin(false) is null) Say($"no twin");
+    }
+}
+
+### NullSwitchedOnce: refused PCS0535
+public class GemSwitchedOnce { public int hp; }
+public class It
+{
+    List<GemSwitchedOnce> rows = new List<GemSwitchedOnce> { new GemSwitchedOnce { hp = 4 }, null, new GemSwitchedOnce { hp = 1 } }; int at; GemSwitchedOnce Next() => rows[at++ % rows.Count];
+    int Of() { var n = Next(); return n switch { null => -1, { hp: > 3 } g => g.hp++, GemSwitchedOnce h => h.hp + 100 }; } int By() { switch (Next()) { case null: return -1; case GemSwitchedOnce g when g.hp > 3: g.hp++; return g.hp; case { hp: 1 } h: h.hp = 9; return 1; default: return 0; } }
+    void Run()
+    {
+        Say($"{Of()} {at}"); Say($"{Of()} {at}"); Say($"{Of()} {at}"); Say($"{By()} {at}"); Say($"{By()} {at}"); Say($"{By()} {at} {rows[2].hp} {rows[0].hp}"); Say($"{(Next() == null ? 1 : 0)} {(Next() != null ? 1 : 0)} {at}"); Say($"{(Next() is null || Next() is null ? 1 : 0)} {at}"); Say($"{(Next() is { hp: > 2 } ? 1 : 0)} {at}"); bool b = Next() is GemSwitchedOnce k; Say($"{(b ? 1 : 0)} {at}"); while (Next() is { } n && at < 30) { n.hp++; } Say($"{at} {rows[2].hp}");
+    }
+}
+
+### NullSwitchedField: refused PCS0535
+public class PinSwitchedField { public int n; }
+public class GemSwitchedField { public int hp; public PinSwitchedField pin; }
+public class It
+{
+    GemSwitchedField held = new GemSwitchedField { hp = 4, pin = new PinSwitchedField { n = 1 } }; GemSwitchedField none; int Of() => held switch { null => -1, { hp: > 3 } g => g.hp++, GemSwitchedField h => h.hp }; int No() => none switch { GemSwitchedField h => h.hp++, _ => 7 }; int In() => held switch { { pin: { } p } => p.n++, _ => 0 };
+    int By(GemSwitchedField g) => g switch { { hp: 5 } a => a.hp += 10, { } b => b.hp--, null => 3 };
+    void Run() { Say($"{Of()} {Of()} {held.hp} {No()}"); Say($"{In()} {In()} {held.pin.n}"); held.hp = 5; Say($"{By(held)} {By(held)} {held.hp} {By(none)} {By(null)}"); }
+}
+
+### NullQueried: refused PCS0535
+public class GemQueried { public int hp; public int Worth(int by) => hp * by; }
+public class It
+{
+    List<GemQueried> rows = new List<GemQueried> { new GemQueried { hp = 4 }, null, new GemQueried { hp = 1 }, new GemQueried { hp = 9 } }; GemQueried[] few = new GemQueried[3]; int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        few[1] = rows[0]; var there = few.Where(g => g != null).ToArray(); there[0].hp++; Say($"{rows[0].hp} {there.Length}"); Say($"{rows.Where(g => g != null).OrderBy(g => g.hp).First().hp} {rows.Where(g => g != null).Min(g => g.hp)} {rows.Count(g => g is { hp: > 3 })}");
+        var byHp = rows.Where(g => g != null).ToDictionary(g => g.hp, g => g); byHp[9].hp = 10; Say($"{rows[3].hp} {byHp.Count}"); Say($"{rows.Select(g => g?.Worth(2) ?? 0).Sum()} {rows.Sum(g => g == null ? 1 : 0)}"); var firstNull = rows.First(g => g == null); Say($"{b(firstNull == null)}"); var last = rows.LastOrDefault(g => g != null && g.hp < 6); last.hp = 2; Say($"{rows[2].hp}");
+        var single = rows.SingleOrDefault(g => g?.hp == 10); single.hp = 11; Say($"{rows[3].hp}"); Say($"{b(rows.Any(g => g?.hp == 11))} {b(rows.All(g => g?.hp != 12))} {b(few.Contains(rows[0]))} {b(few.Contains(null))}"); var g2 = rows.GroupBy(g => g == null).Select(k => k.Count()).ToList(); Say($"{g2.Count} {g2[0]} {g2[1]}");
+        var copy = rows.ToList(); copy[1] = new GemQueried { hp = 77 }; Say($"{b(rows[1] == null)} {copy[1].hp}"); copy.Reverse(); copy[0].hp = 12; Say($"{rows[3].hp}"); rows = rows.Where(g => g != null).ToList(); Say($"{rows.Count}"); rows.ForEach(g => g.hp++); Say($"{rows[0].hp} {few[1].hp}"); var max = rows.Aggregate((GemQueried)null, (m, g) => m == null || g.hp > m.hp ? g : m); Say($"{max.hp}");
+    }
+}
+
+### NullHanded: refused PCS0536
+public class GemHanded { public int hp; }
+public class It
+{
+    GemHanded held = new GemHanded { hp = 2 }; int b(bool x) => x ? 1 : 0;
+    int Opt(int n, GemHanded g = null) => g == null ? n : n + g.hp; GemHanded Pick(GemHanded a, GemHanded b) => a ?? b; void Swap(ref GemHanded a, ref GemHanded b) { var t = a; a = b; b = t; } bool Get(out GemHanded g) { g = held; return g != null; } GemHanded Same(GemHanded g) { g ??= new GemHanded { hp = 50 }; g.hp++; return g; } void Lose(GemHanded g) { g = null; } int Many(params GemHanded[] gs) { int n = 0; foreach (var g in gs) n += g?.hp ?? 100; return n; }
+    void Run()
+    {
+        Say($"{Opt(3)} {Opt(3, held)} {Opt(3, null)} {Opt(3, g: held)}"); Pick(null, held).hp++; Say($"{held.hp} {b(Pick(null, null) == null)}"); GemHanded none = null; Swap(ref held, ref none); Say($"{b(held == null)} {none.hp}"); Say($"{b(Get(out var g))} {b(g == null)}"); Swap(ref none, ref held); if (Get(out g)) g.hp++; Say($"{held.hp}"); Same(held); Say($"{held.hp} {Same(null).hp} {Same(none).hp} {b(none == null)}"); Lose(held); Say($"{b(held == null)}"); Say($"{Many(held, null, new GemHanded { hp = 1 })} {Many()} {Many(null, null)}");
+    }
+}
+
+### NullNestedLists: refused PCS0535
+public class PinNestedLists { public int n; }
+public class GemNestedLists { public int hp; public PinNestedLists pin; public PinNestedLists[] pins = new PinNestedLists[2]; public Dictionary<string, PinNestedLists> by = new Dictionary<string, PinNestedLists>(); public void Put(PinNestedLists p) { pin = p; pins[1] = p; } public PinNestedLists Best() => pin ?? pins[0]; public bool Bare => pin == null && pins[1] == null; }
+public class It
+{
+    GemNestedLists a = new GemNestedLists(); GemNestedLists[,] grid = new GemNestedLists[2, 2]; List<List<GemNestedLists>> deep = new List<List<GemNestedLists>> { new List<GemNestedLists> { null } }; int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        Say($"{b(a.Bare)} {b(a.Best() == null)}"); var p = new PinNestedLists { n = 1 }; a.Put(p); p.n++; Say($"{a.pins[1].n} {a.Best().n} {b(a.Bare)}"); a.by["k"] = null; a.by["l"] = p; a.by["l"].n++; Say($"{p.n} {b(a.by["k"] == null)} {a.by["k"]?.n ?? 8}"); a.pins[0] = new PinNestedLists { n = 30 }; a.pin = null; a.Best().n++; Say($"{a.pins[0].n} {b(a.pins[1] == p)}"); a.Put(null); Say($"{b(a.Bare)} {p.n}");
+        grid[0, 1] = a; grid[0, 1].hp = 6; Say($"{a.hp} {b(grid[1, 1] == null)}"); deep[0].Add(a); deep[0][1].hp++; Say($"{a.hp} {b(deep[0][0] == null)}"); deep[0][0] ??= new GemNestedLists { hp = 60 }; Say($"{deep[0][0].hp}"); foreach (var g in deep[0]) { g.hp++; } Say($"{a.hp} {deep[0][0].hp}"); foreach (var row in deep) for (int i = 0; i < row.Count; i++) if (row[i].hp > 20) row[i] = null; Say($"{b(deep[0][0] == null)} {b(deep[0][1] == a)}");
+    }
+}
+
+### NullChosen: refused PCS0534
+public class GemChosen { public int hp; public static GemChosen operator +(GemChosen a, GemChosen b) => a == null ? b : b == null ? a : new GemChosen { hp = a.hp + b.hp }; }
+public class It
+{
+    GemChosen a = new GemChosen { hp = 2 }; GemChosen c; int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        var t = b(a == null) == 1 ? a : null; Say($"{b(t == null)}"); t = a != null ? a : c; t.hp++; Say($"{a.hp}"); (a != null ? a : new GemChosen()).hp++; Say($"{a.hp}"); Say($"{(a == null ? 0 : a.hp)} {(c == null ? 0 : c.hp)}"); var s = a + c; s.hp++; Say($"{a.hp} {b(s == a)}"); var u = a + a; u.hp++; Say($"{u.hp} {a.hp}"); Say($"{b(c + c == null)}"); if (!(a == null) && !(c != null)) Say($"yes"); bool both = a != null && c != null, either = a != null || c != null; Say($"{b(both)} {b(either)}");
+        var pair = (one: a, two: c); Say($"{b(pair.one == null)} {b(pair.two == null)}"); pair.one.hp = 9; pair.two = a; Say($"{a.hp} {b(pair.one == pair.two)}"); (GemChosen x, GemChosen y) = (null, a); Say($"{b(x == null)} {y.hp}");
+    }
+}
+
+### NullInLine: refused PCS0534
+public class GemInLine { public int hp; public GemInLine(int n) { hp = n; } }
+public class It
+{
+    Queue<GemInLine> line = new Queue<GemInLine>(); GemInLine now; int done;
+    void Step() { if (now == null && line.Count > 0) now = line.Dequeue(); if (now == null) { done += 100; return; } if (--now.hp <= 0) { done++; now = null; } }
+    void Run() { Step(); line.Enqueue(new GemInLine(2)); line.Enqueue(new GemInLine(1)); var kept = new GemInLine(3); line.Enqueue(kept); for (int i = 0; i < 8; i++) Step(); Say($"{done} {kept.hp} {line.Count}"); now = kept; kept = null; Say($"{now.hp} {(kept == null ? 1 : 0)}"); var q = new Queue<GemInLine>(line); q.Enqueue(now); q.Enqueue(null); Say($"{q.Count} {line.Count}"); while (q.Count > 0) { var g = q.Dequeue(); Say($"{g?.hp ?? -1}"); } }
+}
+
+### NullUnnamed: refused PCS0535
+public class GemUnnamed { public int hp = 3; }
+public class It
+{
+    GemUnnamed gem = new GemUnnamed(); int b(bool x) => x ? 1 : 0; GemUnnamed None() => null;
+    void Run()
+    {
+        Say($"{b(new Dictionary<int, GemUnnamed> { [1] = null, [2] = new GemUnnamed() }[1] == null)} {b(new Dictionary<int, GemUnnamed> { [1] = null, [2] = gem }[2] == gem)} {b(new List<GemUnnamed> { null, new GemUnnamed() }[0] == null)}");
+        Say($"{b(new GemUnnamed[] { new GemUnnamed(), b(gem == null) == 1 ? gem : null }[1] == null)} {b(new GemUnnamed[] { gem.hp switch { 3 => null, _ => gem }, new GemUnnamed() }[0] == null)} {b(new List<GemUnnamed> { None(), new GemUnnamed() }[0] == null)}");
+        Say($"{b(new Dictionary<int, GemUnnamed> { [2] = new GemUnnamed() }.TryGetValue(1, out var got))} {b(got == null)} {b(new Dictionary<int, GemUnnamed> { [2] = new GemUnnamed() }.GetValueOrDefault(1) == null)}");
+        var kept = new List<GemUnnamed> { null, new GemUnnamed { hp = 8 } }[1]; kept.hp++; gem = new GemUnnamed[] { null, kept }[1]; gem.hp++; Say($"{kept.hp} {b(kept == gem)}");
+        foreach (var g in new List<GemUnnamed> { null, gem, new GemUnnamed() }) Say($"{g?.hp ?? -1}");
+    }
+}
+
+### NullOfFound
+public class GemOf { public int id; public float? aim; public int? left; public int n; }
+public class It
+{
+    List<GemOf> rows = new List<GemOf> { new GemOf { id = 1, aim = 2f, left = 3, n = 4 }, new GemOf { id = 2, n = 5 } };
+    void Run()
+    {
+        for (int i = 1; i < 4; i++)
+        {
+            float a = rows.Find(r => r.id == i)?.aim ?? 7f; int b = rows.Find(r => r.id == i)?.left ?? 8; int c = rows.Find(r => r.id == i)?.n ?? 6; Say($"{a} {b} {c}");
+            var row = rows.Find(r => r.id == i); float d = row?.aim ?? 7f; int e = (row?.left ?? i) + 1; Say($"{d} {e}");
+            if (rows.Find(r => r.id == i)?.left > 2) Say($"more"); if (row?.left == 3) Say($"three"); if (row?.left != 3) Say($"not three");
+        }
+    }
+}

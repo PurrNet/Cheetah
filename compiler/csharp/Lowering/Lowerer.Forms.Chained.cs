@@ -177,10 +177,11 @@ namespace PurrNet.Cheetah.CSharp
             };
             // (`next.hp = last.hp = 0;` sets neither `next` nor `last`)
             var set = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(place => OtherOf(place)?.Parent is MemberAccessExpressionSyntax its ? model.GetSymbolInfo(its).Symbol : PlaceRoot(place)).Where(s => s != null), SymbolEqualityComparer.Default);
-            void Keep(ExpressionSyntax e, string named, System.Func<string> written)
+            var written = new HashSet<ISymbol>(places.Concat(Writes(run)).Select(FieldAt).Where(s => s != null), SymbolEqualityComparer.Default);
+            void Keep(ExpressionSyntax e, string named, System.Func<string> text)
             {
                 string name = FormLocal(e, named);
-                LineOf(depth, e, () => "var " + name + " = " + written() + ";");
+                LineOf(depth, e, () => NamedAs(e) + name + " = " + text() + ";");
                 chainKept[e] = name;
                 kept.Add(e);
             }
@@ -188,6 +189,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // (`target.hp = last = Next();`: also where Next() may make `target` another)
                 var whose = OtherOf(place.Place) is ExpressionSyntax other && !chainKept.ContainsKey(other) && !other.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(name => StaysBut(name, set)) ? other : place.From;
+                // (`gem = row.spare = (row = row2).gem;`: and the object or the list, where the line may put another there)
+                if (SayCopies && ObjectAt(place.Place) is ExpressionSyntax its && !chainKept.ContainsKey(its) && (IsGiven(its) || !its.DescendantNodesAndSelf().OfType<SimpleNameSyntax>().All(name => StaysBut(name, written))))
+                    whose = its;
                 if (whose != null && !chainKept.ContainsKey(whose))
                     Keep(whose, whose is InvocationExpressionSyntax || IsPlace(whose) ? "whose" : "purrWhose", () => Expression(whose)); // (as WhoseFirst names it)
                 foreach (var index in place.At)
@@ -288,7 +292,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kept = FormLocal(last.Right, (LastName(last.Left) ?? "value") + "Next");
                 var type = model.GetTypeInfo(last).Type;
-                LineOf(depth, last.Right, () => (type != null && type.IsValueType ? TypeName(type, last) : "var") + " " + kept + " = " + Expression(last.Right) + ";");
+                LineOf(depth, last.Right, () => (type != null && (type.IsValueType || SayCopies && SaysNoType(last.Right)) ? TypeName(type, last) : "var") + " " + kept + " = " + Expression(last.Right) + ";");
                 chainKept[last.Right] = kept;
                 ExpressionStatement(inner, depth);
                 chainRead[inner] = last.Right;
@@ -345,6 +349,20 @@ namespace PurrNet.Cheetah.CSharp
             {
                 e = e is MemberAccessExpressionSyntax m ? Strip(m.Expression) : e is ElementAccessExpressionSyntax el ? Strip(el.Expression) : null;
                 if (e != null && !(e is ThisExpressionSyntax) && IsIdentity(model.GetTypeInfo(e).Type))
+                    return e;
+            }
+            return null;
+        }
+
+        // The object of the game's, or the list, that a place is in: `row.gem` of `row.gem.at.x`, `lists[0]` of `lists[0][1]`
+        ExpressionSyntax ObjectAt(ExpressionSyntax place)
+        {
+            for (var e = Strip(place); e != null;)
+            {
+                e = e is MemberAccessExpressionSyntax m ? Strip(m.Expression) : e is ElementAccessExpressionSyntax el ? Strip(el.Expression) : null;
+                if (e is ThisExpressionSyntax)
+                    return null;
+                if (e != null && model.GetTypeInfo(e).Type is ITypeSymbol type && (IsDataClass(type) || IsShared(type)))
                     return e;
             }
             return null;

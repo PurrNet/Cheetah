@@ -120,6 +120,7 @@ test("what is judged", () => {
     assert.equal(judge(inShared(refused), ["1"], ["1"]), null);
     assert.equal(judge(inShared(refused), ["1"], no), null);
     assert.match(judge(inShared(refused), ["1"], ["2"]), /another answer/);
+    assert.match(judge(inShared(refused), { error: "CS1" }, no), /doesn't take it/);
     assert.match(judge(inShared(plain), ["1"], no), /it is refused/);
     assert.throws(() => readCases("### A: maybe\nx", "f.txt"), /f\.txt/);
 });

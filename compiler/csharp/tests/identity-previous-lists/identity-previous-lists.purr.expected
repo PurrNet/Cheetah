@@ -1,0 +1,107 @@
+settings
+{
+    title = "What lists had as the tick started";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    var first = Spawn(Runner { id = 1 });
+    var second = Spawn(Runner { id = 2, target = first });
+    Spawn(Runner { id = 3, target = second });
+}
+
+component Runner
+{
+    int id;
+    int ticks;
+    List<int> marks = [];
+    List<int> lanes = [default, default, default];
+    Map<int, int> held = [];
+    Bag bag = Bag { };
+    List<Bag> bags = [];
+    Entity<Runner> target;
+    int count;
+    int first;
+    int last;
+    int looped;
+    int helped;
+    int added;
+    int mapped;
+    int coins;
+    int notes;
+    int inBags;
+    int whole;
+    int mine;
+}
+
+[Tick]
+system Runner_Change(mut Runner runner)
+{
+    Runner_Push(runner.marks, runner.ticks);
+    if (runner.marks.count > 4) runner.marks.RemoveAt(0);
+    runner.lanes[runner.ticks % 3] = runner.ticks;
+    runner.held[1] = runner.ticks;
+    runner.bag.coins += 2;
+    Runner_Push(runner.bag.notes, runner.ticks);
+    if (runner.ticks == 2) runner.bags.Add(Bag { coins = 7 });
+    for (int oneAt = 0; oneAt < runner.bags.count; oneAt++) runner.bags[oneAt].coins++;
+    runner.ticks++;
+}
+
+[After(Runner_Change)]
+[Tick]
+system Runner_Look(mut Runner runner, World world)
+{
+    if (!world.Has<Runner>(runner.target) || runner.ticks < 2) return;
+    runner.count = world.GetPrevious<Runner>(runner.target).marks.count;
+    runner.first = world.GetPrevious<Runner>(runner.target).marks[0];
+    runner.last = world.GetPrevious<Runner>(runner.target).marks[runner.count - 1];
+    runner.looped = 0;
+    foreach (var mark in world.GetPrevious<Runner>(runner.target).marks) runner.looped = runner.looped * 10 + mark;
+    runner.helped = Runner_Total(world.GetPrevious<Runner>(runner.target).marks);
+    runner.added = purr_value {
+        mut int sum = 0;
+        foreach (var m in world.GetPrevious<Runner>(runner.target).marks)
+        {
+            if (!(m > 0)) continue;
+            sum += m * 2;
+        }
+        return sum;
+    };
+    runner.mapped = world.GetPrevious<Runner>(runner.target).held[1] * 10 + world.GetPrevious<Runner>(runner.target).lanes[0];
+    runner.coins = world.GetPrevious<Runner>(runner.target).bag.coins;
+    runner.notes = world.GetPrevious<Runner>(runner.target).bag.notes.count;
+    runner.inBags = 0;
+    for (int i = 0; i < world.GetPrevious<Runner>(runner.target).bags.count; i++) runner.inBags += world.GetPrevious<Runner>(runner.target).bags[i].coins;
+    runner.whole = Runner_Whole(world.GetPrevious<Runner>(runner.target));
+    mut var copy = world.GetPrevious<Runner>(runner.target).marks;
+    copy.Add(5);
+    runner.mine = copy.count * 10 + world.Get<Runner>(runner.target).marks.count;
+}
+
+struct Bag
+{
+    int coins;
+    List<int> notes = [];
+}
+
+void Runner_Push(mut List<int> to, int what)
+{
+    to.Add(what);
+}
+
+int Runner_Total(List<int> of)
+{
+    mut int all = 0;
+    foreach (var one in of) all += one;
+    return all;
+}
+
+int Runner_Whole(in Runner was)
+{
+    return was.ticks * 1000 + was.marks.count * 100 + was.bag.notes.count;
+}

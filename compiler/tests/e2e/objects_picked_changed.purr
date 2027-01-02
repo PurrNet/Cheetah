@@ -1,0 +1,202 @@
+// The code changes what a call gave or one that a line picks, which is an object the game has somewhere: `(first ? mine : more)[2] = 50`,
+// `Mine().Add(7)`. The change is there after, and what the line works out runs once, in its order (objects_picked_changed_test.c)
+struct Row
+{
+    int x;
+    List<int> list;
+
+    mut int Grow(int by) { x += by; return x; }
+    List<int> List() { return list; }
+}
+
+singleton Bag
+{
+    int turns;
+    int order;
+    List<int> mine;
+    List<int> more;
+    List<List<int>> rows;
+    Map<int, int> map;
+    Set<int> set;
+    Row a;
+    Row b;
+    List<Row> all;
+}
+
+int Turn(mut Bag bag) { bag.turns++; return bag.turns; }
+
+// What ran, in the order it did: each a digit of `order`
+int At(mut Bag bag, int digit, int value) { bag.order = bag.order * 10 + digit; return value; }
+bool Picks(mut Bag bag, int digit, bool value) { bag.order = bag.order * 10 + digit; return value; }
+
+List<int> Mine(mut Bag bag) { bag.turns++; return bag.mine; }
+List<int> Which(Bag bag, bool first) { if (first) return bag.mine; return bag.more; }
+List<List<int>> Rows(Bag bag) { return bag.rows; }
+Map<int, int> Mapped(Bag bag) { return bag.map; }
+Set<int> Kept(Bag bag) { return bag.set; }
+Row Best(mut Bag bag) { bag.turns++; return bag.a; }
+List<Row> Every(Bag bag) { return bag.all; }
+
+void Put(mut List<int> list, int value) { list.Add(value); }
+int Both(int before, mut List<int> list, int after) { list[0] = before * 10 + after; return list.count; }
+void Raise(mut Row row) { row.x += 100; }
+
+int Sum(List<int> list) { mut int sum = 0; foreach (int one in list) sum = sum * 10 + one; return sum; }
+
+event(EarlySpawned) Setup(with Main, mut Bag bag, mut Said said)
+{
+    bag.mine = [1, 2, 3];
+    bag.more = [4, 5, 6];
+    bag.rows = [[1, 2], [3]];
+    bag.map = [1: 10, 2: 20];
+    bag.set = [1, 2];
+    bag.a = Row { x = 1, list = [1] };
+    bag.b = Row { x = 2, list = [2] };
+    bag.all = [bag.a, bag.b];
+    Picked(bag, said);
+    Given(bag, said);
+    Classes(bag, said);
+    Ordered(bag, said);
+    Made(bag, said);
+    Inside(bag, said);
+}
+
+bool Named<T>(T value, out T named) { named = value; return true; }
+int Same(int value) { return value; }
+
+void Inside(mut Bag bag, mut Said said)
+{
+    bag.a = Row { x = 1, list = [1] };
+    bag.b = Row { x = 2, list = [2] };
+    bag.mine = [5];
+    // A name the pick itself gives is declared once
+    (Named(bag.a, out var one) && one.x > 1000 ? one : bag.b).list.Add(1);
+    (Named(bag.a, out mut var two) && two.x < 1000 ? two : bag.b).x = 70;
+    (Named(bag.mine, out var three) ? three : bag.more)[0]++;
+    Say(said, Sum(bag.b.list) * 10000 + bag.a.x * 100 + bag.mine[0]);
+    // ...in an arm too, where the name is the arm's alone
+    (bag.a.x switch { 3 => bag.mine.Copy(), _ => (Named(bag.b, out mut var four) && four.x > 1 ? four.list : bag.mine) }).Add(6);
+    (bag.a.x switch { 70 => (Named(bag.a, out var five) ? five : bag.b), _ => (Named(bag.b, out var five) ? five : bag.a) }).x++;
+    Say(said, Sum(bag.b.list) * 100 + bag.a.x);
+    // What a call that changes such an object gives is handed on
+    Say(said, Same(Row { x = 5 }.Grow(3)) * 100 + Same(Best(bag).Grow(1)));
+}
+
+void Given(mut Bag bag, mut Said said)
+{
+    bag.turns = 0;
+    Mine(bag)[0] = 7;
+    Mine(bag)[1] += 3;
+    Mine(bag)[2]++;
+    Mine(bag).Add(9);
+    Say(said, Sum(bag.mine));
+    Say(said, bag.turns);
+    Which(bag, false).Insert(0, 1);
+    Which(bag, false).RemoveAt(1);
+    Say(said, Sum(bag.more));
+    Rows(bag)[0][1] = 8;
+    Rows(bag)[1].Add(4);
+    Rows(bag).Add([5]);
+    Say(said, Sum(bag.rows[0]) * 1000 + Sum(bag.rows[1]) * 10 + bag.rows.count);
+    Mapped(bag)[3] = 30;
+    Mapped(bag)[1] += 5;
+    Mapped(bag).Remove(2);
+    Say(said, bag.map[1] * 1000 + bag.map[3] * 10 + bag.map.count);
+    Kept(bag).Add(7);
+    Kept(bag).Remove(1);
+    Say(said, bag.set.count * 10 + (bag.set.Has(7) ? 1 : 0));
+}
+
+void Classes(mut Bag bag, mut Said said)
+{
+    bag.turns = 0;
+    Best(bag).x = 5;
+    Best(bag).x += 2;
+    Best(bag).list[0] = 6;
+    Best(bag).list.Add(3);
+    Say(said, bag.a.x * 1000 + Sum(bag.a.list));
+    Say(said, Best(bag).Grow(4) * 10 + bag.turns);
+    Best(bag).List().Add(8);
+    Every(bag)[1].x = 40;
+    Every(bag)[1].Grow(1);
+    Every(bag)[0].list.Add(9);
+    Say(said, Sum(bag.a.list) * 100 + bag.b.x);
+    Raise((bag.turns > 100 ? bag.a : bag.b));
+    Say(said, bag.b.x);
+}
+
+void Picked(mut Bag bag, mut Said said)
+{
+    (Turn(bag) > 1 ? bag.mine : bag.more)[2] = 50;
+    (Turn(bag) > 1 ? bag.mine : bag.more)[2] = 51;
+    Say(said, bag.more[2] * 100 + bag.mine[2]);
+    Say(said, bag.turns);
+    (bag.turns == 2 ? bag.mine : bag.more).Add(4);
+    (bag.turns switch { 1 => bag.mine, 2 => bag.more, _ => bag.rows[0] }).Add(7);
+    (bag.turns == 1 ? bag.mine : bag.turns == 2 ? bag.rows[1] : bag.more).Clear();
+    Say(said, bag.mine.count * 100 + bag.more.count * 10 + bag.rows[1].count);
+    bag.mine.RemoveAt(3);
+    bag.more.RemoveAt(3);
+    bag.rows[1].Add(3);
+    (bag.turns == 1 ? bag.a : bag.b).x = 9;
+    (bag.turns == 1 ? bag.a : bag.b).list[0]++;
+    Say(said, bag.b.x * 10 + bag.b.list[0]);
+}
+
+void Ordered(mut Bag bag, mut Said said)
+{
+    bag.order = 0;
+    (Picks(bag, 1, true) ? bag.mine : bag.more)[At(bag, 2, 0)] = At(bag, 3, 6);
+    Say(said, bag.order * 10 + bag.mine[0]);
+    bag.order = 0;
+    int count = Both(At(bag, 1, 2), Picks(bag, 2, false) ? bag.mine : bag.more, At(bag, 3, 4));
+    Say(said, bag.order * 1000 + bag.more[0] * 10 + count);
+    bag.order = 0;
+    // The one that's picked first is the one that's changed, whatever the rest of the line does
+    (bag.turns > 0 ? bag.mine : bag.more).Insert(At(bag, 1, 0), Swapped(bag));
+    Say(said, bag.mine[0] * 100 + bag.more[0]);
+    mut int left = 3;
+    while (left > 0 && Rows(bag)[0].Remove(8)) left--;
+    Say(said, left * 10 + bag.rows[0].count);
+    for (mut int i = 0; i < 2; Which(bag, true)[0]++) i++;
+    Say(said, bag.mine[0]);
+    int was = Which(bag, true)[0]++;
+    int now = ++Which(bag, true)[0];
+    Say(said, was * 100 + now);
+    Put(Which(bag, true), 77);
+    Put(Rows(bag)[1], 78);
+    Say(said, bag.mine[bag.mine.count - 1] * 100 + bag.rows[1][bag.rows[1].count - 1]);
+}
+
+int Swapped(mut Bag bag)
+{
+    List<int> mine = bag.mine;
+    bag.mine = bag.more;
+    bag.more = mine;
+    return 8;
+}
+
+void RaiseAll(mut List<Row> rows) { for (int i = 0; i < rows.count; i++) rows[i].x += 100; }
+
+// What the line makes is nothing else's, and what it holds can be
+void Made(mut Bag bag, mut Said said)
+{
+    RaiseAll([bag.a, bag.b]);
+    RaiseAll(bag.all.Copy());
+    RaiseAll(purr_value { mut List<Row> some = []; for (int i = 0; i < bag.all.count; i++) if (bag.all[i].list.count == 1) some.Add(bag.all[i]); return some; });
+    Say(said, bag.a.x * 1000 + bag.b.x);
+    bag.order = 0;
+    Raise(Row { x = At(bag, 1, 1) });
+    Put([At(bag, 2, 1), 2], At(bag, 3, 3));
+    int before = bag.mine.count;
+    Put(bag.mine.Copy(), At(bag, 4, 4));
+    Say(said, bag.order * 10 + bag.mine.count - before);
+    // The row is gone from the list, and its own list is still what `End` has
+    End(bag, bag.all[0].list);
+    Say(said, bag.all.count * 1000 + bag.a.list[bag.a.list.count - 1]);
+}
+
+void End(mut Bag bag, mut List<int> list) { bag.all.RemoveAt(0); bag.all.Add(bag.b); list.Add(76); bag.all.RemoveAt(0); }
+
+scene Main { }
+// plain values:

@@ -1,0 +1,15 @@
+// expect: 'Wild.Wolf' is a prefab, so its name only works where a Prefab or a Prefab<T> is expected
+// expect: write 'Prefab what = Wild.Wolf;', or spawn it with 'Spawn(Wild.Wolf)'
+// expect: no 'Two' takes (Prefab)
+component Enemy { int rank; }
+scene Main { }
+namespace Wild { prefab Wolf { Enemy; } }
+component Den { Prefab<Enemy> what; int n; }
+int One(int n) { return n; }
+int Two(int n) { return n; }
+int Two(float n) { return 0; }
+system Pick(mut Den den)
+{
+    den.n = One(Wild.Wolf);
+    den.n = Two(Wild.Wolf);
+}

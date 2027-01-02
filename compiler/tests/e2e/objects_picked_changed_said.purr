@@ -1,0 +1,4 @@
+// What objects_picked_changed.purr says, in Purr's own code: a fixed array is a plain value here, which the test reads where it is
+singleton Said { int[40] all; int count; }
+
+void Say(mut Said said, int value) { said.all[said.count] = value; said.count++; }

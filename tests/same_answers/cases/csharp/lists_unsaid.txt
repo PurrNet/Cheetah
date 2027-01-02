@@ -1,0 +1,112 @@
+Lists and maps made where a line reads them, which hold nothing that says what they are of: `new List<Row> { null }[0]`.
+
+### UnsaidRead: refused PCS0535
+public class RowOfUnsaidRead { public int n; }
+public class It
+{
+    RowOfUnsaidRead row = new RowOfUnsaidRead { n = 3 }; int a = 2; bool on = true;
+    static int N(RowOfUnsaidRead r) => r == null ? -1 : r.n;
+    void Run()
+    {
+        Say($"{N(new List<RowOfUnsaidRead> { null }[0])} {N(new List<RowOfUnsaidRead> { null, row }[1])} {N(new RowOfUnsaidRead[] { null, null }[1])}");
+        int n = 0; foreach (var x in new List<RowOfUnsaidRead> { null, null }) { n++; if (x == null) n += 10; } Say($"{n}");
+        foreach (var x in new List<RowOfUnsaidRead>()) n++; foreach (var x in new List<List<int>> { new List<int>() }) n += x.Count; Say($"{n}");
+        Say($"{new List<List<int>> { new List<int>() }.Count} {new List<List<int>> { new List<int>(), new List<int>() }[1].Count} {new List<List<int>> { new List<int>(), new List<int> { 4 } }[1].Count}");
+        if (new Dictionary<int, RowOfUnsaidRead> { [1] = null }.ContainsKey(1)) Say($"has"); if (new Dictionary<int, RowOfUnsaidRead> { { 1, null } }.ContainsKey(0)) Say($"has not");
+        Say($"{new Dictionary<int, List<int>> { [2] = new List<int>() }.Count} {N(new Dictionary<int, RowOfUnsaidRead> { [1] = null }[1])} {new Dictionary<int, List<int>> { [2] = new List<int>() }[2].Count}");
+        if (new Dictionary<int, List<int>> { [1] = on ? new List<int>() : new List<int>() }.TryGetValue(1, out var got)) Say($"{got.Count}");
+    }
+}
+
+### UnsaidPicked: refused PCS0535
+public class RowOfUnsaidPicked { public int n; }
+public class It
+{
+    RowOfUnsaidPicked row = new RowOfUnsaidPicked { n = 3 }; int a = 2; bool on = true; List<int> nums = new List<int> { 6 };
+    static int N(RowOfUnsaidPicked r) => r == null ? -1 : r.n;
+    void Run()
+    {
+        Say($"{(on ? new List<int>() : new List<int>()).Count} {(on ? new List<int>() : nums).Count} {(on ? nums : new List<int>()).Count} {(!on ? (on ? new List<int>() : new List<int>()) : (on ? new List<int>() : new List<int>())).Count}");
+        int n = 0; foreach (var x in on ? new List<int>() : new List<int>()) n++; foreach (var x in a switch { 2 => new List<RowOfUnsaidPicked> { null }, _ => new List<RowOfUnsaidPicked>() }) n += N(x); Say($"{n}");
+        Say($"{(a switch { 2 => new List<List<int>> { new List<int>() }, _ => new List<List<int>>() })[0].Count} {N((a switch { 2 => new List<RowOfUnsaidPicked> { null }, _ => new List<RowOfUnsaidPicked> { row } })[0])}");
+        switch ((on ? new List<int>() : new List<int>()).Count) { case 0: Say($"none"); break; default: Say($"some"); break; }
+        List<List<int>> lists = new List<List<int>>(); lists.Add(on ? new List<int>() : new List<int>()); Say($"{lists[0].Count}");
+        Say($"{(on ? new List<List<int>>(new List<List<int>> { new List<int>() }) : new List<List<int>>(new List<List<int>> { }))[0].Count} {(on ? new List<int>(new List<int>()) : new List<int>(new int[2])).Count}");
+    }
+}
+
+### UnsaidChanged: refused PCS0403
+public class RowOfUnsaidChanged { public int n; }
+public class It
+{
+    RowOfUnsaidChanged row = new RowOfUnsaidChanged { n = 3 }; int a = 2; bool on = true; List<int> nums = new List<int> { 6 }; List<List<int>> lists = new List<List<int>> { new List<int>() };
+    void Run()
+    {
+        new List<RowOfUnsaidChanged> { null }.Add(row); new List<RowOfUnsaidChanged> { null, null }[0] = row; new Dictionary<int, List<int>> { [2] = new List<int>() }.Remove(0);
+        (on ? new List<int> { 9, 3, 1 } : new List<int> { 3 })[0]++; (on ? nums : new List<int> { 3 })[0]++; Say($"{nums[0]}");
+        (a switch { 2 => new List<int> { 1 }, _ => nums }).RemoveAt(0); (a switch { 2 => nums, _ => new List<int>() }).RemoveAt(0); Say($"{nums.Count}");
+        (on ? lists[0] : new List<int>()).Add(4); (on ? new List<int>() : lists[0]).Add(5); Say($"{lists[0].Count}");
+        (on ? new List<List<int>> { new List<int>(), new List<int>() } : lists)[0].Remove(3); (on ? lists : new List<List<int>>())[0].Remove(4); Say($"{lists[0].Count}");
+        (on ? new Dictionary<int, int> { [1] = 2 } : new Dictionary<int, int>()).Remove(1); (on ? new List<RowOfUnsaidChanged> { row } : new List<RowOfUnsaidChanged>())[0].n += 4; Say($"{row.n}");
+        if ((on ? new Dictionary<int, int> { [1] = 2 } : new Dictionary<int, int>()).Remove(1)) Say($"went");
+    }
+}
+
+### UnsaidLooked: refused PCS0403
+public class RowOfUnsaidLooked { public int n; public int Hit(int by) { n += by; return n; } }
+public class It
+{
+    RowOfUnsaidLooked row = new RowOfUnsaidLooked { n = 3 }; int a = 2; bool on = true;
+    void Run()
+    {
+        Say($"{new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked { n = 3 }, new RowOfUnsaidLooked() }.IndexOf(new RowOfUnsaidLooked { n = 3 })} {(new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked { n = row.n } }.Contains(row) ? 1 : 0)} {row.n}");
+        Say($"{new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked { n = row.Hit(2) }, row }.IndexOf(row)} {new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked(), null }.IndexOf(null)} {(new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked { n = row.Hit(1) } }.Remove(row) ? 1 : 0)} {row.n}");
+        Say($"{((on ? new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked() } : new List<RowOfUnsaidLooked> { row }).Contains(row) ? 1 : 0)} {(a switch { 2 => new List<RowOfUnsaidLooked> { row }, _ => new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked() } }).LastIndexOf(row)}");
+        if (new List<RowOfUnsaidLooked> { new RowOfUnsaidLooked { n = row.Hit(4) } }.Contains(new RowOfUnsaidLooked { n = row.n })) Say($"same"); else Say($"another {row.n}");
+    }
+}
+
+### ListOfEmptyChanged: refused PCS0403
+public class It
+{
+    int a = 2; List<int> nums = new List<int> { 4 };
+    void Run()
+    {
+        new List<List<int>> { new List<int>(), new List<int>() }.Add(nums); Say($"{new List<List<int>> { new List<int>(), new List<int> { } }.Count}");
+        new List<List<int>> { new List<int>() }[0].Add(a); new List<List<int>> { new List<int>(), new List<int>() }[1].AddRange(nums); Say($"{nums.Count} {(new List<List<int>> { new List<int>(), new List<int>() }.Contains(nums) ? 1 : 0)}");
+        new List<List<int>>(new List<List<int>> { new List<int>(), new List<int>() }).RemoveAt(1); new List<List<int>>(new List<List<int>> { new List<int>() })[0].Add(a);
+        new List<List<int>> { new List<int>(), new List<int>() }.ToList().RemoveAt(1); new List<List<int>> { new List<int>() }.ToList()[0].Add(a);
+        Say($"{new List<List<int>>(new List<List<int>> { new List<int>(), new List<int>() }).Count} {new List<List<int>> { new List<int>(), new List<int>() }.ToList().Count} {new List<List<int>>(new List<List<int>> { new List<int>() })[0].Count}");
+    }
+}
+
+### PickedOfEmpty: refused PCS0534
+public class RowPicked { public int n; public List<int> nums = new List<int> { 1, 2, 3 }; }
+public class It
+{
+    bool on = true; RowPicked row; RowPicked other = new RowPicked { n = 3 }; List<int> nums = new List<int> { 4 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    void Run()
+    {
+        Say($"{new List<RowPicked>((on ? new List<RowPicked>() : new List<RowPicked> { })).Count} {new List<int>(on ? new List<int> { } : nums).Count} {new List<List<int>>(on ? new List<List<int>> { new List<int>() } : new List<List<int>>()).Count}");
+        for (int turn = 0; turn < 3; turn++)
+        {
+            (row ?? other).nums.Reverse(); Say($"{Of(other.nums)}");
+            ((row ?? other) ?? other).nums.AddRange((row ?? other).nums); Say($"{Of(other.nums)}");
+            nums.AddRange((row ?? other).nums.Skip(turn)); Say($"{Of(nums)}");
+            (row ?? other).nums.RemoveAll(x => x == (row ?? other).n); Say($"{Of(other.nums)}");
+            (row ?? other).nums.Sort(); (row ?? other).nums.Insert(1, 7); (row ?? other).nums.RemoveRange(0, 1); Say($"{Of(other.nums)} {(row ?? other).nums.Count}");
+            row = turn == 0 ? new RowPicked { n = 2 } : null;
+        }
+    }
+}
+
+### ListOfEmptyReadFrom
+public class It
+{
+    void Run()
+    {
+        Say($"{new List<List<int>> { new List<int>() }[0].Count} {new List<List<List<int>>> { new List<List<int>> { new List<int>() } }[0].Count}");
+        Say($"{new int[][] { new int[0], new int[0] }.Length} {new Dictionary<int, List<int>>().Count} {new Dictionary<int, List<int>> { [1] = new List<int>() }.Count}");
+    }
+}

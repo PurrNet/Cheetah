@@ -35,9 +35,14 @@ namespace PurrNet.Cheetah.CSharp
 
         void StoredUses(MethodDeclarationSyntax member, Action<Rewrite> change)
         {
-            foreach (var v in member.Under<VariableDeclaratorSyntax>())
-                NumberOnce(v, change);
-            MadeAhead(member, change);
+            // (Where two names are one object, the one stored is the one made: only a local that may have none is left, as the
+            // match has no null of a class. Lowerer.Sharing.cs)
+            if (!SayCopies)
+            {
+                foreach (var v in member.Under<VariableDeclaratorSyntax>())
+                    NumberOnce(v, change);
+                MadeAhead(member, change);
+            }
             // (What is made is stored once: a second store of it is refused as it is written)
             var stored = new HashSet<SyntaxNode>();
             foreach (var s in member.Under<ExpressionStatementSyntax>())
@@ -47,6 +52,8 @@ namespace PurrNet.Cheetah.CSharp
                 var name = (value is AssignmentExpressionSyntax given ? Strip(given.Left) : value) as IdentifierNameSyntax;
                 var changes = new List<Rewrite>();
                 // (What a method is handed and stores: Lowerer.Data.Handed.cs)
+                if (SayCopies && !(name != null && model.GetSymbolInfo(name).Symbol is ILocalSymbol none && Reassigned(none)))
+                    continue;
                 if (name != null && model.GetSymbolInfo(name).Symbol is IParameterSymbol handed && IsHandedOver(handed))
                 {
                     if (MadeAndUsed(s, value, handed, list, place, changes) is SyntaxNode parameter && stored.Add(parameter))

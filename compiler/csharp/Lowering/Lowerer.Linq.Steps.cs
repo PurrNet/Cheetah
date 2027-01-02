@@ -235,7 +235,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A source the loop reads by its places: kept first, where it is worked out.
         string Once(string source, ExpressionSyntax from, List<string> lines, LinqChain chain, SyntaxNode body) =>
-            Simple(source) || IsPlace(from) && Calm(from) && !IndexMoves(from, chain.Steps.Append(chain.End).SelectMany(EachTime).Append(body)) ? source : KeptSource(SayCopies && IsPlace(from) ? Copied(source) : source, from, lines);
+            Simple(source) || IsPlace(from) && Calm(from) && !SaysName(from) && !IndexMoves(from, chain.Steps.Append(chain.End).SelectMany(EachTime).Append(body)) ? source : KeptSource(SayCopies && IsPlace(from) ? Copied(source) : source, from, lines);
 
         // A source worked out once, before the loop: the local it is kept in.
         string KeptSource(string source, SyntaxNode at, List<string> lines)
@@ -386,6 +386,8 @@ namespace PurrNet.Cheetah.CSharp
             loop.Works = Works(chain);
             // (A list a step before made has no source of the code's: a `foreach` over it, Lowerer.Linq.Query.cs)
             var type = from == null ? null : model.GetTypeInfo(from).Type;
+            // The list the loop adds to, by another name: as many as it had
+            bool grows = !plain && grown != null && from != null && RangeOf(from) == null && MayBeOne(type, grown, from);
             bool reversed = chain.Backwards || chain.Steps.Any(s => StepName(s, model) == "Reverse");
             if (!plain && from != null && RangeOf(from) is InvocationExpressionSyntax range)
             {
@@ -415,7 +417,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     string copy = ChainName("reversed", from);
                     // (Another's list too, where a method or a choice gives it)
-                    string taken = !SayCopies || MadeHere(from, model) ? source : IsPlace(Strip(from)) ? Copied(from) : Copied(Strip(from) is ConditionalExpressionSyntax or BinaryExpressionSyntax ? "(" + source + ")" : source);
+                    string taken = !SayCopies || MadeHere(from, model) ? source : IsPlace(Strip(from)) ? Copied(from) : Copied(source);
                     lines.Add("var " + copy + " = " + taken + ";");
                     source = copy;
                 }
@@ -438,19 +440,38 @@ namespace PurrNet.Cheetah.CSharp
                 var past = first.ArgumentList.Arguments[0].Expression;
                 string skip = Kept(past, "skip", loop.Bodied || loop.Works, first, lines.Add), i = ChainName("purrAt", from);
                 source = Once(source, from, lines, chain, body);
+                string count = grows ? CountKept(source, from, lines) : source + ".count";
                 loop.Started = first;
                 loop.At = lines.Count;
-                lines.Add("for (int " + i + " = " + (Strip(past) is LiteralExpressionSyntax ? skip : skip + " > 0 ? " + skip + " : 0") + "; " + i + " < " + source + ".count; " + i + "++)");
+                lines.Add("for (int " + i + " = " + (Strip(past) is LiteralExpressionSyntax ? skip : skip + " > 0 ? " + skip + " : 0") + "; " + i + " < " + count + "; " + i + "++)");
+                lines.Add("{");
+                lines.Add("    var " + name + " = " + source + "[" + i + "];");
+            }
+            else if (grows && IsCollection(type, "List"))
+            {
+                source = Once(source, from, lines, chain, body);
+                string count = CountKept(source, from, lines), i = ChainName("purrAt", from);
+                loop.At = lines.Count;
+                lines.Add("for (int " + i + " = 0; " + i + " < " + count + "; " + i + "++)");
                 lines.Add("{");
                 lines.Add("    var " + name + " = " + source + "[" + i + "];");
             }
             else
             {
+                if (grows && grownAnew)
+                    source = KeptSource(Copied(source), from, lines);
                 loop.At = lines.Count;
                 lines.Add("foreach (var " + name + " in " + source + ")");
                 lines.Add("{");
             }
             loop.End = lines.Count;
+        }
+
+        string CountKept(string source, SyntaxNode at, List<string> lines)
+        {
+            string count = ChainName("count", at);
+            lines.Add("int " + count + " = " + source + ".count;");
+            return count;
         }
 
         // Whether `body` names what the place `e` names.
@@ -476,6 +497,7 @@ namespace PurrNet.Cheetah.CSharp
             var concat = (InvocationExpressionSyntax)chain.Steps[0];
             var body = lines.Skip(loop.End).ToList();
             var joined = lines.Take(loop.At).ToList();
+            int before = loop.At;
             string ended = body.Any(Breaks) ? ChainName("ended", concat) : null;
             // The body with what says it ended the chain, for every loop another comes after
             var told = body;
@@ -509,11 +531,19 @@ namespace PurrNet.Cheetah.CSharp
                 if (source != null && Grows(source))
                 {
                     string kept = ChainName("others", other);
+                    before++;
                     joined.Insert(0, "List<" + TypeName(ElementOf(model.GetTypeInfo(other).Type), other) + "> " + kept + " = " + Copied(source) + ";");
                     source = kept;
                 }
                 ChainHeader(new LinqChain { Source = other }, other, header, source, loop.Name, false, null, again);
-                joined.AddRange(header.Take(again.At));
+                // (The list that's added to, by another name: as it was before the first is added)
+                if (grown != null)
+                {
+                    joined.InsertRange(before, header.Take(again.At));
+                    before += again.At;
+                }
+                else
+                    joined.AddRange(header.Take(again.At));
                 var loopAgain = header.Skip(again.At).Concat(i == others.Count - 1 ? body : told).ToList();
                 if (ended == null)
                 {

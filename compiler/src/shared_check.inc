@@ -11,7 +11,7 @@ static comp_mask shared_type_mask_of(const type t, type_walk *been)
     if (!t.decl) return mask_none();
     if (t.kind == TY_STRUCT && t.decl->is_shared) return t.decl->shared_index >= 0 ? mask_bit(t.decl->shared_index) : mask_none();
     switch (t.kind) {
-    case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP: case TY_FAILABLE:
+    case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP: case TY_FAILABLE: case TY_GRID:
     case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_EVENT: break;
     default: return mask_none();
     }
@@ -402,6 +402,10 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
     if (!s) return;
     if ((s->kind == S_VAR || s->kind == S_FOREACH || s->kind == S_PARALLEL) && s->type.kind != TY_VOID) {
         fn->shared_locals = mask_or(fn->shared_locals, shared_type_mask(s->type));
+    }
+    for (int i = 0; s->query && i < s->query->query.count; i++) { // A row's local fields are made when it's first reached, with what they start as
+        const type of = s->query->query.items[i].type;
+        if ((of.kind == TY_COMPONENT || of.kind == TY_SINGLETON) && of.decl->local_part) shared_note_default(fn, (type){TY_COMPONENT, of.decl->local_part});
     }
     if (s->operator_decl) shared_note_call(fn, s->operator_decl, false);
     if (s->kind == S_ASSIGN && shared_steps && shared_steps->windowed && s->target->window && !mask_any(shared_type_mask(s->target->type))) {
@@ -1181,6 +1185,7 @@ typedef struct shared_live_ctx {
     bool record_calls;
     bool mark;
     bool changed;
+    bool renews;    // Some `x = x.Copy()` asks first whether anything else has the object
     comp_mask held; // What code around the statement holds in no variable: the object whose list a loop goes over
 } shared_live_ctx;
 
@@ -1329,6 +1334,41 @@ static uint64_t shared_live_reads_stmt(const shared_live_ctx *ctx, const stmt *s
     return bits;
 }
 
+static expr *shared_path_again(const expr *e)
+{
+    if (!e) return NULL;
+    expr *const again = NEW(expr);
+    *again = *e;
+    again->object = shared_path_again(e->object);
+    again->lhs = shared_path_again(e->lhs);
+    again->rhs = shared_path_again(e->rhs);
+    return again;
+}
+
+// `x = x.Copy()` (renews_itself in check.c), where no local has the object after it: only done where a place has it, as
+// Godot's packed arrays and a language's `+=` of a list do. Places are counted (purr/store.h), `x` with them unless it's a
+// local itself. Not for objects that say which they are (key_objects): this machine may know of fewer places than another.
+static void copy_if_shared(shared_live_ctx *ctx, stmt *s, const bool local)
+{
+    stmt *const copies = NEW(stmt);
+    *copies = *s;
+    copies->renews = false;
+    expr *const others = NEW(expr);
+    others->kind = E_BINARY;
+    others->at = others->end = s->at;
+    others->op = T_NE;
+    others->lhs = shared_path_again(s->target);
+    others->rhs = shared_path_again(s->target);
+    others->type = (type){TY_BOOL, NULL};
+    others->others = local ? 1 : 2;
+    memset(s, 0, sizeof *s);
+    s->kind = S_IF;
+    s->at = copies->at;
+    s->cond = others;
+    s->then_stmt = copies;
+    ctx->renews = true;
+}
+
 // The code `to` runs while objects of `types` are held by code that isn't its own
 static void shared_live_call(shared_live_ctx *ctx, decl *to, const comp_mask types)
 {
@@ -1451,6 +1491,9 @@ static uint64_t shared_live_stmt(shared_live_ctx *ctx, stmt *s, const uint64_t l
             if (s->operator_decl) shared_live_call(ctx, s->operator_decl, mask_or(shared_live_types(ctx, live | rd_val | rd_tgt), met));
             shared_live_note_calls(ctx, s->property_set, live | rd_val | rd_tgt, met);
         }
+        if (active && ctx->mark && s->renews && !ctx->fn->is_async && !local_side(ctx->fn) && !s->target->type.decl->key_field
+            && (kills_local || is_world_stored_place(s->target))
+            && !mask_has(shared_live_types(ctx, live), s->target->type.decl->shared_index)) copy_if_shared(ctx, s, kills_local);
         return live | rd_val | rd_tgt;
     }
     case S_EXPR: {
@@ -1557,6 +1600,7 @@ static bool shared_run_liveness_decl(decl *d, const bool record_calls, const boo
     if (!d || !d->body) return false;
     shared_live_ctx ctx = {.fn = d, .record_calls = record_calls, .mark = mark};
     if (d->is_virtual || d->is_override || d->is_async || d->written_in) ctx.overflow = true;
+    if (d->is_virtual || d->is_override) ctx.held = shared_every; // (Who calls it may call it by the name of what it's in place of)
     if (d->owner && d->owner->is_shared) {
         shared_live_add_var(&ctx, d, (type){TY_STRUCT, d->owner});
     }
@@ -1570,7 +1614,7 @@ static bool shared_run_liveness_decl(decl *d, const bool record_calls, const boo
     }
     shared_live_collect_stmt(&ctx, d->body);
     (void)shared_live_stmt(&ctx, d->body, 0, 0, 0, true);
-    return ctx.changed;
+    return record_calls ? ctx.changed : ctx.renews;
 }
 
 // What each piece of code does to objects. Asked for once every function's code is known, for what goes by it before the
@@ -1879,9 +1923,9 @@ static void analyze_shared_structs(program *prog)
     }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
-        if (d->body) (void)shared_run_liveness_decl(d, false, true);
+        if (d->body) prog->renews |= shared_run_liveness_decl(d, false, true);
         for (int m = 0; m < d->methods.count; m++) {
-            if (d->methods.items[m]->body) (void)shared_run_liveness_decl(d->methods.items[m], false, true);
+            if (d->methods.items[m]->body) prog->renews |= shared_run_liveness_decl(d->methods.items[m], false, true);
         }
     }
     for (int i = 0; i < prog->systems.count; i++) {

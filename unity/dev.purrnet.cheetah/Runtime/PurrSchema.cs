@@ -44,6 +44,7 @@ namespace PurrNet.Cheetah.Unity
             schema.parsedTypesHash = ulong.TryParse(schema.typesHash, System.Globalization.NumberStyles.HexNumber, null, out var t) ? t : 0;
             schema.byName = new Dictionary<string, int>();
             schema.placed = new bool[schema.types.Length];
+            PurrAround.Wide |= Array.Exists(schema.shapes, PurrCodecs.IsOne);
             // A component's local placement has its component's name, which names the component: the packet's sections,
             // reads and writes go by the component's own type
             for (var i = 0; i < schema.types.Length; i++)

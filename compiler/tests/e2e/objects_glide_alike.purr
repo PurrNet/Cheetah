@@ -1,6 +1,5 @@
-// What a view shows of a class doesn't tell whether the match has its objects in a store, which code far away can change: the
-// same views over a class that's a plain value and over one that isn't, as a single function more names it (Extra), give the
-// same numbers in every frame, whatever becomes of the fields that have them
+// What a view shows of a class doesn't tell that the match has its objects in a store: the same views over a struct, which is a
+// plain value, and over a class give the same numbers in every frame, whatever becomes of the fields that have them
 
 struct PlainTip
 {
@@ -167,12 +166,10 @@ scene Main;
 
 event(EarlySpawned) Setup(with Main)
 {
-    Spawn(PlainRider { part = PlainPart { log = [0], cores = [PlainCore { }] }, parts = [PlainPart { }] },
-          StoredRider { part = StoredPart { log = [0], cores = [StoredCore { }] }, parts = [StoredPart { }] });
+    // (A shape of no kind is none, which a store has no object for)
+    Spawn(PlainRider { part = PlainPart { log = [0], cores = [PlainCore { }] }, parts = [PlainPart { }], shape = PlainShape { kind = 2 } },
+          StoredRider { part = StoredPart { log = [0], cores = [StoredCore { }] }, parts = [StoredPart { }], shape = StoredShape { kind = 2 } });
 }
-
-// A single name more for each, which nothing calls
-float Extra(StoredPart part, StoredCore core, StoredTip tip, StoredShape shape) { return part.x + core.heat + tip.v + shape.size; }
 
 view When(Time time, mut Seen seen) { seen.tick = time.tick; }
 
@@ -251,7 +248,7 @@ view PlainLook(PlainRider rider, Bag bag, mut Seen seen)
     seen.plain.tip = rider.part.core.tip.v;
     seen.plain.tipAt = rider.part.core.tip.at.y;
     seen.plain.still = rider.part.still.heat;
-    if (seen.tick == 5) seen.plain.inner = rider.part.maybe!.heat; // (Asking whether it's null puts it in a store)
+    if (seen.tick == 5) seen.plain.inner = rider.part.maybe!.heat;
     seen.plain.log = rider.part.log[0];
     seen.plain.cores = rider.part.cores[0].heat;
     seen.plain.later = rider.later.x;
@@ -372,7 +369,7 @@ view StoredLook(StoredRider rider, Bag bag, mut Seen seen)
     seen.stored.tip = rider.part.core.tip.v;
     seen.stored.tipAt = rider.part.core.tip.at.y;
     seen.stored.still = rider.part.still.heat;
-    if (seen.tick == 5) seen.stored.inner = rider.part.maybe!.heat; // (Asking whether it's null puts it in a store)
+    if (seen.tick == 5) seen.stored.inner = rider.part.maybe!.heat;
     seen.stored.log = rider.part.log[0];
     seen.stored.cores = rider.part.cores[0].heat;
     seen.stored.later = rider.later.x;
@@ -425,4 +422,4 @@ view StoredMany(StoredRider rider, mut Seen seen)
     }
 }
 
-// plain values: Look
+// plain values: Look,PlainTip,PlainCore,PlainPart,PlainShape,PlainMount,PlainRider

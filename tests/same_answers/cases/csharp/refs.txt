@@ -1,0 +1,131 @@
+A `ref`, an `in` and an `out` are the place they're handed: where that comes to hold another object while the method runs,
+by whatever name, so does the parameter. Any other parameter is the object it was handed, whatever becomes of the place.
+
+### RefPlaced
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 };
+    void F(ref ItGem p) { gem = new ItGem { v = 2 }; Say($"{p.v}"); p.v++; Say($"{gem.v}"); }
+    void Run() { F(ref gem); }
+}
+
+### RefPlacedOther: refused PCS0534
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 }, other = new ItGem { v = 1 }; List<ItGem> gems = new List<ItGem>();
+    void F(ref ItGem p, List<ItGem> to) { gem = other; to.Add(p); }
+    void Run() { F(ref gem, gems); gems[0].v++; Say($"{other.v} {gem.v}"); }
+}
+
+### RefPlacedList
+public class It
+{
+    List<int> nums = new List<int> { 1 };
+    void F(ref List<int> p) { nums = new List<int> { 5, 6 }; Say($"{p.Count}"); p.Add(1); Say($"{nums.Count}"); }
+    void Run() { F(ref nums); }
+}
+
+### RefPlacedElement: refused PCS0534
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 }; ItGem[] all = { new ItGem { v = 1 }, new ItGem { v = 2 } };
+    void F(ref ItGem p) { all[1] = gem; p.v++; Say($"{gem.v} {all[1].v}"); all = new ItGem[2]; Say($"{p.v} {all.Length}"); }
+    void Run() { F(ref all[1]); }
+}
+
+### RefPlacedOfRow: refused PCS0534
+public class ItGem : object { public int v; }
+public class ItRow : object { public int n; public ItGem gem = new ItGem { v = 5 }; }
+public class It
+{
+    ItRow row = new ItRow(), had; List<ItRow> rows = new List<ItRow>();
+    void F(ref ItGem p) { row = new ItRow { gem = new ItGem { v = 60 } }; for (int i = 0; i < 20; i++) rows.Add(new ItRow { n = i }); p.v++; Say($"{p.v} {row.gem.v}"); p = new ItGem { v = 9 }; }
+    void N(ref int n) { row = new ItRow { n = 50 }; n += 2; Say($"{n} {row.n}"); }
+    void Run() { had = row; F(ref row.gem); Say($"{had.gem.v}"); had = row; N(ref row.n); Say($"{had.n}"); }
+}
+
+### RefPlacedOn: refused PCS0535
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 };
+    void Put() { gem = new ItGem { v = 2 }; }
+    void F(ref ItGem p) { Put(); p.v++; }
+    void G(ref ItGem p) { F(ref p); Say($"{p.v} {gem.v}"); gem = null; Say($"{(p == null ? 1 : 0)}"); }
+    void Run() { G(ref gem); }
+}
+
+### RefPlacedLocal: refused PCS0536
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 };
+    void F(ref ItGem p) { gem = new ItGem { v = 2 }; p.v++; }
+    void G(ItGem p) { F(ref p); Say($"{p.v} {gem.v}"); }
+    void Run() { var had = gem; G(gem); Say($"{had.v}"); F(ref had); Say($"{had.v} {gem.v}"); }
+}
+
+### RefPlacedTwo
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 };
+    void F(ref ItGem a, ref ItGem b) { a = new ItGem { v = 30 }; Say($"{b.v}"); b.v++; Say($"{a.v} {gem.v}"); }
+    void Run() { F(ref gem, ref gem); }
+}
+
+### RefPlacedOut
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 };
+    void F(out ItGem p) { p = new ItGem { v = 1 }; gem = new ItGem { v = 2 }; Say($"{p.v}"); p.v++; Say($"{gem.v}"); }
+    void Run() { F(out gem); Say($"{gem.v}"); }
+}
+
+### RefPlacedIn: wrong, host_words.c: purrc says it, in C#'s words
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 }; List<int> nums = new List<int> { 1 };
+    void F(in ItGem p) { gem = new ItGem { v = 2 }; Say($"{p.v}"); p.v++; Say($"{gem.v}"); }
+    void G(in List<int> p) { nums = new List<int> { 5, 6 }; Say($"{p.Count}"); p.Add(1); Say($"{nums.Count}"); }
+    void Run() { F(in gem); G(in nums); G(new List<int>()); }
+}
+
+### RefPlacedGeneric: refused PCS0536
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 }, other = new ItGem { v = 1 }; int n = 3;
+    T F<T>(ref T p) { gem = other; n = 9; return p; }
+    void Run() { F(ref gem).v++; Say($"{other.v} {gem.v} {F(ref n)}"); }
+}
+
+### RefNotPlaced: refused PCS0528
+public class ItGem : object { public int v; }
+public class It
+{
+    ItGem gem = new ItGem { v = 7 }; List<int> nums = new List<int> { 1 };
+    void F(ItGem p) { gem = new ItGem { v = 2 }; Say($"{p.v}"); p.v++; Say($"{gem.v}"); }
+    void G(List<int> p) { nums = new List<int> { 5, 6 }; Say($"{p.Count}"); p.Add(1); Say($"{nums.Count}"); }
+    void Run() { F(gem); G(nums); }
+}
+
+### LoopFixedPicked: refused PCS0534
+public class ItGem : object { public int v; }
+public class It
+{
+    bool yes = true; ItGem gem = new ItGem { v = 1 }; [Length(2)] ItGem[] all = { new ItGem { v = 4 }, new ItGem { v = 5 } };
+    void Run()
+    {
+        int sum = 0;
+        foreach (var x in yes ? all : new ItGem[] { gem, gem }) { x.v++; all[1] = gem; sum += x.v; }
+        foreach (var x in (!yes ? all : new ItGem[] { gem, gem })) { x.v++; sum += x.v; }
+        foreach (var x in yes switch { true => all, _ => new ItGem[] { gem, gem } }) { x.v++; sum += x.v; }
+        Say($"{sum} {gem.v} {all[0].v}");
+    }
+}

@@ -46,7 +46,9 @@ namespace PurrNet.Cheetah.Unity
             var count = runner.packet.Rows((uint)c.Schema, out var stride, out _, out var values);
             if (at >= count || stride != (uint)c.Size) return;
             var row = values + (long)at * stride;
-            c.Inspect(host, one, (IntPtr)row, LocalRow(runner, view, one, c));
+            var around = PurrAround.Open();
+            try { c.Inspect(host, one, (IntPtr)row, LocalRow(runner, view, one, c)); }
+            finally { around?.Close(); }
             foreach (var field in Unfilled(c)) Inspect(runner, one, c, field, row);
         }
 
@@ -139,9 +141,19 @@ namespace PurrNet.Cheetah.Unity
                 return;
             }
             var f = runner.schema.Type(c.Schema)?.Field(Named(field));
+            met.Clear();
+            under = 0;
             if (f == null || f.offset + f.size > c.Size || !Read(runner, field.FieldType, runner.schema.Shape(f.shape), row + f.offset, had, out var value)) return;
             if (!ReferenceEquals(value, had)) field.SetValue(one, value);
         }
+
+        // The lists, maps and objects the field being read had so far: one that is there again is empty, or null. So is what is
+        // under more objects than Unity saves of one
+        static readonly HashSet<uint> met = new HashSet<uint>();
+        static int under;
+        const int SavedDeep = 10;
+
+        static bool Met(uint handle) => under >= SavedDeep || (handle != 0 && !met.Add(handle & ~PurrPacket.Again));
 
         // The value at `at`, which the schema says is `f`, one of its shapes, as C#'s `type`. `had` is what the field
         // holds: a list, an array of the same length and a row of the game's own class are filled where they are. False
@@ -150,6 +162,7 @@ namespace PurrNet.Cheetah.Unity
         {
             value = null;
             if (f == null) return false;
+            if (PurrCodecs.IsOne(f)) return ReadOne(runner, type, f, at, had, out value);
             if (type.IsArray || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))) return ReadList(runner, type, f, at, had as IList, out value);
             if (type == typeof(string))
             {
@@ -265,22 +278,45 @@ namespace PurrNet.Cheetah.Unity
             return i >= 0 && i < e.members.Length ? e.members[i] : null;
         }
 
+        // An object of a class with its own kind in it, or null
+        static bool ReadOne(PurrRunner runner, Type type, PurrSchemaShape f, byte* at, object had, out object value)
+        {
+            value = null;
+            var one = runner.schema.Shape(f.item);
+            if (type.IsValueType || one == null || one.kind != "struct") return false;
+            var handle = *(uint*)at;
+            var from = Met(handle) ? null : runner.packet.List(handle, one.size, out _);
+            return from == null || ReadRow(runner, type, one, from, had, out value);
+        }
+
         // A struct or a [Serializable] class of the game's own: read whole, or not at all
         static bool ReadRow(PurrRunner runner, Type type, PurrSchemaShape f, byte* at, object had, out object value)
         {
             value = null;
             var laid = runner.schema.Type(f.@ref);
-            if (laid == null || laid.size != f.size || type.IsAbstract) return false;
+            if (laid == null || laid.size != f.size) return false;
+            if (!type.IsValueType)
+            {
+                type = PurrObjects.Class(type, runner.schema, laid, at);
+                if (type == null) return true;
+                if (had != null && had.GetType() != type) had = null;
+            }
+            if (type.IsAbstract) return false;
             if (!type.IsValueType && type.GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) == null) return false;
             var row = had ?? Activator.CreateInstance(type, true);
             var read = new List<(FieldInfo, object)>();
-            foreach (var field in Saved(type))
+            under++;
+            for (var of = type; of != null && of != typeof(object); of = of.BaseType)
             {
-                var inner = laid.Field(Named(field));
-                if (inner == null || inner.offset + inner.size > laid.size) return false;
-                if (!Read(runner, field.FieldType, runner.schema.Shape(inner.shape), at + inner.offset, field.GetValue(row), out var one)) return false;
-                read.Add((field, one));
+                foreach (var field in Saved(of))
+                {
+                    var inner = laid.Field(Named(field));
+                    if (inner == null || inner.offset + inner.size > laid.size) return false;
+                    if (!Read(runner, field.FieldType, runner.schema.Shape(inner.shape), at + inner.offset, field.GetValue(row), out var one)) return false;
+                    read.Add((field, one));
+                }
             }
+            under--;
             foreach (var (field, one) in read) field.SetValue(row, one);
             value = row;
             return read.Count > 0;
@@ -295,7 +331,7 @@ namespace PurrNet.Cheetah.Unity
             if (element == null || element.size == 0 || (f.kind != "list" && f.kind != "array")) return false;
             // A length said, [Length(4)] int[]: its elements are where the field is
             var count = (int)f.count;
-            var from = f.kind == "array" ? at : runner.packet.List(*(uint*)at, element.size, out count);
+            var from = f.kind == "array" ? at : Met(*(uint*)at) ? null : runner.packet.List(*(uint*)at, element.size, out count);
             if (from == null) count = 0;
 
             // Numbers laid out as C# has them, taken whole: an array of thousands costs one compare a look

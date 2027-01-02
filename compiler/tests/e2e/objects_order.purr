@@ -13,6 +13,7 @@ singleton Saw
     int row; int row_was; int given; int given_was; int list; int list_was; int key; int key_was; int deep; int both; int stepped;
     int referred; int referred_item; int referred_was; int referred_moved; string referred_name; int referred_whole;
     string named; string named_was; string named_row;
+    int lines; int lines_list;
 }
 
 void Begin(mut Hero hero)
@@ -132,6 +133,16 @@ event(Spawned) Play(mut Hero hero, mut Saw saw)
     saw.referred_name = Tell(hero.a.name, Grow(hero));
     Begin(hero);
     saw.referred_whole = Whole(hero.a.mods, Grow(hero));
+
+    // A front end's own lines put another in the local the line writes through
+    Begin(hero);
+    mut var slot = hero.a;
+    slot.hp = purr_value { slot = hero.slots[1]; return slot; }.hp + 1;
+    saw.lines = hero.a.hp * 1000 + hero.slots[1].hp;
+    hero.slots[1].mods = [5, 6];
+    mut var mods = hero.a.mods;
+    mods[0] = purr_value { mods = hero.slots[1].mods; return mods; }[1];
+    saw.lines_list = hero.a.mods[0] * 1000 + hero.slots[1].mods[0];
 }
 
 event(EarlySpawned) Setup(with Main) { Spawn(Hero { }); }

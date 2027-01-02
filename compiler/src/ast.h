@@ -261,6 +261,7 @@ typedef struct unit {
     loc block_at;     // A block's `namespace` word
     loc open_at;      // ...its '{'
     loc close_at;     // ...and its '}'; no line where it's missing
+    bool values;      // What a front end's file has after its line `// plain code:`: Purr's own code (objects.h)
     // The column its declarations start at, which is how a parser that
     // recovers and the editors tell where one starts: 1 in a file, and in a
     // block that of its first line after the '{', or four past its
@@ -470,6 +471,7 @@ typedef struct param {
     bool written; // The body assigns through it
     bool names_object;   // Written `mut`, and the number of an object in a store: what's changed through it is that object's
     const char *lent;        // ...or in this version of the function (decl.object_params) a plain value that something has for good: what has it
+    bool stays;          // ...or, in code whose lists are objects, a plain one: no call leaves the caller another name of it (stays.h)
     bool object_changed; // ...or changes an object in a store that it names, which leaves what's here as it is
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
@@ -552,6 +554,7 @@ typedef struct param {
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
     bool ref;    // `purr_ref Item from`, a front end's: another name of what it's handed, to read (refs.h)
+    bool place;  // `mut purr_ref Item from`, a front end's `ref`: the place it's handed, whatever object comes to be there (objects_check.inc)
     bool itself; // `in Unit from`, a Purr function's: the component itself, to read as it is all through (given_handed.inc)
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
@@ -870,11 +873,13 @@ typedef struct decl {
     bool query_row;   // Compiler-only foreach row: entity and named read-only component values
     struct param *query_source; // Its query parameter, for editor binding lookup
     bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
-    bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
+    bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one (always_object)
     struct decl *value_of; // ...that is the same as this struct but for that, which places that keep a plain value have
     struct decl *input_objects; // An input's: the fields of it that match code reads an object of, as those objects (objects_inputs.inc)
     VEC(struct stmt *) input_fills; // ...and what makes them, as a tick starts
     struct decl *values_of; // This is `values_of` with plain values in every place, for what goes in and out of the match (objects_values.inc)
+    bool is_plain;    // A value in the language it's written in too, as C#'s structs are (objects_plain)
+    bool plain_lists; // ...and a list of it is one
     bool is_class;    // Its values are objects in its language, and plain ones here wherever that is the same
     bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
     int shared_index; // Index in prog->shared_structs, or -1
@@ -1015,6 +1020,7 @@ typedef struct decl {
     // An instantiation: the DECL_GENERIC it's of, its type arguments in the parameters' order, and for each of
     // them a DECL_ALIAS (type_param) that its code finds the parameter's name as, which no other code does
     struct decl *generic_of;
+    struct code_stays *stays; // Which of its own lists are no objects of the match, as nothing else ever has them (stays.h); or NULL
     bool object_takes;      // It changes a list, a map or a class's value it's handed, which can be an object in a store
     bool makes_entry;       // PurrEntry: a call of it stands for the place `map[key]`, which is found when the place is
     uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`. Of a language with objects: which are lent
@@ -1092,6 +1098,11 @@ typedef struct decl {
     struct decl *plain;          // What holds objects of the match's store: the same with their values in it, as another program has it (plain.h)
     const struct decl *plain_of; // ...and that one's: the one it is of
     bool plain_made;             // Whether it holds any has been found out
+    bool plain_other;            // ...and whether it's another type there
+    bool holds_itself;           // Lists and maps: a value of it can come to be in itself, through objects...
+    bool has_itself;             // ...and what one that can may be in
+    struct decl *plain_one;      // An object's struct that can be in itself with no list between: what another program has for one, a list of none or one
+    bool has_one;                // ...and what may have such in it
     bool tries;           // Maps: some code calls TryGet, so generated C has its helper
     bool tried_previous;  // ...or world.TryGetPrevious of it
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
@@ -1900,7 +1911,10 @@ struct expr {
     bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
     bool by_place;     // In Purr's own code: the object it reaches or is handed is the one in its place once the statement's calls have run (objects_copied.inc)
     bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
-    bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (mentions.h)
+    bool given_named;  // The code changes what this gives, an object: it gets a name of its own before that (named_check.inc)
+    bool for_plain;    // What a list that stays is given: an object there is one too many (stays.h)
+    bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (objects.h)
+    int others;        // E_BINARY: whether anything else has the object `lhs` names, 1 + how many places that name is (copy_if_shared)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
@@ -1921,6 +1935,7 @@ struct expr {
     type type;
     bool lambda;
     bool callable_reference;
+    bool waits_prefab; // A prefab's name in a call that its arguments pick, or a '?:', a 'switch' or a list with one: checked once its parameter is known
     // Task.Count(entity[, Burn]) and Task.CancelAll(entity[, Burn]) (CALL_TASKS): 1 counts, 2 ends. task_fns are
     // the async functions and handlers of the name it gives, none for every task of the entity
     int tasks_call;
@@ -2248,6 +2263,7 @@ struct stmt {
     bool is_mut;
     bool loop_var; // Declared by a for: only its step changes it, unless it's mut
     bool ref;      // `purr_ref Item best = items[i];`, a front end's: another name of the place, to read (refs.h)
+    bool opens;    // ...of a list whose elements are made again, each a plain value with no object in it (made_again)
     struct stmt *ref_at; // S_FOREACH: where in its list it is, by a name of its own, which its steps read the list at
     bool read;     // Something reads it: its name is somewhere other than where an assignment writes
     bool assigned; // An assignment writes it, after its declaration
@@ -2255,7 +2271,10 @@ struct stmt {
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
     const char *lent; // It names a plain value that something has for good: what has it, as `param.lent` (objects_check.inc)
+    bool stays;      // A list, a map or a set that's a plain value where others are objects: nothing else ever has it (stays.h)
     bool names_same; // ...the checker's own, one more name of what its value is: in Purr's own code too (objects_copied.inc)
+    bool remade;     // ...a grid, of the cells of another, and the loop over those: a worker can have one too (remade_grid)
+    bool as_started; // ...or of something a component had as the tick started (as_started)
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of
     // its own, and is unassigned until the call that makes it has run
@@ -2340,6 +2359,7 @@ struct stmt {
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
     struct decl *operator_decl; // A compound assignment's struct operator: `money += tip` uses `+`
     bool shared_free_now; // Shared-struct overwrite where no uncounted local/value-param of that type is live after it
+    bool renews;          // `x = x.Copy()`, where `x` is an object: one nobody else has from here on
 };
 
 // ---------------------------------------------------------------------------
@@ -2407,6 +2427,11 @@ typedef VEC(change_site) change_sites;
 // the child and the parent are, as a change_site says whose entity an Add changes (`from` and `spawn` both NULL: any
 // entity of the world). The archetypes whose entities can be under a Transform derive from these (check.c,
 // derive_under).
+typedef struct stays_met { // Places in the code, each by a mark of it
+    size_t *at;
+    int count, room;
+} stays_met;
+
 typedef struct parent_site {
     const struct decl *child_from, *parent_from;
     const struct expr *child_spawn, *parent_spawn;
@@ -2524,6 +2549,12 @@ typedef struct constant_fill {
     int kept;
     bool whole;
 } constant_fill;
+
+// A name in the code that the checker bound to a constant, or to a field of a data type's rows, which has an object in it (constant_reads.h)
+typedef struct constant_mention {
+    loc at;
+    str name;
+} constant_mention;
 
 // `by` reads the object the match has of a constant: which field of the constants' one (decl.kept_as)
 typedef struct constant_read {
@@ -2728,13 +2759,10 @@ typedef struct program {
     bool tests_ordered;       // order_own_tests (own_tests.c) has gone through its code: a row's own tests come before its reads of others
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
-    int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects.h)
-    const struct stored_types *stored_types; // ...and which types' are, as compiling it the first time found
-    bool objects_proved;       // Which types' are is to be found (mentions.h), and the game compiled again where some are
+    bool objects;              // The lists, maps and classes of the game's languages are objects in stores (objects.h)
     bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
     bool objects_said;         // ...which those files say themselves (objects_said)
-    bool objects_compared;     // `==` takes two objects of a class, and asks if they're one: that puts the class in a store (mentions.c)
-    bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (element_check.inc)
+    bool objects_compared;     // `==` takes two objects of a class, and asks if they're one, where no C is written and none is in a store
     decl *object_box;          // ...PurrKept<T>, the box a collection is one in
     decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
     decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
@@ -2750,9 +2778,14 @@ typedef struct program {
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
     VEC(replaced_param) replacing_values; // ...of the functions and lambdas the game has as values (callable_replaces)
-    const char *plain_values;  // The structs that are values in their language too, by name with commas between them
-    const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
-    struct stored_types *stored;           // ...and what that found
+    const struct constant_names *constants_read; // The constants that the first compile found to be only read, and have no object then (constant_reads.h). NULL as it finds them
+    struct constant_names *constants_found;      // ...and what it finds
+    VEC(constant_mention) constant_mentions;     // ...from the places that name one
+    stays_met stays_met;       // Where the code names a list that stays, as the walk that found them came by it (stays.h)
+    bool stays_off;            // None does, as one was found to be wrong
+    bool stays_wrong, stays_another; // One is, by a name nothing looked at, or by what it's given
+    loc stays_at;              // ...where
+    bool constants_asked;      // ...and code that can't read the match's object of one reads one: whether that's an error is known then
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute
@@ -2780,6 +2813,7 @@ typedef struct program {
     VEC(decl *) structs; // In an order where each comes after the structs it contains.
     VEC(decl *) shared_structs; // `shared struct` declarations, in declaration order.
     bool uses_shared; // True iff shared_structs.count > 0.
+    bool renews; // Code asks whether anything else has an object, to copy it only then (copy_if_shared)
     bool objects_lent; // This machine's state may keep one of the match's objects, of the types that say so (decl.lent)
     VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
     bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.

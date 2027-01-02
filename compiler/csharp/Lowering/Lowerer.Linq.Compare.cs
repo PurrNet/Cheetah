@@ -77,13 +77,13 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // `(a, b) => ...`, `delegate (Item a, Item b) { ... }`
                 case AnonymousFunctionExpressionSyntax given when SortParameters(given) is IReadOnlyList<ParameterSyntax> two:
-                    SortBlock(target, two[0].Identifier.ValueText, two[1].Identifier.ValueText, given.Body, depth);
+                    SortBlock(target, SortName(two[0]), SortName(two[1]), given.Body, depth);
                     return true;
                 // `Comparer<T>.Create((a, b) => ...)`: the comparison it is made of
                 case InvocationExpressionSyntax create when model.GetSymbolInfo(create).Symbol is IMethodSymbol made && made.Name == "Create" && IsDotNetComparer(made.ContainingType)
                         && create.ArgumentList.Arguments.Count == 1 && Strip(create.ArgumentList.Arguments[0].Expression) is AnonymousFunctionExpressionSyntax inner
                         && SortParameters(inner) is IReadOnlyList<ParameterSyntax> pair:
-                    SortBlock(target, pair[0].Identifier.ValueText, pair[1].Identifier.ValueText, inner.Body, depth);
+                    SortBlock(target, SortName(pair[0]), SortName(pair[1]), inner.Body, depth);
                     return true;
             }
             var symbol = model.GetSymbolInfo(order).Symbol ?? model.GetSymbolInfo(order).CandidateSymbols.FirstOrDefault();
@@ -165,6 +165,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // Purr's sort with the comparison's body as its block: an expression is whether `a` goes first, a block's
         // `return`s are (Statements, Return).
+        // A comparison's parameter: by another name where a local outside has its own, which Purr can't hide
+        string SortName(ParameterSyntax parameter)
+        {
+            string name = parameter.Identifier.ValueText;
+            var outside = parameter.Ancestors().OfType<AnonymousFunctionExpressionSyntax>().First();
+            return model.LookupSymbols(outside.SpanStart, name: name).Any(s => s is ILocalSymbol || s is IParameterSymbol) ? renamed[model.GetDeclaredSymbol(parameter)] = ChainName(name, outside) : name;
+        }
+
         void SortBlock(string target, string a, string b, SyntaxNode body, int depth)
         {
             if (!ComparisonAllowed(body, "Sort")) // (Lowerer.Linq.Changing.cs)

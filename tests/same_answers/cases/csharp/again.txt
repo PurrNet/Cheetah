@@ -43,3 +43,81 @@ public class It
     public int at; List<ItRoom> rooms = new() { new(), new() };
     void Run() { bool ok = rooms[at].Up(this) && rooms[at].N > 0; Say($"{(ok ? 1 : 0)}"); }
 }
+
+### AgainTakenThenBreak: refused PCS0534
+public class ItSlotOfAgainTakenThenBreak : object { public int count; }
+public class It
+{
+    List<ItSlotOfAgainTakenThenBreak> slots = new List<ItSlotOfAgainTakenThenBreak>(); List<ItSlotOfAgainTakenThenBreak> low = new List<ItSlotOfAgainTakenThenBreak>();
+    void Go() { foreach (var s in slots) { if (s.count == 5) { slots.Remove(s); s.count += 1; low.Add(s); break; } } low[0].count += 5; }
+    void Twice() { foreach (var s in slots) { s.count++; if (s.count == 3) { slots.Remove(s); s.count = 9; return; } } }
+    void Run() { var same = new ItSlotOfAgainTakenThenBreak { count = 2 }; slots.Add(same); slots.Add(new ItSlotOfAgainTakenThenBreak { count = 5 }); slots.Add(same); Go(); Twice(); Say($"{same.count} {slots.Count}"); foreach (var s in low) Say($"l {s.count}"); foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### AgainTakenOfACopy: refused PCS0534
+public class ItSlotOfAgainTakenOfACopy : object { public int count; }
+public class It
+{
+    List<ItSlotOfAgainTakenOfACopy> slots = new List<ItSlotOfAgainTakenOfACopy>();
+    void Run() { var same = new ItSlotOfAgainTakenOfACopy { count = 4 }; slots.Add(same); slots.Add(new ItSlotOfAgainTakenOfACopy { count = 1 }); slots.Add(same); slots.Add(new ItSlotOfAgainTakenOfACopy { count = 7 }); foreach (var i in slots.ToList()) { i.count++; if (i.count > 5) slots.Remove(i); } foreach (var s in slots) Say($"s {s.count}"); }
+}
+
+### AgainItsNumber: refused PCS0534
+public class ItSlotOfAgainItsNumber : object { public int count; }
+public class It
+{
+    List<ItSlotOfAgainItsNumber> slots = new List<ItSlotOfAgainItsNumber>();
+    void Run() { var same = new ItSlotOfAgainItsNumber { count = 4 }; slots.Add(same); slots.Add(new ItSlotOfAgainItsNumber { count = 1 }); slots.Add(same); foreach (var s in slots) { s.count++; Say($"{slots.IndexOf(s)} {s.count}"); } foreach (var s in slots) if (s.count == 6) { int n = slots.IndexOf(s); slots.RemoveAt(n); s.count = 1; break; } Say($"{slots.Count} {same.count}"); }
+}
+
+### AgainTakenAndUsed: refused PCS0534
+public class ItSlotOfAgainTakenAndUsed : object { public int count; public List<int> tags = new List<int>(); }
+public class It
+{
+    List<ItSlotOfAgainTakenAndUsed> slots = new List<ItSlotOfAgainTakenAndUsed>(); List<ItSlotOfAgainTakenAndUsed> spare = new List<ItSlotOfAgainTakenAndUsed>();
+    void Run()
+    {
+        for (int i = 0; i < 4; i++) slots.Add(new ItSlotOfAgainTakenAndUsed { count = i });
+        var it = slots.Find(s => s.count == 2); if (it != null) { slots.Remove(it); spare.Add(it); it.tags.Add(7); it.count = 20; }
+        var best = slots[0]; foreach (var s in slots) if (s.count > best.count) best = s; slots.Remove(best); best.count = 30; spare.Add(best);
+        foreach (var s in spare) Say($"p {s.count} {s.tags.Count}"); foreach (var s in slots) Say($"s {s.count}");
+    }
+}
+
+### AgainBest: refused PCS0138
+public class RowOfAgainBest { public int x; }
+public class It
+{
+    List<RowOfAgainBest> rows = new List<RowOfAgainBest> { new RowOfAgainBest { x = 1 } };
+    RowOfAgainBest Best() => rows[0];
+    void Run() { Best().x += 9; Best().x++; Say($"{rows[0].x}"); }
+}
+
+### AgainLoopsPicked: refused PCS0536
+public class RowOfAgainLoopsPicked { public int x; }
+public class It
+{
+    bool open = true;
+    List<RowOfAgainLoopsPicked> rows = new List<RowOfAgainLoopsPicked> { new RowOfAgainLoopsPicked { x = 1 } }, others = new List<RowOfAgainLoopsPicked> { new RowOfAgainLoopsPicked { x = 5 } };
+    List<RowOfAgainLoopsPicked> Rows() => open ? rows : others;
+    void Run() { foreach (var row in open ? rows : others) row.x++; open = false; foreach (var row in Rows()) row.x++; Say($"{rows[0].x} {others[0].x} {others.Count}"); }
+}
+
+### AgainShelf: refused PCS0403
+public class RowOfAgainShelf { public int x; }
+public class It
+{
+    bool open = true;
+    List<RowOfAgainShelf> rows = new List<RowOfAgainShelf> { new RowOfAgainShelf { x = 1 } }, others = new List<RowOfAgainShelf> { new RowOfAgainShelf { x = 5 } };
+    void Run() { var shelf = open ? rows : others; shelf.Add(new RowOfAgainShelf()); shelf[0].x++; Say($"{rows[0].x} {others[0].x} {others.Count} {rows.Count}"); }
+}
+
+### AgainBestFound: refused PCS0535
+public class RowOfAgainBestFound { public int x; public List<int> tags = new List<int>(); }
+public class It
+{
+    List<RowOfAgainBestFound> rows = new List<RowOfAgainBestFound> { new RowOfAgainBestFound { x = 1 }, new RowOfAgainBestFound { x = 4 } };
+    RowOfAgainBestFound Best() { RowOfAgainBestFound best = rows[0]; foreach (var r in rows) if (r.x > best.x) best = r; return best; }
+    RowOfAgainBestFound First => rows[0];
+    void Run() { Best().x = 9; Best().tags.Add(3); First.x--; First.tags.Add(1); var b = Best(); b.x--; Say($"{rows[0].x} {rows[1].x} {rows[1].tags.Count} {rows[0].tags.Count} {(Best() == rows[1] ? 1 : 0)}"); }
+}

@@ -1029,7 +1029,7 @@ PURR_TEST(intake_fields_a_grid_or_a_list_of_the_pack_past_it_is_refused)
     static purr_color pixels[40 * 24];
     pixels[0] = pixels[40 * 24 - 1] = (purr_color){0.5f, 0.25f, 0.125f, 1.0f};
     // Cells of colors in chunks of the field's sides, so its directory is the field's type's
-    const purr_grid_shape colors = {sizeof(purr_color), 2u, {purr_shape_Grid2_int.shift[0], purr_shape_Grid2_int.shift[1], 0u}};
+    const purr_grid_shape colors = {sizeof(purr_color), 2u, {purr_shape_Grid2_int.shift[0], purr_shape_Grid2_int.shift[1], 0u}, NULL};
     purr_pack_builder builder = {0};
     const uint8_t content[32] = {7};
     const uint64_t at = purr_pack_grid(&builder, content, 40, 24, pixels, &colors);

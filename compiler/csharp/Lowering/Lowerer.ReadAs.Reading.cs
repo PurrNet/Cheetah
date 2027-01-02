@@ -94,6 +94,7 @@ namespace PurrNet.Cheetah.CSharp
             compilation = basis.compilation;
             host = basis.host;
             inProject = basis.inProject;
+            SayCopies = basis.SayCopies;
             models = basis.models;
             trees = basis.trees;
             cancel = basis.cancel;
@@ -121,6 +122,8 @@ namespace PurrNet.Cheetah.CSharp
             Take(dataMoved, basis.dataMoved);
             Take(dataSet, basis.dataSet);
             Take(dataReplaced, basis.dataReplaced);
+            Take(twoNames, basis.twoNames);
+            Take(dataShifted, basis.dataShifted);
             Take(dataArguments, basis.dataArguments);
             Take(dataParameters, basis.dataParameters);
             Take(dataEvents, basis.dataEvents);

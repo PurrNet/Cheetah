@@ -3,6 +3,9 @@
 
 static expr *given_copy(const expr *e);
 
+// Whether the operand `e` of a call is such an element (`around` of a block says that it's a call's own, which is checked)
+static bool is_put_back(const expr *e) { return e->around && e->kind != E_BLOCK; }
+
 // Whether working `e` out does something, or says something else after a call
 static bool element_runs(const expr *e)
 {
@@ -69,14 +72,10 @@ static type call_around(checker *c, expr *e, const type gives)
         vec_push(operands, ((operand_of){e->args.items[k], &e->method->params.items[k]}));
     }
     for (int i = 0; i < operands.count; i++) {
-        any |= operands.items[i].e->around;
+        any |= is_put_back(operands.items[i].e);
         runs |= element_runs(operands.items[i].e);
     }
     if (!any) return gives;
-    if (c->prog->sharing) { // By the first compile, after which the types are found from what's written (mentions.h)
-        c->prog->goes_around = true;
-        return gives;
-    }
     const loc at = e->at, end = e->end;
     const int depth = ++c->list_blocks;
     const int errors = diag_error_count();
@@ -89,7 +88,7 @@ static type call_around(checker *c, expr *e, const type gives)
     for (int i = 0; i < operands.count; i++) {
         const operand_of *one = &operands.items[i];
         const bool changed = one->p ? one->p->mode == PARAM_MUT : e->method->is_mut_method;
-        if (one->e->around) {
+        if (is_put_back(one->e)) {
             VEC(expr *) at_index = {0};
             for (expr *in = one->e; in->kind == E_MEMBER || in->kind == E_INDEX; in = in->object) if (in->kind == E_INDEX) vec_push(at_index, in->lhs);
             for (int k = at_index.count - 1; k >= 0; k--) {
@@ -103,7 +102,7 @@ static type call_around(checker *c, expr *e, const type gives)
     }
     for (int i = 0; i < operands.count; i++) {
         expr *one = operands.items[i].e;
-        if (!one->around) continue;
+        if (!is_put_back(one)) continue;
         const str name = element_named("held", depth, number++);
         expr *value = lb_name(at, name);
         value->taken = true;

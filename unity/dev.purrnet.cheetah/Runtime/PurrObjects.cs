@@ -62,7 +62,7 @@ namespace PurrNet.Cheetah.Unity
             fixed (byte* into = &Fields(one))
             {
                 PurrLayout.Copy(copies, at, (uint)size, into);
-                foreach (var h in held) h.Read(into, at, (uint)size, packet, runner);
+                PurrHeld.ReadAll(held, into, at, (uint)size, packet, runner);
             }
         }
 
@@ -102,6 +102,8 @@ namespace PurrNet.Cheetah.Unity
             return value;
         }
 
+        internal override T Begin(byte* at, PurrPacket packet, T had) => had ?? (T)one.Made();
+
         internal override T Mine(T had, T kept) => ReferenceEquals(had, kept) ? had : null;
 
         internal override void Write(in T value, byte* at, PurrLocalWriter writer, int offset)
@@ -129,12 +131,16 @@ namespace PurrNet.Cheetah.Unity
 
         internal override T Read(byte* at, PurrPacket packet, PurrRunner runner, T had)
         {
-            var number = at == null ? 0u : *(uint*)(at + kind);
-            var one = number < (uint)classes.Length ? classes[number] : null;
-            if (one == null) return null;
-            var value = had != null && had.GetType() == one.Type ? had : (T)one.Made();
-            one.Read(value, at, packet, runner);
+            var value = at != null ? Begin(at, packet, had) : null;
+            if (value != null) classes[*(uint*)(at + kind)].Read(value, at, packet, runner);
             return value;
+        }
+
+        internal override T Begin(byte* at, PurrPacket packet, T had)
+        {
+            var number = *(uint*)(at + kind);
+            var one = number < (uint)classes.Length ? classes[number] : null;
+            return one == null ? null : had != null && had.GetType() == one.Type ? had : (T)one.Made();
         }
 
         internal override T Mine(T had, T kept) => ReferenceEquals(had, kept) ? had : null;
@@ -165,6 +171,14 @@ namespace PurrNet.Cheetah.Unity
 
     internal static class PurrObjects
     {
+        // Whether the match keeps a `cs` as a struct with its items in a list: a queue, a stack, a T[,], a T[,,]
+        internal static bool HasItems(Type cs)
+        {
+            if (cs.IsArray) return cs.GetArrayRank() > 1;
+            var generic = cs.IsGenericType ? cs.GetGenericTypeDefinition() : null;
+            return generic == typeof(Queue<>) || generic == typeof(Stack<>);
+        }
+
         // What reads `cs`, one of the game's classes or .NET's own, from a struct of the match's: null for any other type
         internal static object Codec(Type cs, PurrSchema schema, PurrSchemaShape shape)
         {
@@ -216,6 +230,25 @@ namespace PurrNet.Cheetah.Unity
                 if (!of.Same(one.Current, two.Current)) return false;
             }
             return true;
+        }
+
+        // The class of the object at `at`, a `laid`, where C# has a `cs`: null for none, and for a class this C# hasn't
+        internal static unsafe Type Class(Type cs, PurrSchema schema, PurrSchemaType laid, byte* at)
+        {
+            var kind = Array.Find(laid.fields, field => field.kinds >= 0);
+            if (kind == null || (uint)kind.kinds >= (uint)schema.enums.Length) return cs;
+            var names = schema.enums[kind.kinds];
+            var number = *(int*)(at + kind.offset);
+            var i = number != 0 ? Array.IndexOf(names.values, number) : -1;
+            return i >= 0 && i < names.members.Length ? OfFamily(cs, names.members[i]) : null;
+        }
+
+        // ...and the other way: the number `names` has for a class, 0 for none
+        internal static int Number(PurrSchemaEnum names, Type of)
+        {
+            var name = of.FullName?.Replace('+', '.');
+            var i = Array.IndexOf(names.members, name);
+            return i >= 0 && i < names.values.Length ? names.values[i] : 0;
         }
 
         // The class of a family the match names `name`: of the assembly `cs` is in, or of one that refers to it
@@ -335,6 +368,8 @@ namespace PurrNet.Cheetah.Unity
             return queue;
         }
 
+        internal override Queue<E> Begin(byte* at, PurrPacket packet, Queue<E> had) => had ?? new Queue<E>();
+
         internal override Queue<E> Mine(Queue<E> had, Queue<E> kept)
         {
             if (!ReferenceEquals(had, kept)) had?.Clear();
@@ -382,6 +417,8 @@ namespace PurrNet.Cheetah.Unity
             return stack;
         }
 
+        internal override Stack<E> Begin(byte* at, PurrPacket packet, Stack<E> had) => had ?? new Stack<E>();
+
         internal override Stack<E> Mine(Stack<E> had, Stack<E> kept)
         {
             if (!ReferenceEquals(had, kept)) had?.Clear();
@@ -413,13 +450,20 @@ namespace PurrNet.Cheetah.Unity
             Size = size;
         }
 
-        internal override E[,] Read(byte* at, PurrPacket packet, PurrRunner runner, E[,] had)
+        internal override E[,] Begin(byte* at, PurrPacket packet, E[,] had)
         {
-            var from = items.At(at, packet, out var count);
+            items.At(at, packet, out var count);
             var a = count > 0 ? *(int*)(at + lengths[0]) : 0;
             var b = count > 0 ? *(int*)(at + lengths[1]) : 0;
             if (a < 0 || b < 0 || (long)a * b != count) a = b = 0;
-            var grid = had != null && had.GetLength(0) == a && had.GetLength(1) == b ? had : new E[a, b];
+            return had != null && had.GetLength(0) == a && had.GetLength(1) == b ? had : new E[a, b];
+        }
+
+        internal override E[,] Read(byte* at, PurrPacket packet, PurrRunner runner, E[,] had)
+        {
+            var from = items.At(at, packet, out _);
+            var grid = Begin(at, packet, had);
+            int a = grid.GetLength(0), b = grid.GetLength(1);
             var each = items.Inner.Size;
             for (var i = 0; i < a; i++)
             for (var j = 0; j < b; j++, from += each) grid[i, j] = items.Inner.Read(from, packet, runner, grid[i, j]);
@@ -466,14 +510,21 @@ namespace PurrNet.Cheetah.Unity
             Size = size;
         }
 
-        internal override E[,,] Read(byte* at, PurrPacket packet, PurrRunner runner, E[,,] had)
+        internal override E[,,] Begin(byte* at, PurrPacket packet, E[,,] had)
         {
-            var from = items.At(at, packet, out var count);
+            items.At(at, packet, out var count);
             var a = count > 0 ? *(int*)(at + lengths[0]) : 0;
             var b = count > 0 ? *(int*)(at + lengths[1]) : 0;
             var c = count > 0 ? *(int*)(at + lengths[2]) : 0;
             if (a < 0 || b < 0 || c < 0 || (double)a * b * c != count) a = b = c = 0;
-            var cube = had != null && had.GetLength(0) == a && had.GetLength(1) == b && had.GetLength(2) == c ? had : new E[a, b, c];
+            return had != null && had.GetLength(0) == a && had.GetLength(1) == b && had.GetLength(2) == c ? had : new E[a, b, c];
+        }
+
+        internal override E[,,] Read(byte* at, PurrPacket packet, PurrRunner runner, E[,,] had)
+        {
+            var from = items.At(at, packet, out _);
+            var cube = Begin(at, packet, had);
+            int a = cube.GetLength(0), b = cube.GetLength(1), c = cube.GetLength(2);
             var each = items.Inner.Size;
             for (var i = 0; i < a; i++)
             for (var j = 0; j < b; j++)

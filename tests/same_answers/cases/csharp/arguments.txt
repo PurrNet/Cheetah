@@ -382,3 +382,73 @@ public class It
         Say($"{Text(names[0], BumpName())} {Text(called, BumpName())} {OfBody(units[0].hp)} {OfItem(items[1])}");
     }
 }
+
+### TryGetIntoElement
+public class TrySlot { public int hp; public List<int> tags = new List<int>(); }
+public class It
+{
+    Dictionary<int, int> map = new Dictionary<int, int> { [0] = 7 };
+    Dictionary<string, List<int>> lists = new Dictionary<string, List<int>> { ["a"] = new List<int> { 1 } };
+    int[] arr = new int[3]; List<TrySlot> slots = new List<TrySlot> { new TrySlot { hp = 4 } }; int n;
+    int Next() => n++;
+    void Run()
+    {
+        arr[2] = 9; bool got = map.TryGetValue(0, out arr[1]); map.TryGetValue(5, out arr[2]); Say($"{(got ? 1 : 0)} {arr[0]} {arr[1]} {arr[2]}");
+        if (map.TryGetValue(Next(), out slots[0].hp) && !map.TryGetValue(Next(), out arr[Next()])) Say($"{slots[0].hp} {n} {arr[2]}");
+        if (lists.TryGetValue("a", out slots[0].tags)) Say($"{slots[0].tags.Count}"); if (!lists.TryGetValue("b", out var none)) Say($"{n}");
+    }
+}
+
+### FixedArrayGiven: refused PCS0015
+public class It
+{
+    [Length(3)] int[] row = new int[3];
+    int Sum(int[] all) { int n = 0; foreach (var a in all) n += a; return n; }
+    void Set(int[] all) { all[1] = 5; }
+    void Run() { row[0] = 2; Set(row); Say($"{Sum(row)} {row[1]}"); }
+}
+
+### FixedArrayRead: refused PCS0015
+public class It
+{
+    [Length(3)] int[] row = new int[3];
+    int Sum(int[] all) { int n = 0; foreach (var a in all) n += a; return n; }
+    void Run() { row[0] = 2; Say($"{Sum(row)} {row[1]}"); }
+}
+
+### FixedArrayExtension: refused PCS0015
+public static class FixedMore { public static int Total(this int[] all) { int n = 0; foreach (var a in all) n += a; return n; } }
+public class It
+{
+    [Length(3)] int[] row = new int[3];
+    void Run() { row[0] = 2; Say($"{row.Total()}"); }
+}
+
+### FixedArrayStored: refused PCS0015
+public class It
+{
+    [Length(3)] int[] row = new int[3]; int[] other; List<int[]> all = new List<int[]>();
+    void Run() { other = row; other[0] = 2; all.Add(row); Say($"{row[0]} {all[0][0]}"); }
+}
+
+### FixedArrayReturned: refused PCS0015
+public class It
+{
+    [Length(3)] int[] row = new int[3];
+    int[] Row() => row;
+    void Run() { Row()[0] = 2; Say($"{row[0]}"); }
+}
+
+### FixedArrayByArrayMethods
+public class It
+{
+    [Length(3)] int[] row = new int[3]; int[] from = { 4, 5, 6 };
+    void Run() { System.Array.Copy(from, row, 2); Say($"{row[0]} {row[1]} {row[2]}"); System.Array.Clear(row, 0, 1); System.Array.Fill(row, 3); Say($"{row[0]} {row[1]} {row[2]}"); }
+}
+
+### FixedArrayNamed
+public class It
+{
+    [Length(3)] int[] row = new int[3]; int[] other;
+    void Run() { var same = row; same[0] = 2; Say($"{row[0]} {same[0]}"); }
+}

@@ -1,0 +1,90 @@
+// What code of plain values (Purr's own, after the line `// plain code:`) is handed is the list itself, as it's when that code
+// runs: a later argument that fills it, empties it or puts another in its place is seen as in C#. In a list only a local has
+// (`hits`, whose type is in the store for these lines alone), in a component's, in one two places have, and in a class's
+struct Trip { List<int> stops; int n; }
+
+component Map
+{
+    List<int> spots;
+    List<int> same;
+    Trip trip;
+    Trip alike;
+}
+singleton Saw { int right; int wrong; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Map);
+}
+
+void Is(mut Saw saw, int got, int want)
+{
+    if (got == want) saw.right++;
+    else if (saw.wrong == 0) saw.wrong = saw.right + 1; // The first one's number
+}
+
+int Again(mut Map map)
+{
+    map.spots = [7, 7, 7, 7];
+    return 1;
+}
+int More(mut Map map)
+{
+    map.same.Add(5);
+    return map.same.count;
+}
+
+system Hits(mut Saw saw)
+{
+    mut List<float> hits = [1, 2];
+    Is(saw, Both(hits, Fill(hits, 1)), 303);
+    hits = [1, 2];
+    Is(saw, Three(hits.count, hits, Fill(hits, 1)), 2303);
+    hits = [1, 2];
+    Is(saw, Both(hits, Both(hits, Fill(hits, 1))), 603);
+    hits = [1, 2];
+    Is(saw, Last(hits, Fill(hits, 1)), 1003);
+    hits = [1, 2];
+    Is(saw, Both(hits, Wipe(hits)), 0);
+    hits = [1, 2];
+    hits[0] = Both(hits, Fill(hits, 1));
+    Is(saw, int(hits[0]), 303);
+    hits = [1, 2];
+    Is(saw, hits.count + Fill(hits, 1) + hits.count, 8);
+    hits = [1, 2];
+    Is(saw, int(hits[0]) * 100 + Fill(hits, 1) * int(hits[0]), 103);
+    hits = [1, 2];
+    Is(saw, int(hits[Fill(hits, 1) - 1]), 10);
+    hits = [1, 2];
+    hits.Insert(Fill(hits, 1) - 3, hits.count);
+    Is(saw, int(hits[0]), 3);
+}
+
+[After(Hits)]
+system Fields(mut Map map, mut Saw saw)
+{
+    map.spots = [1, 2];
+    map.same = map.spots;
+    Is(saw, Sum(map.spots, Put(map.same, 4)), 703); // By its other name
+    Is(saw, Sum(map.spots, More(map)), 1204);
+    Is(saw, Sum(map.spots, Again(map)), 1201); // The one it had as the line got to it
+    Is(saw, map.spots.count, 4);
+    map.trip = Trip { stops = [1, 2], n = 3 };
+    map.alike = map.trip;
+    Is(saw, Sum(map.trip.stops, Put(map.alike.stops, 4)), 703);
+    Is(saw, Sum(map.alike.stops, Put(map.trip.stops, map.trip.stops.count)), 1004);
+    mut var stops = map.trip.stops;
+    Is(saw, Sum(stops, Put(map.alike.stops, 1)), 1105);
+    Is(saw, Sum(stops, Put(stops, 1)) + stops.count, 1212);
+}
+
+scene Main { }
+// plain code:
+int Fill(mut List<float> of, int n) { for (int i = 0; i < n; i++) of.Add(10 + i); return of.count; }
+int Wipe(mut List<float> of) { of.Clear(); return of.count; }
+int Both(List<float> of, int more) { return of.count * 100 + more; }
+int Three(int n, List<float> of, int more) { return n * 1000 + of.count * 100 + more; }
+int Last(List<float> of, int more) { return int(of[of.count - 1]) * 100 + more; }
+int Put(mut List<int> into, int n) { into.Add(n); return into.count; }
+int Sum(List<int> of, int more) { mut int sum = 0; foreach (int n in of) sum += n; return sum * 100 + more; }
+// plain values: Map

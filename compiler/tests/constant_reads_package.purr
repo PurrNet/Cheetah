@@ -1,0 +1,6 @@
+// What constant_reads.purr has from a package: a list it's handed is a copy while its code runs, unless that could give the
+// game's own object back, or hand it on
+namespace Pocket;
+
+int Total(List<int> all) { mut int sum = 0; foreach (int one in all) sum += one; return sum; }
+List<int> Same(List<int> all) { return all; }

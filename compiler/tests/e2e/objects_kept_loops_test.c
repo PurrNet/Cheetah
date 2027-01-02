@@ -12,7 +12,7 @@ static const struct { const char *view; int sum; } views_of[] = {
     {"Fields", 10}, {"Returns", 6}, {"Both", 6}, {"Rows", 9}, {"Finds", 6}, {"Parts", 5}, {"Goes", 6}, {"Any", 6},
     {"Dots", 6}, {"Own", 6}, {"Near", 6}, {"Many", 6},
     {"TryIn", 6}, {"TryArgument", 6}, {"TryIndex", 6}, {"TryTest", 6}, {"TryBound", 6},
-    {"Writes", 0},
+    {"Writes", 0}, {"CountsIn", 4},
 };
 enum { VIEWS = sizeof views_of / sizeof *views_of };
 

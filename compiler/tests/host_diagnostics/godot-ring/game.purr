@@ -1,6 +1,4 @@
-// expect: 'next' can hold the object it's in, which the engine can't be given
-// build: embed
-// expect: keep the entity or its index
+// An object that can hold itself, which a Dictionary of Godot's would be given in itself and never let go
 struct Node { int n; List<Node> next; }
 
 component Holder { Node first; Node last; }

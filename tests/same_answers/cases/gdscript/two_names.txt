@@ -867,7 +867,7 @@ func go() -> void:
 	shelf.give_first(shelf.boxes[0].cards)
 	print("a_shelf_and_one_of_its_boxes ", shelf.boxes[0].cards, shelf.boxes[1].cards)
 
-### whose_box_is_taken_out: wrong, purrc refuses it: the list loses the box whose array is still used
+### whose_box_is_taken_out
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -880,7 +880,7 @@ var shelf := Shelf.new()
 func go() -> void:
 	print("whose_box_is_taken_out ", shelf.drop_first(shelf.boxes[0].cards), " ", shelf.boxes.size(), shelf.boxes[0].cards)
 
-### whose_box_is_taken_out_by_its_key: wrong, purrc refuses it: the list loses the box whose array is still used
+### whose_box_is_taken_out_by_its_key
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -924,7 +924,7 @@ func go() -> void:
 	shelf.turn_about(shelf.boxes[0].cards)
 	print("whose_boxes_change_places ", shelf.boxes[0].id, shelf.boxes[0].cards, shelf.boxes[1].id, shelf.boxes[1].cards)
 
-### handed_with_its_shelf: wrong, purrc refuses it: the list loses the box whose array is still used
+### handed_with_its_shelf
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:

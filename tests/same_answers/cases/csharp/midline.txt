@@ -212,7 +212,7 @@ public class It
     }
 }
 
-### ElemResizeLeftBehind: wrong in both, refs.c in_function
+### ElemResizeLeftBehind: wrong, in the form of today (Array.Resize gives a new array)
 public class It
 {
     public int[] row = { 1, 2, 3 };

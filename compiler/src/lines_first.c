@@ -68,6 +68,10 @@ static void ahead_in(ahead *a, expr *e)
 static void ahead_place(ahead *a, expr *e)
 {
     for (; e && !a->lines && !a->stay; e = e->object) {
+        if (e->kind == E_MEMBER && e->object->type.kind == TY_STRUCT && e->object->type.decl->is_object) { // (The object has it)
+            ahead_of(a, e->object);
+            return;
+        }
         if (e->kind == E_INDEX) ahead_of(a, e->lhs);
         else if (e->kind != E_MEMBER) {
             if (e->kind != E_NAME && e->kind != E_THIS) ahead_of(a, e);
@@ -144,7 +148,7 @@ static void put(const decl *code, stmts *out, stmt *s)
         if (!a.lines || a.stay) break;
         for (int i = 0; i < a.first.count && !a.stay; i++) a.stay = !pure_followed_expr(a.first.items[i]);
         if (!a.stay) changes_in_stmt(a.lines->block, meets, &a);
-        if (a.stay || !names_alone(code, a.lines->block)) break;
+        if (a.stay || a.lines->block->given_outs.count || !names_alone(code, a.lines->block)) break; // (An `out` of theirs is declared before the line)
         for (int i = 0; i < a.lines->block->stmts.count; i++) vec_push(*out, a.lines->block->stmts.items[i]);
         *a.lines = *a.lines->lhs;
     }

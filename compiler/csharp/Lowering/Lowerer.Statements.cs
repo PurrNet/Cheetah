@@ -121,7 +121,16 @@ namespace PurrNet.Cheetah.CSharp
                     Embedded("if (" + condition + ")", i.Statement, depth);
                     for (var e = i.Else; e != null;)
                     {
-                        if (e.Statement is IfStatementSyntax elseIf)
+                        // (`else if (gem is Ruby ruby)`: the name is a line before the test)
+                        if (e.Statement is IfStatementSyntax naming && SayCopies && naming.Condition.DescendantNodesAndSelf().Any(n => n is IsPatternExpressionSyntax { Pattern: DeclarationPatternSyntax } test && KeptFamily(model.GetTypeInfo(test.Expression).Type) != null))
+                        {
+                            Line(depth, "else");
+                            Line(depth, "{");
+                            Statement(naming, depth + 1);
+                            Line(depth, "}");
+                            e = null;
+                        }
+                        else if (e.Statement is IfStatementSyntax elseIf)
                         {
                             reached.Add(elseIf);
                             DataElse(elseIf);
@@ -220,7 +229,7 @@ namespace PurrNet.Cheetah.CSharp
                     var made = source;
                     while (made is ParenthesizedExpressionSyntax parenthesized)
                         made = parenthesized.Expression;
-                    if (made is BaseObjectCreationExpressionSyntax && model.GetTypeInfo(made).Type is ITypeSymbol madeType && IsShared(madeType))
+                    if (made is BaseObjectCreationExpressionSyntax && !dataTaken.ContainsKey(made) && model.GetTypeInfo(made).Type is ITypeSymbol madeType && IsShared(madeType))
                     {
                         string local = LoopLocal(fe);
                         Line(depth, "{");
@@ -315,7 +324,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (MaybeSource(s) != null || MaybeStepped(s) != null)
                 return null;
-            if (AnyData() && (FoundGiven(s) != null || FoundRemoved(s) != null)) // (Lowerer.Data.Found.cs)
+            if (AnyData() && (FoundGiven(s) != null || FoundRemoved(s) != null || FoundObjectRemoved(s) != null)) // (Lowerer.Data.Found.cs)
                 return null;
             // An element taken out of its list, changed and put back is three lines
             if (DataTakes(s))
@@ -509,7 +518,10 @@ namespace PurrNet.Cheetah.CSharp
         string ExpressionLine(ExpressionSyntax e)
         {
             if (e is AssignmentExpressionSyntax assignment)
-                SharesCollection(assignment);
+            {
+                if (!SayCopies)
+                    SharesCollection(assignment);
+            }
             // `_ = new List<int> { Next() };`, `new List<int> { Next() };`
             var dropped = e is AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier: { ValueText: "_" } } unnamed } given && model.GetSymbolInfo(unnamed).Symbol is IDiscardSymbol ? given.Right : e as BaseObjectCreationExpressionSyntax;
             if (dropped != null && (SaysNoType(dropped) || dropped == e && model.GetTypeInfo(e).Type is { IsValueType: true, DeclaringSyntaxReferences: { Length: > 0 } }))
@@ -522,6 +534,8 @@ namespace PurrNet.Cheetah.CSharp
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
+            if (BuilderLetter(e) is string letter)
+                return letter;
             if (BuilderCut(e) is string cut)
                 return cut;
             if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
@@ -624,16 +638,21 @@ namespace PurrNet.Cheetah.CSharp
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (!SaysNames(type) && ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
-            CopyChanged(v, local);
+            if (!SayCopies)
+                CopyChanged(v, local);
             if (type is INamedTypeSymbol func && func.ContainingNamespace?.ToDisplayString() == "System" && (func.Name == "Func" || func.Name == "Action") && IsMatchCode() && CodeOfPlace(local) == null)
                 Report(v.Identifier, "PCS0404", $"`{v.Identifier.ValueText}` can't store a {func.Name} in simulated code. Call the function directly, or move this to a [View] method.");
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type) && !IsBuilder(type);
+            // (`Gem[] seats = all;` of an array of a fixed length, or a pick between it and a new one: its type in Purr isn't a list's)
+            bool fixedLength = v.Initializer != null && GivesFixed(v.Initializer.Value);
+            bool newCollection = v.Initializer != null && !fixedLength && MakesCollection(v.Initializer.Value) && IsShared(type) && !IsBuilder(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
             // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
-            string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
+            // ...and so does one of a class that can be `null`, where its value may be that
+            bool none = SayCopies && v.Initializer != null && NoneTag(type) != null && SaysNoType(v.Initializer.Value);
+            string typeName = (d.Type.IsVar || fixedLength) && !newCollection && !none && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
             string text = (mut ? "mut " : "") + typeName + " " + v.Identifier.ValueText;
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
@@ -675,7 +694,7 @@ namespace PurrNet.Cheetah.CSharp
                 Because("nothing reads it");
                 return null;
             }
-            return TypeName(info.ConvertedType ?? info.Type, value) + " " + local + " = " + made + "; _ = " + local;
+            return (GivesFixed(value) ? "var" : TypeName(info.ConvertedType ?? info.Type, value)) + " " + local + " = " + made + "; _ = " + local;
         }
 
         // `e` writes a new collection, or picks one (`c ? new List<int> { 1 } : new List<int>()`): Purr's `[1]`, which
@@ -852,19 +871,8 @@ namespace PurrNet.Cheetah.CSharp
                     Report(args[0], "PCS0121", "`Sort` needs a lambda with two parameters: `items.Sort((a, b) => a.x.CompareTo(b.x))`.");
                     return true;
                 }
-                if (!ComparisonAllowed(lambda.Body, "Sort")) // (Lowerer.Linq.Changing.cs)
-                    return true;
-                Line(depth, Expression(receiver) + ".Sort(" + lambda.ParameterList.Parameters[0].Identifier.ValueText + ", " + lambda.ParameterList.Parameters[1].Identifier.ValueText + ")");
-                Line(depth, "{");
-                bool saved = sortComparison;
-                sortComparison = true;
-                if (lambda.Body is ExpressionSyntax e)
-                    Line(depth + 1, "return " + Comparison(e) + ";");
-                else
-                    foreach (var statement in ((BlockSyntax)lambda.Body).Statements)
-                        Statement(statement, depth + 1);
-                sortComparison = saved;
-                Line(depth, "}");
+                var compared = lambda.ParameterList.Parameters;
+                SortBlock(Expression(receiver), SortName(compared[0]), SortName(compared[1]), lambda.Body, depth); // (Lowerer.Linq.Compare.cs)
                 return true;
             }
             // A function whose last parameter is an Action: Section("Audio", () => { ... }) is Section("Audio") { ... }

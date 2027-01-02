@@ -41,7 +41,7 @@ static void gen_embed_shapes(sb *o, const embed_shapes *all, const layout_decls 
         const type t = s->of;
         const int ref = t.kind == TY_STRUCT ? layout_index(types, t.decl) : t.kind == TY_ENUM ? layout_index(enums, t.decl) : -1;
         sb_printf(o, "    {\"%s\", (uint32_t)sizeof(%s), %d, %d, %d, %d, %d, %d},\n", layout_name(t), elem_ctype(t),
-                  t.kind == TY_ARRAY ? t.decl->array_length : 0, ref, s->item, s->value, type_shape(t), type_shape_dim(t));
+                  t.kind == TY_ARRAY || plain_is_one(t) ? t.decl->array_length : 0, ref, s->item, s->value, type_shape(t), type_shape_dim(t));
     }
     sb_put(o, "};\n");
 }
@@ -202,10 +202,10 @@ static void gen_embed_packers(gen *g)
     const layout_decls types = layout_types(prog);
     sb_put(o, "// Lists, maps, sets and grids into a view packet's STRINGS (purr/embed_game.h)\n");
     for (int i = 0; i < prog->lists.count; i++) {
-        sb_printf(o, "PURR_HELPER uint32_t purr_embed_list%d(purr_list l, purr_packet *out);\n", prog->lists.items[i]->index);
+        sb_printf(o, "PURR_HELPER %s purr_embed_list%d(purr_list l, purr_packet *out);\n", packed_ctype(prog->lists.items[i]), prog->lists.items[i]->index);
     }
     for (int i = 0; i < prog->maps.count; i++) {
-        sb_printf(o, "PURR_HELPER uint32_t purr_embed_map%d(purr_map m, purr_packet *out);\n", prog->maps.items[i]->index);
+        sb_printf(o, "PURR_HELPER %s purr_embed_map%d(purr_map m, purr_packet *out);\n", packed_ctype(prog->maps.items[i]), prog->maps.items[i]->index);
     }
     for (int i = 0; i < prog->grids.count; i++) {
         sb_printf(o, "PURR_HELPER uint32_t purr_embed_%s(purr_grid g, purr_packet *out);\n", grid_shape_name(prog->grids.items[i]));
@@ -235,24 +235,28 @@ static void gen_embed_packers(gen *g)
         const decl *list = prog->lists.items[i];
         const type element = list_elem(list);
         const char *c = elem_ctype(element);
-        sb_printf(o, "PURR_HELPER uint32_t purr_embed_list%d(purr_list l, purr_packet *out)\n{\n", list->index);
-        if (plain_differs(element) && !list->plain_made) { // Nothing another program is given has one
-            sb_put(o, "    (void)l;\n    (void)out;\n    return 0u;\n}\n\n");
-            continue;
-        }
-        if (plain_differs(element)) {
+        if (plain_differs(element) && list->plain_made) {
             const char *pc = elem_ctype(plain_type(element));
-            sb_printf(o, "    const int32_t count = purr_list_count(l);\n"
-                         "    if (count <= 0 || (uint64_t)count * sizeof(%s) > UINT32_MAX / 4u) return 0u;\n"
-                         "    uint8_t *items = purr_scratch_memory((size_t)count * sizeof(%s));\n"
+            const char *const counts = "    const int32_t count = purr_list_count(l);\n";
+            sb none = {0};
+            sb_printf(&none, "count <= 0 || (uint64_t)count * sizeof(%s) > UINT32_MAX / 4u", pc);
+            gen_hold(o, list, counts, none.data);
+            sb_printf(o, "    uint8_t *items = purr_scratch_memory((size_t)count * sizeof(%s));\n"
                          "    for (int32_t i = 0; i < count; i++) {\n"
                          "        %s e;\n        const void *at = purr_list_at(l, i, (uint32_t)sizeof e);\n"
                          "        if (at) memcpy(&e, at, sizeof e);\n        else memset(&e, 0, sizeof e);\n"
                          "        %s p;\n        memset(&p, 0, sizeof p);\n",
-                      pc, pc, c, pc);
+                      pc, c, pc);
             gen_plain_value(o, element, "e", "p", "        ", 0);
-            sb_printf(o, "        memcpy(items + (size_t)i * sizeof p, &p, sizeof p);\n    }\n"
-                         "    return purr_packet_text(out, items, (uint32_t)((size_t)count * sizeof(%s)));\n}\n\n", pc);
+            sb_put(o, "        memcpy(items + (size_t)i * sizeof p, &p, sizeof p);\n    }\n");
+            sb size = {0};
+            sb_printf(&size, "(uint32_t)((size_t)count * sizeof(%s))", pc);
+            gen_held(o, list, counts, none.data, "items", size.data);
+            continue;
+        }
+        sb_printf(o, "PURR_HELPER %s purr_embed_list%d(purr_list l, purr_packet *out)\n{\n", packed_ctype(list), list->index);
+        if (plain_differs(element)) { // Nothing another program is given has one
+            sb_put(o, "    (void)l;\n    (void)out;\n    return 0u;\n}\n\n");
             continue;
         }
         if (!type_has_text(element)) {
@@ -278,7 +282,7 @@ static void gen_embed_packers(gen *g)
         const type key = m->fields.items[0].type;
         const type value = set ? (type){TY_VOID, NULL} : m->fields.items[1].type;
         if ((plain_differs(key) || plain_differs(value)) && !m->plain_made) {
-            sb_printf(o, "PURR_HELPER uint32_t purr_embed_map%d(purr_map m, purr_packet *out)\n{\n    (void)m;\n    (void)out;\n    return 0u;\n}\n\n", m->index);
+            sb_printf(o, "PURR_HELPER %s purr_embed_map%d(purr_map m, purr_packet *out)\n{\n    (void)m;\n    (void)out;\n    return 0u;\n}\n\n", packed_ctype(m), m->index);
             continue;
         }
         const char *kc = elem_ctype(plain_type(key)), *vc = set ? "uint8_t" : elem_ctype(plain_type(value));
@@ -290,17 +294,18 @@ static void gen_embed_packers(gen *g)
             sb_printf(&values, "(uint64_t)count * sizeof(%s)", vc);
             sb_printf(&kept, "(uint64_t)n * sizeof(%s)", vc);
         }
-        sb_printf(o, "PURR_HELPER uint32_t purr_embed_map%d(purr_map m, purr_packet *out)\n{\n"
-                     "    const int32_t count = purr_map_count(m);\n    if (count <= 0) return 0u;\n"
-                     "    const uint64_t keys = ((uint64_t)count * sizeof(%s) + 7u) & ~7ull;\n"
-                     "    const uint64_t values = %s;\n"
-                     "    if (8u + keys + values > UINT32_MAX / 4u) return 0u;\n"
-                     "    uint8_t *blob = purr_scratch_memory((size_t)(8u + keys + values));\n"
+        sb counts = {0};
+        sb_printf(&counts, "    const int32_t count = purr_map_count(m);\n"
+                           "    const uint64_t keys = ((uint64_t)count * sizeof(%s) + 7u) & ~7ull;\n"
+                           "    const uint64_t values = %s;\n", kc, values.data);
+        const char *const none = "count <= 0 || 8u + keys + values > UINT32_MAX / 4u";
+        gen_hold(o, m, counts.data, none);
+        sb_printf(o, "    uint8_t *blob = purr_scratch_memory((size_t)(8u + keys + values));\n"
                      "    memset(blob, 0, (size_t)(8u + keys + values));\n"
                      "    int64_t order = 0;\n    int32_t next = 0, n = 0;\n"
                      "    for (int32_t i; n < count && (i = purr_map_next(m, &purr_map%d_kind, &order, &next)) >= 0; n++) {\n"
                      "        const purr_map%d_entry *entry = purr_map_entry(m, i, &purr_map%d_kind);\n",
-                  m->index, kc, values.data, m->index, m->index, m->index);
+                  m->index, m->index, m->index);
         if (plain_differs(key)) {
             sb_printf(o, "        %s k;\n        memset(&k, 0, sizeof k);\n", kc);
             gen_plain_value(o, key, "entry->key", "k", "        ", 0);
@@ -321,9 +326,10 @@ static void gen_embed_packers(gen *g)
             }
             sb_put(o, "        memcpy(blob + 8u + keys + (size_t)n * sizeof v, &v, sizeof v);\n");
         }
-        sb_printf(o, "    }\n    const uint32_t head[2] = {(uint32_t)n, 0u};\n    memcpy(blob, head, sizeof head);\n"
-                     "    return purr_packet_text(out, blob, (uint32_t)(8u + keys + %s));\n}\n\n",
-                  kept.data);
+        sb_put(o, "    }\n    const uint32_t head[2] = {(uint32_t)n, 0u};\n    memcpy(blob, head, sizeof head);\n");
+        sb size = {0};
+        sb_printf(&size, "(uint32_t)(8u + keys + %s)", kept.data);
+        gen_held(o, m, counts.data, none, "blob", size.data);
     }
     // A grid: its cells' size, dimensions, chunk shifts and size (0 where open), and each chunk it has: its position,
     // then its cells (to 8 bytes)

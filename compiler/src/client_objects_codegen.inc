@@ -51,6 +51,18 @@ static void gen_refs(gen *g, const int id)
         sb place = {0};
         sb_printf(&place, "purr_list_cached_at(&cache, *v, i, sizeof(%s))", elem_ctype(et));
         gen_refs_call(o, et, place.data, "        ");
+    } else if (t.kind == TY_GRID) { // A chunk at a time, in the order of where they are
+        const type cell = t.decl->fields.items[0].type;
+        sb_put(o, "    const purr_grid_dir *const dir = purr_grid_dir_of(*v);\n    if (!dir || !dir->records) return;\n"
+                  "    const uint32_t count = dir->records;\n"
+                  "    purr_grid_record *const records = malloc((size_t)count * sizeof *records);\n    if (!records) purr_out_of_memory();\n"
+                  "    memcpy(records, purr_grid_records(dir), (size_t)count * sizeof *records);\n"
+                  "    if (count > 1u) qsort(records, count, sizeof *records, purr_client_grid_compare);\n"
+                  "    for (uint32_t i = 0; i < count; i++) {\n");
+        sb_printf(o, "        const %s *const cells = (const %s *)(const void *)purr_grid_chunk_at(purr_heap_read(purr_handle_where(v->at)), records[i].block);\n"
+                     "        for (uint32_t k = 0; k < %uu; k++)\n", elem_ctype(cell), elem_ctype(cell), grid_chunk_cells(t.decl));
+        gen_refs_call(o, cell, "&cells[k]", "            ");
+        sb_put(o, "    }\n    free(records);\n");
     } else if (t.kind == TY_ARRAY) {
         sb_printf(o, "    for (uint32_t i = 0; i < %du; i++)\n", t.decl->array_length);
         gen_refs_call(o, t.decl->fields.items[0].type, "&v->at[i]", "        ");

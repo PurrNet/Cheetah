@@ -187,8 +187,12 @@ static bool once_unwritten(const once_scan *s, const decl *of, const field *fiel
     return true;
 }
 
-// Whether `e`, which says which object or list, says the same one for as long as the loop runs
-static bool once_kept(const gen *g, const once_scan *s, const expr *e)
+// Whether `e`, which says which object or list, says the same one for as long as the loop runs. `holds`: it's what has that, of
+// which the loop may change something else
+static bool once_kept_in(const gen *g, const once_scan *s, const expr *e, const bool holds);
+static bool once_kept(const gen *g, const once_scan *s, const expr *e) { return once_kept_in(g, s, e, false); }
+
+static bool once_kept_in(const gen *g, const once_scan *s, const expr *e, const bool holds)
 {
     if (e->kind == E_INT) return true;
     if (stored_field(e)) {
@@ -217,11 +221,12 @@ static bool once_kept(const gen *g, const once_scan *s, const expr *e)
         }
         const size_t a = strlen(key.data), b = strlen(theirs.data), n = a < b ? a : b;
         if (strncmp(key.data, theirs.data, n) != 0) continue;
+        if (holds && a < b) continue;
         const char next = a == b ? 0 : a < b ? theirs.data[n] : key.data[n];
         if (!next || next == '.' || next == '[') return false;
     }
     if (e->kind == E_NAME || e->kind == E_THIS) return true;
-    return once_kept(g, s, e->object) && (e->kind != E_INDEX || once_kept(g, s, e->lhs));
+    return once_kept_in(g, s, e->object, true) && (e->kind != E_INDEX || once_kept(g, s, e->lhs));
 }
 
 static void once_called(once_scan *s, const decl *code)

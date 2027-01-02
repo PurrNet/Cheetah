@@ -79,6 +79,9 @@ namespace PurrNet.Cheetah.CSharp
                     : block.DescendantNodes(n => !(n is AnonymousFunctionExpressionSyntax || n is LocalFunctionStatementSyntax)).OfType<ReturnStatementSyntax>().Select(r => r.Expression).ToList();
                 if (given.Count == 0 || given.Any(e => e == null || !ElementGiven(e, of, ref list)) || list == null)
                     return null;
+                // (Where two names are one object, one that always gives an object gives that: Lowerer.Sharing.cs)
+                if (SayCopies && !given.Any(MayGiveNone))
+                    return null;
                 // The list is named by who calls: a field of the object's, or of one handed over
                 var parts = Chain(list).ToList();
                 if (parts.Any(p => p is ElementAccessExpressionSyntax) || !IsCollection(model.GetTypeInfo(list).Type, "List") && !IsArray(list))
@@ -112,6 +115,18 @@ namespace PurrNet.Cheetah.CSharp
             PropertyDeclarationSyntax { AccessorList: { Accessors: { Count: 1 } gets } } => (gets[0].ExpressionBody, gets[0].Body),
             _ => (null, null),
         };
+
+        // Whether what a method gives can be no object: a null, or a search that may find none
+        bool MayGiveNone(ExpressionSyntax e)
+        {
+            var value = Strip(e);
+            if (value is ConditionalExpressionSyntax either)
+                return MayGiveNone(either.WhenTrue) || MayGiveNone(either.WhenFalse);
+            var symbol = model.GetSymbolInfo(value).Symbol;
+            return IsNull(value) || value.IsKind(SyntaxKind.DefaultLiteralExpression) || symbol is ILocalSymbol local && IsFound(local)
+                || symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: 0 } } search && (search.Name == "Find" || search.Name == "FindLast" || search.Name.EndsWith("OrDefault", StringComparison.Ordinal))
+                || symbol != null && ElementOf(symbol) != null;
+        }
 
         // What a method gives, as the number of it in its list. False where it is no element of the one list, or none.
         bool ElementGiven(ExpressionSyntax e, ElementMethod of, ref ExpressionSyntax list)
@@ -342,6 +357,8 @@ namespace PurrNet.Cheetah.CSharp
         void NoneTests(MethodDeclarationSyntax member, Action<Rewrite> change)
         {
             var done = new HashSet<SyntaxNode>();
+            // What each `it?.count ?? 0` of a line took: such a one changes nothing around it, so a line can have several at once
+            var apart = new Dictionary<SyntaxNode, List<TextSpan>>();
             foreach (var node in member.Under<ExpressionSyntax>())
             {
                 if (!(node is ConditionalAccessExpressionSyntax || node is IsPatternExpressionSyntax || node is InvocationExpressionSyntax || node is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } || node is ParenthesizedExpressionSyntax { Expression: ConditionalExpressionSyntax or SwitchExpressionSyntax })
@@ -352,9 +369,18 @@ namespace PurrNet.Cheetah.CSharp
                 if (s == null && !(Strip((node as ConditionalAccessExpressionSyntax)?.Expression ?? (node as IsPatternExpressionSyntax)?.Expression ?? node) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol))
                     continue;
                 var changes = new List<Rewrite>();
-                if (!NoneTest(node, s, changes))
+                bool alone = node is ConditionalAccessExpressionSyntax { Parent: not ExpressionStatementSyntax } && Strip(((ConditionalAccessExpressionSyntax)node).Expression) is IdentifierNameSyntax;
+                if (apart.TryGetValue(s ?? (SyntaxNode)member, out var taken) && !alone || !NoneTest(node, s, changes))
                     continue;
-                done.Add(s ?? (SyntaxNode)member);
+                var takes = TextSpan.FromBounds(changes.Min(r => r.At.Start), changes.Max(r => r.At.End));
+                if (taken != null && taken.Any(t => t.IntersectsWith(takes)))
+                    continue; // (one in another: the next time round)
+                if (!alone)
+                    done.Add(s ?? (SyntaxNode)member);
+                else if (taken != null)
+                    taken.Add(takes);
+                else
+                    apart[s ?? (SyntaxNode)member] = new List<TextSpan> { takes };
                 foreach (var r in changes)
                     change(r);
             }
@@ -374,7 +400,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ConditionalAccessExpressionSyntax asked when IsElement(asked.Expression):
                     if (FoundCall(asked.Expression) != null || Strip(asked.Expression) is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetValueOrDefault" } } } kept } && MapValue(kept.Expression) != null)
                         return Kept(asked.Expression, s, null, changes);
-                    return Strip(asked.Expression) is IdentifierNameSyntax id && AsksByName(id) && NoneAsked(asked, id.Identifier.ValueText, s, changes);
+                    return Strip(asked.Expression) is IdentifierNameSyntax id && AsksByName(id) && (NoneCounted(asked, id.Identifier.ValueText, changes) || NoneAsked(asked, id.Identifier.ValueText, s, changes));
                 case IsPatternExpressionSyntax asked when IsElement(asked.Expression) && NoneAsked(asked.Pattern, out var named, out bool not, out var test) && (named != null || test.Pieces.Count > 0 || FoundCall(asked.Expression) != null):
                 {
                     string name = named?.Identifier.ValueText;
@@ -563,6 +589,44 @@ namespace PurrNet.Cheetah.CSharp
             return by.Write(")");
         }
 
+        // `it?.count + 1`, which is none where `it` is: `(it != null ? it.count + 1 : 0)` before `?? 0`
+        bool NoneCounted(ConditionalAccessExpressionSyntax asked, string name, List<Rewrite> changes)
+        {
+            if (asked.WhenNotNull.DescendantNodesAndSelf().Any(n => n is ConditionalAccessExpressionSyntax) || asked.Expression is ParenthesizedExpressionSyntax || model.GetTypeInfo(asked.WhenNotNull).Type is var given && (given == null || IsNullable(given)))
+                return false;
+            bool Counts(SyntaxNode one) => one is ExpressionSyntax whole && IsNullable(model.GetTypeInfo(whole).Type);
+            bool Beside(ExpressionSyntax other) => Calm(other) && !IsNullable(model.GetTypeInfo(other).Type) && !other.DescendantNodesAndSelf().Any(n => n is ConditionalAccessExpressionSyntax);
+            SyntaxNode sum = null, at = asked;
+            for (; ; at = at.Parent)
+            {
+                if (at.Parent is ParenthesizedExpressionSyntax)
+                    continue;
+                bool counted = at.Parent is BinaryExpressionSyntax by && by.Kind() is SyntaxKind.AddExpression or SyntaxKind.SubtractExpression or SyntaxKind.MultiplyExpression or SyntaxKind.DivideExpression or SyntaxKind.ModuloExpression && Beside(by.Left == at ? by.Right : by.Left)
+                    || at.Parent is PrefixUnaryExpressionSyntax minus && minus.IsKind(SyntaxKind.UnaryMinusExpression);
+                if (!counted || !Counts(at.Parent))
+                    break;
+                sum = at.Parent;
+            }
+            if (sum == null)
+                return false;
+            Rewrite Sum(Rewrite to) => to.Copy(TextSpan.FromBounds(sum.SpanStart, asked.SpanStart)).Write(name, asked.Span).Copy(TextSpan.FromBounds(asked.OperatorToken.Span.End, sum.Span.End));
+            if (at.Parent is BinaryExpressionSyntax b && b.Left == at && !IsNull(b.Right) && model.GetTypeInfo(b.Right).Type is ITypeSymbol with && with.IsValueType && !IsNullable(with))
+            {
+                if (b.IsKind(SyntaxKind.CoalesceExpression))
+                    changes.Add(Sum(new Rewrite(TextSpan.FromBounds(b.SpanStart, b.Right.SpanStart)).Write("(" + name + " != null ? ", asked.Span)).Write(" : "));
+                else if (b.Kind() is SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression or SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression)
+                    changes.Add(Sum(new Rewrite(TextSpan.FromBounds(b.SpanStart, at.Span.End)).Write("(" + name + (b.IsKind(SyntaxKind.NotEqualsExpression) ? " == null || " : " != null && "), asked.Span)));
+                else
+                    return false;
+                changes.Add(new Rewrite(new TextSpan(b.Span.End, 0), ")"));
+                return true;
+            }
+            if (at.Parent is BinaryExpressionSyntax)
+                return false;
+            changes.Add(Sum(new Rewrite(sum.Span).Write("(" + name + " != null ? ", asked.Span)).Write(" : default(" + ((INamedTypeSymbol)model.GetTypeInfo(sum).Type).ToMinimalDisplayString(model, asked.SpanStart) + "))"));
+            return true;
+        }
+
         // `it?.count` with what is made of it: `(it != null ? it.count : 0)`.
         bool NoneAsked(ConditionalAccessExpressionSyntax asked, string name, StatementSyntax s, List<Rewrite> changes)
         {
@@ -582,6 +646,19 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (b.IsKind(SyntaxKind.CoalesceExpression))
                 {
+                    // `it?.owner ?? spare`, whose owner may be none itself: `(it != null && it.owner != null ? it.owner : spare)`
+                    var given = model.GetTypeInfo(asked.WhenNotNull).Type;
+                    bool number = IsNullable(given);
+                    if (given != null && (number ? !IsNullable(model.GetTypeInfo(b.Right).Type) : !given.IsValueType && !IsText(given) && !IsShared(given) && (!IsDataClass(given) || NoneTag(given) != null)))
+                    {
+                        bool calm = Calm(asked.WhenNotNull);
+                        if (calm)
+                            changes.Add(new Rewrite(TextSpan.FromBounds(b.SpanStart, b.Right.SpanStart)).Write("(" + name + " != null && " + name, asked.Span).Copy(read).Write(" != null ? " + name, asked.Span).Copy(read).Write((number ? ".Value" : "") + " : "));
+                        else // (what does something to give it is worked out once)
+                            changes.Add(new Rewrite(TextSpan.FromBounds(b.SpanStart, b.Right.SpanStart)).Write("((" + name + " != null ? " + name, asked.Span).Copy(read).Write(" : null) ?? "));
+                        changes.Add(new Rewrite(new TextSpan(b.Span.End, 0), ")"));
+                        return true;
+                    }
                     changes.Add(new Rewrite(TextSpan.FromBounds(b.SpanStart, b.Right.SpanStart)).Write("(" + name + " != null ? " + name, asked.Span).Copy(read).Write(" : "));
                     changes.Add(new Rewrite(new TextSpan(b.Span.End, 0), ")"));
                     return true;

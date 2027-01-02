@@ -135,6 +135,7 @@ typedef struct purr_store {
     struct purr_store_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
     struct purr_store_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
     bool in_runs;                        // ...while one is in them (purr_stores_runs_begin)
+    uint32_t row_made;         // How many it made, whose places aren't counted yet (only where the game asks: purr_land_objects_<Name>)
     uint64_t told[PURR_STORES_TOLD / 8u]; // Of 16 of the world's stores (not of this one): a byte for each (PURR_STORE_TOLD_*),
                                          // so that looking for some in all of them is looking at few. Systems on
                                          // several threads change them, each its own types'
@@ -699,6 +700,17 @@ static inline bool purr_objects_fresh(const purr_store *st, const purr_objects_d
     return (((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK] & PURR_STORE_FRESH) != 0u;
 }
 
+// (In what a task of a system in runs has. What another run gave an object that was there isn't known before they all end)
+PURR_STORE_AWAY bool purr_objects_others_run(const purr_store *view, const purr_objects_desc *desc, uint32_t idx, uint32_t own);
+// Whether more than `own` places have object `id`, or it's none
+static inline bool purr_objects_others(const purr_store *st, const purr_objects_desc *desc, const uint32_t id, const uint32_t own)
+{
+    const uint32_t idx = id - 1u;
+    if (__builtin_expect(idx >= st->count, 0)) return true;
+    if (__builtin_expect(st->runs != NULL, 0)) return purr_objects_others_run(st, desc, idx, own);
+    return (((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK] & ~PURR_STORE_FRESH) != own;
+}
+
 // (The rest of the functions below, where the page of counts isn't this store's to write: it's shared, or this is what a
 // task of a system in runs has, whose runs keep what they change of objects that were there for later. `count`: a new one's)
 PURR_STORE_AWAY void purr_objects_retain_slow(purr_store *st, const purr_objects_desc *desc, uint32_t idx);
@@ -871,12 +883,16 @@ static inline uint32_t purr_objects_alloc(purr_store *st, const purr_objects_des
 // scratch area, and counts for nothing.
 static inline uint32_t purr_objects_alloc_row(purr_store *st, const purr_objects_desc *desc)
 {
-    if (__builtin_expect(st->runs != NULL, 0)) return purr_objects_alloc_run(st, desc, PURR_STORE_FRESH);
+    if (__builtin_expect(st->runs != NULL, 0)) {
+        st->row_made++;
+        return purr_objects_alloc_run(st, desc, PURR_STORE_FRESH);
+    }
     const uint32_t id = purr_objects_alloc_raw(st, desc, true), idx = id - 1u;
     const uint32_t c = idx >> PURR_STORE_SHIFT, rc_col = desc->data_cols + 1u;
     uint8_t *const base = st->wcols[rc_col][c];
     if (__builtin_expect(!base, 0)) purr_objects_count_slow(st, desc, idx, PURR_STORE_FRESH);
     else ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = PURR_STORE_FRESH;
+    st->row_made++;
     return id;
 }
 

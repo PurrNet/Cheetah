@@ -334,7 +334,7 @@ namespace PurrNet.Cheetah.CSharp
             // (purrc's hints say what a call or a place is by its own line, and one of several by no name: compiler/src/untested.c)
             string name = FormLocal(from, from is InvocationExpressionSyntax || IsPlace(from) ? "whose" : "purrWhose");
             From(statement);
-            LineOf(depth, from, () => "var " + name + " = " + Expression(from) + ";");
+            LineOf(depth, from, () => NamedAs(from) + name + " = " + Expression(from) + ";");
             chainKept[from] = name;
             return from;
         }
@@ -359,7 +359,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var type = model.GetTypeInfo(given[i]).Type;
                 string name = FormLocal(given[i], given[i] == on ? "whose" : "given");
-                LineOf(depth, given[i], () => (type != null && type.IsValueType ? TypeName(type, given[i]) : "var") + " " + name + " = " + Expression(given[i]) + ";");
+                LineOf(depth, given[i], () => (type != null && type.IsValueType ? TypeName(type, given[i]) + " " : given[i] == on ? NamedAs(on) : "var ") + name + " = " + Expression(given[i]) + ";");
                 chainKept[given[i]] = name;
                 kept.Add(given[i]);
             }

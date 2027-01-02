@@ -56,6 +56,8 @@ float Of(Part part, Part other)
     return part.at.x * 3 + part.core.heat + other.core.heat * 5 + part.core.name.length + other.at.x;
 }
 
+void Cut(mut List<Part> of) { of.Clear(); }
+
 view Look(mut Seen seen, query (Rider rider) riders)
 {
     seen.many.Clear();
@@ -65,6 +67,7 @@ view Look(mut Seen seen, query (Rider rider) riders)
         parts.Add(row.rider.part);
         seen.many.Add(0);
     }
+    if (parts.count == 1) Cut(parts); // (Never: so that the list is in the store, where every thread has it)
     parallel (var i in seen.many) seen.many[i] = Of(parts[i], parts[(i * 13 + 5) % parts.count]);
     seen.count = parts.count;
     seen.sum = 0;

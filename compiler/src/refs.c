@@ -859,7 +859,7 @@ static void find_handings(const decl *d, handings *h)
     if (d && d->body) each_in_stmt(d->body, &(each_in){in_element, no_stmt, h});
 }
 
-static void check_handings(program *prog)
+static void check_handings(const program *prog)
 {
     handings h = {0};
     for (int i = 0; i < prog->decls.count; i++) {

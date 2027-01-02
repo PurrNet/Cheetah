@@ -1,0 +1,26 @@
+Two calls written alike, each handed something new, by functions that only give back what they were handed or a part of it.
+
+### each_new_given
+class Row:
+	var n := 1
+	var done: Array[int] = []
+var a: Array[int] = []
+var b: Array[int] = []
+func same(list: Array[int]) -> Array[int]:
+	return list
+func row(given: Row) -> Row:
+	return given
+func go() -> void:
+	var one := same([])
+	var two := same([])
+	one.append(3)
+	print("each_new_given ", one.size(), " ", two.size())
+	a = same([1])
+	b = same([1])
+	a.append(3)
+	print("each_new_given ", a.size(), " ", b.size())
+	var x := row(Row.new())
+	var y := row(Row.new())
+	x.n += 1
+	x.done.append(2)
+	print("each_new_given ", x.n, " ", y.n, " ", x.done.size(), " ", y.done.size())

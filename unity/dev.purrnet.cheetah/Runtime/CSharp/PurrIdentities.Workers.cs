@@ -151,7 +151,9 @@ namespace PurrNet.Cheetah.Unity
                 {
                     var codec = (PurrCodec<T>)Of.Reads;
                     if (value == null || Of.Result.offset + (uint)codec.Size > stride) return false;
-                    Task.value = codec.Read(value + Of.Result.offset, packet, runner, default);
+                    var around = PurrAround.Open();
+                    try { Task.value = codec.Read(value + Of.Result.offset, packet, runner, default); }
+                    finally { around?.Close(); }
                     return true;
                 }
             }

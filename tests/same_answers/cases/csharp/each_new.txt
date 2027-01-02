@@ -1,0 +1,49 @@
+Two calls written alike, each handed something new, by functions that only give back what they were handed or a part of it.
+
+### EachNewGiven
+public class It
+{
+    List<int> a = new(), b = new();
+    static List<int> Same(List<int> list) { return list; }
+    void Run()
+    {
+        var one = Same(new List<int>()); var two = Same(new List<int>()); one.Add(3);
+        Say($"{one.Count} {two.Count}");
+        a = Same(new List<int> { 1 }); b = Same(new List<int> { 1 }); a.Add(3);
+        Say($"{a.Count} {b.Count}");
+        var all = new List<List<int>>(); for (int i = 0; i < 3; i++) all.Add(Same(new List<int>()));
+        all[0].Add(1); Say($"{all[0].Count} {all[1].Count} {all[2].Count}");
+    }
+}
+### EachNewRow: refused PCS0536
+public class ItRow : object { public int N; public List<int> Done = new(); }
+public class It
+{
+    static ItRow Row(ItRow row) => row;
+    void Run()
+    {
+        var x = Row(new ItRow { N = 1 }); var y = Row(new ItRow { N = 1 }); x.N++; x.Done.Add(2);
+        Say($"{x.N} {y.N} {x.Done.Count} {y.Done.Count}");
+    }
+}
+### EachNewPart: refused PCS0403
+public class It
+{
+    static List<int> First(List<List<int>> lists) { return lists[0]; }
+    void Run()
+    {
+        var p = First(new List<List<int>> { new() { 7 } }); var q = First(new List<List<int>> { new() { 7 } }); p.Add(1);
+        Say($"{p.Count} {q.Count}");
+    }
+}
+### EachNewInLine: wrong, in the form of today (purrc refuses it with PUR0002)
+public class It
+{
+    void Run()
+    {
+        var both = new List<List<int>> { new Dictionary<int, List<int>> { [2] = new List<int> { } }[2], new Dictionary<int, List<int>> { [2] = new List<int> { } }[2] };
+        both[0].Add(3); Say($"{both[0].Count} {both[1].Count}");
+        var one = new List<List<int>> { new List<int> { 5 } }[0]; var two = new List<List<int>> { new List<int> { 5 } }[0];
+        one.Add(6); Say($"{one.Count} {two.Count}");
+    }
+}

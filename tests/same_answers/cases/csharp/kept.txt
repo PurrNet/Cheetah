@@ -1,0 +1,336 @@
+Objects, lists and arrays that two names have, where one of them moves, is changed, or is handed on: found ones after their
+list shifted, loops whose list becomes another, what a line makes, and the order of it all. Each case starts from the same
+objects again (`Begin`).
+
+### KeptGiven: refused PCS0534
+public class ItU : object { public int hp; public int id; public List<int> bag = new List<int>(); public void Hit(int by) { hp -= by; } }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); List<int> nums = new List<int> { 1, 2, 3 }; int turns; int at; List<List<ItU>> rows = new List<List<ItU>>();
+    List<ItU> Us() { turns++; return us; } void Hurt(List<ItU> of) { foreach (var u in of) u.hp += 5; } void Put(ItU of) { of.hp += 7; } void Nums(List<int> of) { of.Add(9); turns += of.Count; }
+    void Shift() { us.RemoveAt(0); } void Fresh() { us = new List<ItU> { new ItU { id = 8, hp = 8 } }; } void Push() { us.Insert(0, new ItU { id = 9, hp = 9 }); }
+    void Tell() { string s = ""; foreach (var u in us) s += $"{u.id}:{u.hp}:{u.bag.Count} "; s += "| "; foreach (var u in low) s += $"{u.id}:{u.hp} "; Say($"{s}| {turns} {nums.Count}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); nums = new List<int> { 1, 2, 3 }; turns = 0; at = 0; rows = new List<List<ItU>>(); }
+    void GivenList() { Hurt(new List<ItU> { us[0], us[2] }); Tell(); }
+    void GivenObject() { Put(new ItU { hp = 1 }); Put(us[1]); Put(us.Find(u => u.id == 3)); Tell(); }
+    void GivenInts() { Nums(new List<int> { 1, 2 }); Nums(nums); Nums(nums.ToList()); Nums(nums.Where(n => n > 1).ToList()); Tell(); }
+    void GivenRange() { Hurt(us.GetRange(1, 2)); Hurt(us.Take(1).ToList()); Hurt(us.OrderBy(u => -u.hp).ToList()); Tell(); }
+    void GivenArray() { Ar(us.ToArray()); Ar(new ItU[] { us[1] }); Tell(); } void Ar(ItU[] of) { of[0].hp = 40; of[0] = us[2]; of[0].hp++; }
+    void Run()
+    {
+        Begin("GivenList"); GivenList();
+        Begin("GivenObject"); GivenObject();
+        Begin("GivenInts"); GivenInts();
+        Begin("GivenRange"); GivenRange();
+        Begin("GivenArray"); GivenArray();
+    }
+}
+
+### KeptFound: refused PCS0534
+public class ItU : object { public int hp; public int id; public List<int> bag = new List<int>(); public void Hit(int by) { hp -= by; } }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); List<int> nums = new List<int> { 1, 2, 3 }; int turns; int at; List<List<ItU>> rows = new List<List<ItU>>();
+    List<ItU> Us() { turns++; return us; } void Hurt(List<ItU> of) { foreach (var u in of) u.hp += 5; } void Put(ItU of) { of.hp += 7; } void Nums(List<int> of) { of.Add(9); turns += of.Count; }
+    void Shift() { us.RemoveAt(0); } void Fresh() { us = new List<ItU> { new ItU { id = 8, hp = 8 } }; } void Push() { us.Insert(0, new ItU { id = 9, hp = 9 }); }
+    void Tell() { string s = ""; foreach (var u in us) s += $"{u.id}:{u.hp}:{u.bag.Count} "; s += "| "; foreach (var u in low) s += $"{u.id}:{u.hp} "; Say($"{s}| {turns} {nums.Count}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); nums = new List<int> { 1, 2, 3 }; turns = 0; at = 0; rows = new List<List<ItU>>(); }
+    void FoundShift() { var u = us.Find(x => x.hp == 2); Shift(); u.hp += 10; Tell(); u.Hit(3); Tell(); Put(u); Tell(); }
+    void FoundPush() { ItU best = null; foreach (var u in us) if (best == null || u.hp > best.hp) best = u; Push(); best.hp += 10; best.bag.Add(1); Tell(); low.Add(best); low[0].hp++; Tell(); }
+    void FoundTwo() { ItU a = null, b = null; foreach (var u in us) { if (u.id == 1) a = u; if (u.id == 2) b = u; } Push(); if (a != b) turns = 5; a = b; if (a == b) turns += 7; a.hp = 50; Tell(); Say($"{b.hp}"); }
+    void FoundNone() { var u = us.FirstOrDefault(x => x.hp == 77); Push(); Say($"{(u == null ? 1 : 0)} {(us.Contains(u) ? 1 : 0)} {us.IndexOf(u)}"); us.Remove(u); Tell(); if (u != null) u.hp++; u = us[1]; Say($"{(u == null ? 1 : 0)} {(us.Contains(u) ? 1 : 0)} {us.IndexOf(u)}"); us.Remove(u); Tell(); u.hp = 3; Say($"{u.hp}"); }
+    void FoundCompare() { var u = us.Find(x => x.id == 2); Push(); int n = 0; foreach (var v in us) if (v == u) n += 10; else if (v != u) n++; Say($"{n} {(u == us[2] ? 1 : 0)} {(us[1] != u ? 1 : 0)} {(u == low.FirstOrDefault() ? 1 : 0)}"); }
+    void FoundPicked() { var u = turns > 0 ? us[0] : us[1]; Shift(); u.hp = 9; Tell(); ItU w = us[1]; if (turns == 0) w = us[0]; Push(); w.hp++; Tell(); }
+    void Passed() { var u = Best(); u.hp = 9; Tell(); Best().hp = 11; Best().Hit(1); Best().bag.Add(1); Tell(); var v = Pick(2); Shift(); v.hp++; Tell(); } ItU Best() { turns++; return us[1]; } ItU Pick(int id) { foreach (var u in us) if (u.id == id) return u; return us[0]; }
+    void Run()
+    {
+        Begin("FoundShift"); FoundShift();
+        Begin("FoundPush"); FoundPush();
+        Begin("FoundTwo"); FoundTwo();
+        Begin("FoundNone"); FoundNone();
+        Begin("FoundCompare"); FoundCompare();
+        Begin("FoundPicked"); FoundPicked();
+        Begin("Passed"); Passed();
+    }
+}
+
+### KeptFoundOther: refused PCS0534
+public class ItU : object { public int hp; public int id; public List<int> bag = new List<int>(); public void Hit(int by) { hp -= by; } }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); List<int> nums = new List<int> { 1, 2, 3 }; int turns; int at; List<List<ItU>> rows = new List<List<ItU>>();
+    List<ItU> Us() { turns++; return us; } void Hurt(List<ItU> of) { foreach (var u in of) u.hp += 5; } void Put(ItU of) { of.hp += 7; } void Nums(List<int> of) { of.Add(9); turns += of.Count; }
+    void Shift() { us.RemoveAt(0); } void Fresh() { us = new List<ItU> { new ItU { id = 8, hp = 8 } }; } void Push() { us.Insert(0, new ItU { id = 9, hp = 9 }); }
+    void Tell() { string s = ""; foreach (var u in us) s += $"{u.id}:{u.hp}:{u.bag.Count} "; s += "| "; foreach (var u in low) s += $"{u.id}:{u.hp} "; Say($"{s}| {turns} {nums.Count}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); nums = new List<int> { 1, 2, 3 }; turns = 0; at = 0; rows = new List<List<ItU>>(); }
+    void FoundOther() { var kept = us; var u = us.Find(x => x.id == 2); kept.RemoveAt(0); u.hp = 30; Tell(); }
+    void FoundOther2() { low = us; var u = us.Find(x => x.id == 2); low.RemoveAt(0); u.hp = 30; Tell(); low.Insert(0, new ItU { id = 5 }); u.hp++; Tell(); }
+    void FoundOther3() { var u = us.Find(x => x.id == 2); Us().RemoveAt(0); u.hp = 30; Tell(); (turns > 0 ? us : low).Insert(0, new ItU { id = 5 }); u.hp++; Tell(); }
+    void FoundOther4() { rows.Add(us); var u = us.Find(x => x.id == 2); rows[0].RemoveAt(0); u.hp = 30; Tell(); Cut(rows[0]); u.hp++; Tell(); } void Cut(List<ItU> of) { of.Insert(0, new ItU { id = 5 }); }
+    void FoundOther5() { low = us; var u = us.Find(x => x.id == 2); CutLow(); u.hp = 30; Tell(); } void CutLow() { low.RemoveAt(0); }
+    void FoundOther6() { var mine = new List<ItU> { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; us = mine; var u = us.Find(x => x.id == 5); mine.RemoveAt(0); u.hp = 30; Tell(); }
+    void FoundOther7() { foreach (var l in new List<List<ItU>> { us, low }) { var u = us.Find(x => x.id == 2); if (l.Count > 2) l.RemoveAt(0); u.hp += 30; Tell(); } }
+    void Run()
+    {
+        Begin("FoundOther"); FoundOther();
+        Begin("FoundOther2"); FoundOther2();
+        Begin("FoundOther3"); FoundOther3();
+        Begin("FoundOther4"); FoundOther4();
+        Begin("FoundOther5"); FoundOther5();
+        Begin("FoundOther6"); FoundOther6();
+        Begin("FoundOther7"); FoundOther7();
+    }
+}
+
+### KeptLoops: refused PCS0534
+public class ItU : object { public int hp; public int id; public List<int> bag = new List<int>(); public void Hit(int by) { hp -= by; } }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); List<int> nums = new List<int> { 1, 2, 3 }; int turns; int at; List<List<ItU>> rows = new List<List<ItU>>();
+    List<ItU> Us() { turns++; return us; } void Hurt(List<ItU> of) { foreach (var u in of) u.hp += 5; } void Put(ItU of) { of.hp += 7; } void Nums(List<int> of) { of.Add(9); turns += of.Count; }
+    void Shift() { us.RemoveAt(0); } void Fresh() { us = new List<ItU> { new ItU { id = 8, hp = 8 } }; } void Push() { us.Insert(0, new ItU { id = 9, hp = 9 }); }
+    void Tell() { string s = ""; foreach (var u in us) s += $"{u.id}:{u.hp}:{u.bag.Count} "; s += "| "; foreach (var u in low) s += $"{u.id}:{u.hp} "; Say($"{s}| {turns} {nums.Count}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); nums = new List<int> { 1, 2, 3 }; turns = 0; at = 0; rows = new List<List<ItU>>(); }
+    void LoopFresh() { foreach (var u in us) { u.hp++; low.Add(u); if (u.id == 1) Fresh(); u.hp += 2; } Tell(); }
+    void LoopFreshInts() { string s = ""; foreach (int n in ar) { s += n; if (n == 1) { ar[2] = 7; ar = new int[] { 5 }; } } Say($"{s} {ar.Length}"); } int[] ar = { 1, 2, 3 }; void Nothing() { }
+    void LoopCall() { foreach (var u in Us()) u.hp++; foreach (var u in turns > 0 ? us : low) u.hp++; foreach (var u in turns > 5 ? us : low) u.hp++; Tell(); }
+    void LoopMade() { foreach (var u in us.Where(x => x.hp > 1).ToList()) { u.hp++; us.Remove(u); } Tell(); foreach (var u in us.ToList()) { u.hp += 4; us.Add(new ItU { id = 7 }); } Tell(); foreach (var u in us.ToArray()) { u.hp += 4; us.Add(u); } Tell(); }
+    void LoopSorted() { foreach (var u in us.OrderBy(x => -x.hp)) { u.hp *= 2; turns = turns * 10 + u.id; } Tell(); foreach (var u in us.Where(x => x.hp > 2).Take(1)) u.hp = 1; foreach (var u in us.Skip(1)) u.Hit(1); foreach (var b in us.Select(x => x.bag)) b.Add(1); Tell(); foreach (var u in us.AsEnumerable().Reverse()) { u.hp += turns; turns = 0; } Tell(); }
+    void LoopRows() { rows.Add(us); rows.Add(low); low.Add(us[0]); foreach (var u in rows[at].ToList()) u.hp++; foreach (var u in rows[at]) { u.hp += 10; at = 1; } Tell(); foreach (var r in rows) foreach (var u in r) u.hp++; Tell(); }
+    void LoopBreak() { foreach (var u in us) if (u.id == 2) { us.Remove(u); u.hp = 20; low.Add(u); break; } Tell(); foreach (var u in low) { if (u.hp == 20) { low.Remove(u); u.hp++; us.Insert(0, u); return; } } }
+    void While() { ItU u = us[0]; while (us.Count > 0) { us.RemoveAt(0); u.hp++; low.Add(u); if (us.Count > 0) u = us[0]; } Tell(); }
+    void ForIdx() { for (int i = 0; i < us.Count; i++) { var u = us[i]; if (u.id == 1) { us.RemoveAt(i); i--; low.Add(u); } u.hp++; } Tell(); for (int i = us.Count - 1; i >= 0; i--) { var u = us[i]; us.RemoveAt(i); u.hp = 0; low.Insert(0, u); } Tell(); }
+    void Run()
+    {
+        Begin("LoopFresh"); LoopFresh();
+        Begin("LoopFreshInts"); LoopFreshInts();
+        Begin("LoopCall"); LoopCall();
+        Begin("LoopMade"); LoopMade();
+        Begin("LoopSorted"); LoopSorted();
+        Begin("LoopRows"); LoopRows();
+        Begin("LoopBreak"); LoopBreak();
+        Begin("While"); While();
+        Begin("ForIdx"); ForIdx();
+    }
+}
+
+### KeptSame: refused PCS0535
+public class ItU : object { public int hp; public int id; public List<int> bag = new List<int>(); public void Hit(int by) { hp -= by; } }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); List<int> nums = new List<int> { 1, 2, 3 }; int turns; int at; List<List<ItU>> rows = new List<List<ItU>>();
+    List<ItU> Us() { turns++; return us; } void Hurt(List<ItU> of) { foreach (var u in of) u.hp += 5; } void Put(ItU of) { of.hp += 7; } void Nums(List<int> of) { of.Add(9); turns += of.Count; }
+    void Shift() { us.RemoveAt(0); } void Fresh() { us = new List<ItU> { new ItU { id = 8, hp = 8 } }; } void Push() { us.Insert(0, new ItU { id = 9, hp = 9 }); }
+    void Tell() { string s = ""; foreach (var u in us) s += $"{u.id}:{u.hp}:{u.bag.Count} "; s += "| "; foreach (var u in low) s += $"{u.id}:{u.hp} "; Say($"{s}| {turns} {nums.Count}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); nums = new List<int> { 1, 2, 3 }; turns = 0; at = 0; rows = new List<List<ItU>>(); }
+    void SameOnes() { var a = us[0]; var b = us[0]; Say($"{(a == b ? 1 : 0)} {(a != us[1] ? 1 : 0)} {(us.Contains(a) ? 1 : 0)} {us.IndexOf(us[2])} {(low.Contains(a) ? 1 : 0)} {us.LastIndexOf(b)}"); low.Add(a); Say($"{(low[0] == us[0] ? 1 : 0)} {(low.Remove(us[0]) ? 1 : 0)} {low.Count}"); var c = new ItU { id = 1, hp = 1 }; Say($"{(us.Contains(c) ? 1 : 0)} {(c == a ? 1 : 0)}"); }
+    void SameArray() { var all = us.ToArray(); Say($"{System.Array.IndexOf(all, us[1])} {System.Array.IndexOf(all, new ItU())} {(all.Contains(us[2]) ? 1 : 0)}"); all[0].hp = 9; var t = all[0]; all[0] = all[1]; all[1] = t; all[0].hp = 8; Tell(); }
+    void Swaps() { var t = us[0]; us[0] = us[2]; us[2] = t; t.hp = 30; us[0].hp = 10; Tell(); (us[0], us[1]) = (us[1], us[0]); us[0].hp++; Tell(); us.Reverse(); us.Sort((a, b) => a.id - b.id); us[0].hp++; Tell(); }
+    void Tuple() { (ItU u, int n) = (us[1], 3); u.hp = n; Shift(); u.hp++; Tell(); var p = (us[0], us[1]); p.Item1.hp = 70; p.Item2.hp = 71; Tell(); }
+    void Dict() { var by = new Dictionary<int, ItU>(); foreach (var u in us) by[u.id] = u; by[2].hp = 20; by.Remove(1); foreach (var u in by.Values) u.hp++; foreach (var e in by) e.Value.hp++; if (by.TryGetValue(3, out var x)) x.hp += 100; Shift(); x.hp++; Tell(); }
+    void Queue() { var q = new Queue<ItU>(us); q.Dequeue().hp = 9; q.Peek().hp = 8; q.Enqueue(us[0]); foreach (var u in q) u.hp++; Tell(); var s = new Stack<ItU>(); s.Push(us[2]); s.Peek().hp = 77; var t = s.Pop(); t.hp++; Tell(); }
+    void Run()
+    {
+        Begin("SameOnes"); SameOnes();
+        Begin("SameArray"); SameArray();
+        Begin("Swaps"); Swaps();
+        Begin("Tuple"); Tuple();
+        Begin("Dict"); Dict();
+        Begin("Queue"); Queue();
+    }
+}
+
+### KeptCut: refused PCS0534
+public class ItU : object { public int hp; public int id; public string name = "n"; public List<int> bag = new List<int>(); public ItG gem = new ItG(); public int Hit(int by) { hp -= by; bag.Add(by); return hp; } public int Cut(List<ItU> of) { of.RemoveAt(0); hp += 100; bag.Add(1); name += "c"; return of.Count; } public int Next(ItU other) { other.hp++; hp += other.hp; name += other.name; return hp; } }
+public class ItG : object { public int v = 1; public List<int> marks = new List<int>(); public void Up(int by) { v += by; marks.Add(by); } }
+public struct ItS { public int n; public List<int> all; public ItU who; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); int turns; int at; Dictionary<int, List<ItU>> by = new Dictionary<int, List<ItU>>(); Dictionary<int, ItU> ids = new Dictionary<int, ItU>(); ItU one = new ItU { id = 7, hp = 7 }; ItU two = new ItU { id = 8, hp = 8 }; ItU[] ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; ItS box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; List<ItS> boxes = new List<ItS>();
+    int Shift() { us.RemoveAt(0); return ++turns; } int Turn() { var f = us[0]; us.RemoveAt(0); us.Add(f); return ++turns; } int Step() { at++; return at; }
+    string Of(ItU u) => $"{u.id}:{u.hp}:{u.name}:{u.bag.Count}:{u.gem.v}:{u.gem.marks.Count} ";
+    void Tell() { string s = ""; foreach (var u in us) s += Of(u); s += "| "; foreach (var u in low) s += Of(u); s += "| " + Of(one) + Of(two) + "| "; foreach (var u in ar) s += Of(u); Say($"{s}| {turns} {at} {box.n} {box.all.Count} {box.who.hp}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); turns = 0; at = 0; by = new Dictionary<int, List<ItU>>(); ids = new Dictionary<int, ItU>(); one = new ItU { id = 7, hp = 7 }; two = new ItU { id = 8, hp = 8 }; ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; boxes = new List<ItS>(); }
+    void CutByOther() { low = us; us[1].Cut(low); Tell(); us[0].Cut(us); Tell(); }
+    void CutInExpr() { low = us; int n = us[1].Cut(low) + us[0].hp; Say($"{n}"); Tell(); if (us[0].Cut(low) == 1) turns = 50; Tell(); }
+    void CutReturned() { low = us; Say($"{Go()}"); Tell(); } int Go() { return us[1].Cut(low); }
+    void CutByField() { low = us; us[1].gem.Up(Drop()); Tell(); } int Drop() { low.RemoveAt(0); return 3; }
+    void CutLocal() { low = us; var u = us[2]; int n = u.Cut(low); u.hp += n; Tell(); int m = us[1].Cut(low), k = us[0].hp; Say($"{m} {k}"); Tell(); }
+    void NextSame() { us[0].Next(us[0]); Tell(); us[0].Next(us[1]); Tell(); low.Add(us[0]); us[0].Next(low[0]); Tell(); one.Next(one); two = one; two.Next(one); Tell(); }
+    void Run()
+    {
+        Begin("CutByOther"); CutByOther();
+        Begin("CutInExpr"); CutInExpr();
+        Begin("CutReturned"); CutReturned();
+        Begin("CutByField"); CutByField();
+        Begin("CutLocal"); CutLocal();
+        Begin("NextSame"); NextSame();
+    }
+}
+
+### KeptOrder: refused PCS0534
+public class ItU : object { public int hp; public int id; public string name = "n"; public List<int> bag = new List<int>(); public ItG gem = new ItG(); public int Hit(int by) { hp -= by; bag.Add(by); return hp; } public int Cut(List<ItU> of) { of.RemoveAt(0); hp += 100; bag.Add(1); name += "c"; return of.Count; } public int Next(ItU other) { other.hp++; hp += other.hp; name += other.name; return hp; } }
+public class ItG : object { public int v = 1; public List<int> marks = new List<int>(); public void Up(int by) { v += by; marks.Add(by); } }
+public struct ItS { public int n; public List<int> all; public ItU who; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); int turns; int at; Dictionary<int, List<ItU>> by = new Dictionary<int, List<ItU>>(); Dictionary<int, ItU> ids = new Dictionary<int, ItU>(); ItU one = new ItU { id = 7, hp = 7 }; ItU two = new ItU { id = 8, hp = 8 }; ItU[] ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; ItS box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; List<ItS> boxes = new List<ItS>();
+    int Shift() { us.RemoveAt(0); return ++turns; } int Turn() { var f = us[0]; us.RemoveAt(0); us.Add(f); return ++turns; } int Step() { at++; return at; }
+    string Of(ItU u) => $"{u.id}:{u.hp}:{u.name}:{u.bag.Count}:{u.gem.v}:{u.gem.marks.Count} ";
+    void Tell() { string s = ""; foreach (var u in us) s += Of(u); s += "| "; foreach (var u in low) s += Of(u); s += "| " + Of(one) + Of(two) + "| "; foreach (var u in ar) s += Of(u); Say($"{s}| {turns} {at} {box.n} {box.all.Count} {box.who.hp}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); turns = 0; at = 0; by = new Dictionary<int, List<ItU>>(); ids = new Dictionary<int, ItU>(); one = new ItU { id = 7, hp = 7 }; two = new ItU { id = 8, hp = 8 }; ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; boxes = new List<ItS>(); }
+    void OrderArgs() { us[0].Hit(Shift()); Tell(); us[0].hp = Shift(); Tell(); us[0].hp += Turn(); Tell(); }
+    void OrderArgs2() { us[at].hp = Step(); Tell(); us[at].Hit(Step()); Tell(); us[Step() - 2].hp += Step(); Tell(); }
+    void OrderArgs3() { Two(us[0], Turn()); Tell(); Two(one, Swap()); Tell(); one.hp = Swap(); Tell(); } void Two(ItU u, int n) { u.hp = n * 10; } int Swap() { var t = one; one = two; two = t; return ++turns; }
+    void OrderArgs4() { us[0].gem = Made(); us[0].gem.Up(Turn()); Tell(); ar[at].gem.Up(Step()); Tell(); ar[at].hp++; ar[0] = ar[1]; ar[0].hp++; Tell(); } ItG Made() { us[0].hp = 99; return new ItG { v = 5 }; }
+    void Gems() { var g = us[0].gem; us[1].gem = g; g.Up(3); Tell(); us[0].gem = new ItG(); g.Up(1); Tell(); foreach (var u in us) u.gem = g; us[2].gem.Up(9); Tell(); }
+    void Arrays() { var a = ar; a[0] = one; a[1].hp++; Tell(); ar = new ItU[] { two, two }; ar[0].hp++; ar[1].hp++; a[0].hp++; Tell(); ItU[] b = ar; b[0] = a[1]; b[0].hp = 0; Tell(); System.Array.Reverse(ar); ar[1].hp--; Tell(); var c = (ItU[])ar.Clone(); c[0].hp = 44; c[0] = one; Tell(); }
+    void Swapping() { var t = one; one = two; two = t; one.hp = 1; Tell(); (one, two) = (two, one); one.hp = 2; Tell(); one = us[0]; us[0] = two; us[0].hp = 3; one.hp = 4; Tell(); us.Insert(1, us[2]); us.RemoveAt(3); us[1].hp = 5; Tell(); }
+    void Run()
+    {
+        Begin("OrderArgs"); OrderArgs();
+        Begin("OrderArgs2"); OrderArgs2();
+        Begin("OrderArgs3"); OrderArgs3();
+        Begin("OrderArgs4"); OrderArgs4();
+        Begin("Gems"); Gems();
+        Begin("Arrays"); Arrays();
+        Begin("Swapping"); Swapping();
+    }
+}
+
+### KeptStructs: refused PCS0401
+public class ItU : object { public int hp; public int id; public string name = "n"; public List<int> bag = new List<int>(); public ItG gem = new ItG(); public int Hit(int by) { hp -= by; bag.Add(by); return hp; } public int Cut(List<ItU> of) { of.RemoveAt(0); hp += 100; bag.Add(1); name += "c"; return of.Count; } public int Next(ItU other) { other.hp++; hp += other.hp; name += other.name; return hp; } }
+public class ItG : object { public int v = 1; public List<int> marks = new List<int>(); public void Up(int by) { v += by; marks.Add(by); } }
+public struct ItS { public int n; public List<int> all; public ItU who; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); int turns; int at; Dictionary<int, List<ItU>> by = new Dictionary<int, List<ItU>>(); Dictionary<int, ItU> ids = new Dictionary<int, ItU>(); ItU one = new ItU { id = 7, hp = 7 }; ItU two = new ItU { id = 8, hp = 8 }; ItU[] ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; ItS box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; List<ItS> boxes = new List<ItS>();
+    int Shift() { us.RemoveAt(0); return ++turns; } int Turn() { var f = us[0]; us.RemoveAt(0); us.Add(f); return ++turns; } int Step() { at++; return at; }
+    string Of(ItU u) => $"{u.id}:{u.hp}:{u.name}:{u.bag.Count}:{u.gem.v}:{u.gem.marks.Count} ";
+    void Tell() { string s = ""; foreach (var u in us) s += Of(u); s += "| "; foreach (var u in low) s += Of(u); s += "| " + Of(one) + Of(two) + "| "; foreach (var u in ar) s += Of(u); Say($"{s}| {turns} {at} {box.n} {box.all.Count} {box.who.hp}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); turns = 0; at = 0; by = new Dictionary<int, List<ItU>>(); ids = new Dictionary<int, ItU>(); one = new ItU { id = 7, hp = 7 }; two = new ItU { id = 8, hp = 8 }; ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; boxes = new List<ItS>(); }
+    void Struct1() { var b = box; b.n = 5; b.all.Add(2); b.who.hp = 50; Tell(); boxes.Add(box); boxes.Add(b); boxes[0].all.Add(3); boxes[1].who.hp++; var c = boxes[0]; c.n = 9; c.all.Add(4); Say($"{boxes[0].n} {boxes[0].all.Count}"); boxes[0] = c; Say($"{boxes[0].n} {boxes[0].all.Count}"); Tell(); }
+    void Struct2() { Fill(box); Tell(); FillRef(ref box); Tell(); var m = Given(); m.all.Add(1); m.n = 77; Tell(); foreach (var b in new List<ItS> { box, box }) { b.all.Add(1); b.who.hp++; } Tell(); } void Fill(ItS b) { b.n = 3; b.all.Add(3); b.who.hp = 3; } void FillRef(ref ItS b) { b.n = 4; b.all.Add(4); b.who = two; } ItS Given() { return box; }
+    void Params() { Re(one); Tell(); ReRef(ref one); Tell(); Out(out var q); q.hp = 9; Tell(); Opt(two); Opt(two, 3); Tell(); Many(one, two, us[0]); Tell(); } void Re(ItU u) { u.hp = 1; u = two; u.hp = 2; } void ReRef(ref ItU u) { u.hp = 3; u = two; u.hp = 4; } void Out(out ItU u) { u = us[1]; u.hp = 5; } void Opt(ItU u, int n = 2) { u.hp *= n; } void Many(params ItU[] all) { foreach (var u in all) u.hp++; all[0] = us[1]; all[0].hp = 60; }
+    void Returns() { Pick(true).hp = 9; Pick(false).gem.Up(1); var l = List(); l.RemoveAt(0); l[0].hp = 6; Tell(); List()[0].Hit(3); List().Add(one); Tell(); foreach (var u in List()) { if (u.id == 7) break; u.hp = 0; } Tell(); } ItU Pick(bool a) => a ? one : us[1]; List<ItU> List() { turns++; return us; }
+    void Coalesce() { var l = low.Count > 0 ? low : us; l.Add(one); l[0].hp++; Tell(); var u = us.Count > 5 ? us[5] : us.Count > 2 ? us[2] : one; Shift(); u.hp = 12; Tell(); var v = at switch { 0 => us[0], 1 => one, _ => two }; Shift(); v.hp = 13; Tell(); }
+    void Nest() { var g = new List<List<ItU>> { us, low, us }; g[0].RemoveAt(0); g[2][0].hp = 9; g[1].Add(g[0][1]); g[1][0].hp = 8; Tell(); g[1] = g[0]; g[1].Add(two); low.Clear(); Tell(); foreach (var r in g) { r[0].hp++; r.Add(one); } Tell(); Say($"{g[0].Count} {us.Count}"); }
+    void Run()
+    {
+        Begin("Struct1"); Struct1();
+        Begin("Struct2"); Struct2();
+        Begin("Params"); Params();
+        Begin("Returns"); Returns();
+        Begin("Coalesce"); Coalesce();
+        Begin("Nest"); Nest();
+    }
+}
+
+### KeptMaps: refused PCS0534
+public class ItU : object { public int hp; public int id; public string name = "n"; public List<int> bag = new List<int>(); public ItG gem = new ItG(); public int Hit(int by) { hp -= by; bag.Add(by); return hp; } public int Cut(List<ItU> of) { of.RemoveAt(0); hp += 100; bag.Add(1); name += "c"; return of.Count; } public int Next(ItU other) { other.hp++; hp += other.hp; name += other.name; return hp; } }
+public class ItG : object { public int v = 1; public List<int> marks = new List<int>(); public void Up(int by) { v += by; marks.Add(by); } }
+public struct ItS { public int n; public List<int> all; public ItU who; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; List<ItU> low = new List<ItU>(); int turns; int at; Dictionary<int, List<ItU>> by = new Dictionary<int, List<ItU>>(); Dictionary<int, ItU> ids = new Dictionary<int, ItU>(); ItU one = new ItU { id = 7, hp = 7 }; ItU two = new ItU { id = 8, hp = 8 }; ItU[] ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; ItS box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; List<ItS> boxes = new List<ItS>();
+    int Shift() { us.RemoveAt(0); return ++turns; } int Turn() { var f = us[0]; us.RemoveAt(0); us.Add(f); return ++turns; } int Step() { at++; return at; }
+    string Of(ItU u) => $"{u.id}:{u.hp}:{u.name}:{u.bag.Count}:{u.gem.v}:{u.gem.marks.Count} ";
+    void Tell() { string s = ""; foreach (var u in us) s += Of(u); s += "| "; foreach (var u in low) s += Of(u); s += "| " + Of(one) + Of(two) + "| "; foreach (var u in ar) s += Of(u); Say($"{s}| {turns} {at} {box.n} {box.all.Count} {box.who.hp}"); }
+    void Begin(string what) { Say($"{what}"); us = new List<ItU> { new ItU { id = 1, hp = 1 }, new ItU { id = 2, hp = 2 }, new ItU { id = 3, hp = 3 } }; low = new List<ItU>(); turns = 0; at = 0; by = new Dictionary<int, List<ItU>>(); ids = new Dictionary<int, ItU>(); one = new ItU { id = 7, hp = 7 }; two = new ItU { id = 8, hp = 8 }; ar = new ItU[] { new ItU { id = 4, hp = 4 }, new ItU { id = 5, hp = 5 } }; box = new ItS { n = 1, all = new List<int> { 1 }, who = new ItU { id = 6, hp = 6 } }; boxes = new List<ItS>(); }
+    void MapSlots() { by[1] = us; if (!by.TryGetValue(2, out var l)) { l = new List<ItU>(); by[2] = l; } l.Add(us[0]); by[2][0].hp = 20; l[0].hp++; if (by.TryGetValue(1, out var k)) { k.RemoveAt(0); by.Remove(1); k[0].hp = 40; } Tell(); Say($"{by.Count} {l.Count}"); by[2] = us; l.Add(one); l[1].hp = 70; Tell(); Say($"{by[2].Count}"); }
+    void MapSlots2() { foreach (var u in us) { if (!by.TryGetValue(u.hp % 2, out var l)) by[u.hp % 2] = l = new List<ItU>(); l.Add(u); } foreach (var e in by) foreach (var u in e.Value) u.hp += 10; foreach (var l in by.Values) { l[0].hp += 100; l.RemoveAt(0); } Tell(); Say($"{by[0].Count} {by[1].Count}"); foreach (var k in by.Keys) turns += k; Tell(); }
+    void MapObjects() { foreach (var u in us) ids[u.id] = u; var x = ids[2]; ids.Remove(2); x.hp = 30; Tell(); ids[1].hp++; ids[3].Hit(1); if (ids.ContainsKey(1)) ids[1].gem.Up(1); ids[9] = ids[1]; ids[9].hp = 90; Tell(); if (!ids.TryGetValue(5, out var y)) { y = new ItU { id = 5 }; ids[5] = y; } y.hp = 55; Say($"{ids[5].hp}"); foreach (var p in ids) if (p.Value == us[0]) turns++; Tell(); }
+    void Lambdas() { us.ForEach(u => u.hp++); us.RemoveAll(u => u.id == 1); Tell(); us.Where(u => u.hp > 3).ToList().ForEach(u => u.hp = 0); Tell(); var big = us.Max(u => u.hp); us.First(u => u.hp == big).hp = 33; Tell(); us.Sort((a, b) => b.hp - a.hp); us[0].hp++; low.AddRange(us); low.Reverse(); low[0].hp = 5; Tell(); var s = us.Select(u => u.gem).ToList(); s[0].Up(2); Tell(); var g = us.GroupBy(u => u.hp % 2).ToDictionary(q => q.Key, q => q.ToList()); foreach (var q in g.Values) foreach (var u in q) u.hp += 1000; Tell(); }
+    void Run()
+    {
+        Begin("MapSlots"); MapSlots();
+        Begin("MapSlots2"); MapSlots2();
+        Begin("MapObjects"); MapObjects();
+        Begin("Lambdas"); Lambdas();
+    }
+}
+
+### AnotherRange
+public class ItU : object { public int hp; public List<int> bag = new List<int>(); }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 }, new ItU { hp = 3 } };
+    void Run() { var some = us.GetRange(0, 2); some[0].hp = 7; Say($"{us[0].hp} {some.Count}"); some[1].bag.Add(1); Say($"{us[1].bag.Count}"); }
+}
+
+### AnotherToList
+public class ItU : object { public int hp; public List<int> bag = new List<int>(); }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 } };
+    void Run() { var some = us.ToList(); some[1].hp = 9; some[0].bag.Add(3); Say($"{us[1].hp} {us[0].bag.Count}"); some.RemoveAt(0); Say($"{us.Count} {some[0].hp}"); }
+}
+
+### AnotherTake
+public class ItU : object { public int hp; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 }, new ItU { hp = 3 } };
+    void Run() { var some = us.Take(2).ToList(); some[1].hp = 9; Say($"{us[1].hp}"); var rest = us.Skip(1).ToList(); rest[1].hp = 8; Say($"{us[2].hp}"); }
+}
+
+### AnotherWhere
+public class ItU : object { public int hp; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 }, new ItU { hp = 3 } };
+    void Run() { var some = us.Where(u => u.hp > 1).ToList(); some[0].hp = 9; Say($"{us[1].hp}"); var by = us.OrderBy(u => -u.hp).ToList(); by[0].hp = 0; Say($"{us[1].hp}"); foreach (var u in us) if (u.hp == 0) u.hp = 5; Say($"{us[1].hp} {by[0].hp} {some[0].hp}"); }
+}
+
+### AnotherFirst
+public class ItU : object { public int hp; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 }, new ItU { hp = 3 } };
+    void Run() { var a = us.First(); a.hp = 5; var b = us.Last(); b.hp = 6; var c = us.Find(u => u.hp == 2); c.hp = 7; Say($"{us[0].hp} {us[1].hp} {us[2].hp}"); var d = us.OrderBy(u => u.hp).First(); d.hp = 0; Say($"{us[0].hp}"); }
+}
+
+### AnotherReverse: refused PCS0536
+public class ItU : object { public int hp; }
+public class It
+{
+    List<ItU> us = new List<ItU> { new ItU { hp = 1 }, new ItU { hp = 2 }, new ItU { hp = 3 } };
+    void Run() { var r = us.AsEnumerable().Reverse().ToList(); r[0].hp = 9; Say($"{us[2].hp}"); var a = us.ToArray(); a[1].hp = 8; Say($"{us[1].hp}"); us.Reverse(); us[0].hp++; Say($"{a[2].hp} {r[0].hp}"); }
+}
+
+### AnotherRows: refused PCS0402
+public class It
+{
+    List<List<int>> rows = new List<List<int>> { new List<int> { 1 }, new List<int> { 2 } };
+    void Run() { var some = rows.ToList(); Say($"{some[1].Count}"); foreach (var row in rows) row.Add(3); Say($"{some[1].Count} {rows[1].Count}"); var one = rows.GetRange(1, 1); rows[1].Add(9); Say($"{one[0].Count}"); }
+}
+
+### AnotherArrays: refused PCS0402
+public class It
+{
+    int[][] rows = { new[] { 1 }, new[] { 2, 3 } };
+    void Run() { var some = rows.ToArray(); rows[1][0] = 9; Say($"{some[1][0]}"); var first = rows.First(); rows[0][0] = 7; Say($"{first[0]}"); var last = rows.Last(); last[1] = 6; Say($"{rows[1][1]}"); var by = rows.OrderBy(r => -r.Length).ToList(); rows[1][1] = 5; Say($"{by[0][1]}"); }
+}
+
+### AnotherInt
+public class It
+{
+    List<int> a = new List<int> { 3, 1, 2 }; int n; int Next() => ++n;
+    void Run() { var b = a.OrderBy(x => x).ToList(); b[0] = 9; a[Next()] += a.Max(); a.Add(a.Sum()); Say($"{string.Join(",", a)} {string.Join(",", b)}"); a.AddRange(a.GetRange(0, 2)); a.RemoveAt(Next()); Say($"{string.Join(",", a)}"); foreach (int x in a) { n += x; b.Add(n); } Say($"{n} {b.Count}"); foreach (int x in a.Take(2)) { a[2] = x; n += x; } Say($"{n} {a[2]}"); }
+}
+
+### AnotherForeachSwap
+public class ItB : object { public List<int> items = new List<int> { 1, 2, 3 }; public int n; }
+public class It
+{
+    ItB bag = new ItB(); int sum;
+    void Run() { foreach (int x in bag.items) { sum += x; bag.n = x; if (x == 1) bag = new ItB { items = new List<int> { 50 } }; } Say($"{sum} {bag.items[0]} {bag.n}"); }
+}
+
+### AnotherByRef: wrong, a place of an array by `ref` beside the array itself
+public class It
+{
+    int[] a = { 1, 2, 3 }; int sum;
+    void Set(ref int x, int[] of) { foreach (int y in of) { x++; sum = sum * 10 + y; } }
+    void Run() { Set(ref a[2], a); Say($"{sum} {a[2]}"); Set(ref a[0], a); Say($"{sum} {a[0]}"); }
+}

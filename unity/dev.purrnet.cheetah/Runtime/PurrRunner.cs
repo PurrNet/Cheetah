@@ -2116,6 +2116,9 @@ namespace PurrNet.Cheetah.Unity
         // while it's the same
         internal string Refused()
         {
+            var unsaid = PurrLocalWriter.Refused;
+            PurrLocalWriter.Refused = null;
+            if (unsaid != null) return unsaid;
             var why = embed != IntPtr.Zero && schema != null ? library.Refused(embed) : null;
             return why != null ? refusedText.Of(why, 512) : "the game isn't running."; // (A page's hasn't loaded yet)
         }
@@ -6575,6 +6578,7 @@ namespace PurrNet.Cheetah.Unity
             for (var i = 0; i < values.Length; i++)
             {
                 var why = PurrCommandValues.Pack(into + laid.fields[i].offset, schema, laid.fields[i], values[i], localWriter);
+                if (localWriter.Round) localWriter.RoundIn(laid.fields[i].name);
                 if (why == null) continue;
                 Debug.LogError($"Purr: `{command}`'s {laid.fields[i].name} {why}.", this);
                 return false;

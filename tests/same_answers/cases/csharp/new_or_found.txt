@@ -1,0 +1,46 @@
+One value from a new object or from what may be nothing: the sides of `?:`, a switch's arms, before `??`, handed to a generic method. It's the object that was made or found.
+
+### NewOrFoundSides: refused PCS0534
+public class ItGem : object { public int v; }
+public class It
+{
+    List<ItGem> gems = new List<ItGem> { new ItGem { v = 1 }, new ItGem { v = 2 } }; List<ItGem> kept = new List<ItGem>(); bool on = true;
+    void Run()
+    {
+        var a = on ? new ItGem { v = 10 } : gems.Find(g => g.v > 1); kept.Add(a); a.v++;
+        var b = !on ? gems.Find(g => g.v > 1) : new ItGem { v = 20 }; kept.Add(b); b.v++;
+        var c = !on ? new ItGem { v = 30 } : gems.Find(g => g.v > 1); c.v += 5;
+        var d = on ? gems.Find(g => g.v > 100) : new ItGem { v = 40 };
+        Say($"{kept[0].v} {kept[1].v} {gems[1].v} {(d == null ? 1 : 0)}");
+    }
+}
+
+### NewOrFoundOr: refused PCS0536
+public class ItGem : object { public int v; }
+public class It
+{
+    List<ItGem> gems = new List<ItGem> { new ItGem { v = 1 }, new ItGem { v = 2 } }; ItGem gem = new ItGem { v = 3 }; bool on = true;
+    static T Same<T>(T x) => x;
+    void Run()
+    {
+        var a = (!on ? new ItGem { v = 10 } : gems.Find(g => g.v > 100)) ?? gem; a.v++;
+        var b = (on ? new ItGem { v = 20 } : gems.Find(g => g.v > 1)) ?? gem; b.v++;
+        var c = Same(on ? gems.Find(g => g.v > 1) : new ItGem { v = 30 }); c.v++;
+        Say($"{gem.v} {b.v} {gems[1].v} {((on ? new ItGem() : gems.Find(g => g.v > 1)) == null ? 1 : 0)}");
+    }
+}
+
+### NewOrFoundNested: refused PCS0536
+public class ItGem : object { public int v; }
+public class It
+{
+    List<ItGem> gems = new List<ItGem> { new ItGem { v = 1 }, new ItGem { v = 2 } }; ItGem gem = new ItGem { v = 3 }; bool on = true; int sum;
+    void Run()
+    {
+        var a = on ? (!on ? new ItGem { v = 10 } : gem) : gems.Find(g => g.v > 1); a.v++;
+        var b = !on ? new ItGem { v = 20 } : on ? gems.Find(g => g.v > 1) : new ItGem { v = 30 }; b.v++;
+        for (int i = 0; i < 4; i++) { var c = i switch { 0 => new ItGem { v = 40 }, 1 => gems.Find(g => g.v > 1), 2 => null, _ => gem }; if (c == null) { sum += 1000; continue; } c.v++; sum += c.v; }
+        for (int i = 0; i < 2; i++) { var c = i switch { 0 => null, _ => new ItGem { v = 7 } }; sum += c == null ? 10000 : c.v; }
+        Say($"{gem.v} {gems[1].v} {sum}");
+    }
+}

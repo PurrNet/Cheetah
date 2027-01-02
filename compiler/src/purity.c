@@ -126,8 +126,8 @@ static bool makes_objects_in(const type t, type_walk *been)
     if (!t.decl) return false;
     if (t.kind == TY_ARRAY) return makes_objects_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
-    if (t.decl->is_object) return true;
-    if (t.decl->optional_of) return false;
+    if (always_object(t.decl)) return true;
+    if (t.decl->is_shared || t.decl->optional_of) return false;
     if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) if (makes_objects_in(t.decl->fields.items[i].type, been)) return true;
     return false;
@@ -1128,12 +1128,15 @@ static bool stable(const decl *code, const expr *e, const bool world_changes)
     case E_CONDITIONAL:
         return stable(code, e->cond, world_changes) && stable(code, e->lhs, world_changes) && stable(code, e->rhs, world_changes);
     case E_LITERAL:
+        // (Each one worked out is an object of its own)
+        if ((e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) || makes_objects(e->type)) return false;
         for (int i = 0; i < e->inits.count; i++) {
             if (!stable(code, e->inits.items[i].value, world_changes)) return false;
         }
         return true;
     case E_LIST:
     case E_INTERP:
+        if (e->sized && makes_objects(e->type.decl->fields.items[0].type)) return false;
         for (int i = 0; i < e->args.count; i++) {
             if (!stable(code, e->args.items[i], world_changes)) return false;
         }

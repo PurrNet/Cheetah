@@ -12,7 +12,7 @@ static bool objects_in(const type t, type_walk *been)
     if (!t.decl) return false;
     if (is_kept(t)) return true;
     switch (t.kind) {
-    case TY_LIST: case TY_MAP: case TY_SET: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT:
+    case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_ARRAY: case TY_OPTIONAL: case TY_FAILABLE: case TY_STRUCT:
         if (t.decl->values_of || t.decl->is_shared || t.decl->task_handle || !type_walk_new(been, t.decl)) return false;
         for (int i = 0; i < t.decl->fields.count; i++) if (objects_in(t.decl->fields.items[i].type, been)) return true;
         return false;
@@ -40,6 +40,7 @@ static type valued(const checker *c, const type t, const loc at)
     switch (t.kind) {
     case TY_LIST: return list_of(c->prog, valued(c, type_inside(t, f[0].type), at));
     case TY_MAP: return map_of(c->prog, f[0].type, valued(c, type_inside(t, f[1].type), at), false);
+    case TY_GRID: return grid_of(c->prog, valued(c, f[0].type, at), t.decl->dims);
     case TY_ARRAY: {
         type now = array_of(c->prog, valued(c, type_inside(t, f[0].type), at), t.decl->array_length, at);
         if (now.decl) now.decl->named |= t.decl->named;
@@ -73,9 +74,10 @@ static type whole(const checker *c, const type t, const loc at)
 {
     if (!t.decl) return t;
     if (t.kind == TY_STRUCT) return t.decl->values_of ? (type){TY_STRUCT, t.decl->values_of, t.of} : t;
-    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return t;
+    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_GRID && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL) return t;
     const type held = type_inside(t, t.decl->fields.items[t.kind == TY_MAP ? 1 : 0].type), now = whole(c, held, at);
     if (now.decl == held.decl) return t;
+    if (t.kind == TY_GRID) return grid_of(c->prog, now, t.decl->dims);
     return t.kind == TY_LIST ? list_of(c->prog, now) : t.kind == TY_MAP ? map_of(c->prog, t.decl->fields.items[0].type, now, false)
         : t.kind == TY_ARRAY ? array_of(c->prog, now, t.decl->array_length, at) : optional_type(c, now, at);
 }
@@ -109,10 +111,43 @@ static expr *vl_member(const loc at, expr *of, const str name)
     return e;
 }
 
+// ...of a grid: one of the same size, with each cell of the chunks it has
+static stmt *remade_grid(const type to, const loc at)
+{
+    static const char *const axes[] = {"x", "y", "z"};
+    stmts_of all = {0};
+    const str from = str_from("from"), made = str_from("made"), cell = str_from("at");
+    expr *const sized = lb_expr(E_CALL, at);
+    sb name = {0};
+    sb_printf(&name, "Grid%d", to.decl->dims);
+    sized->name = (str){name.data, (int)name.len};
+    for (int i = 0; i < to.decl->dims; i++) vec_push(sized->args, vl_member(at, vl_member(at, lb_name(at, from), str_from("size")), str_from(axes[i])));
+    stmt *const local = lb_local(at, made, to, sized);
+    local->remade = true;
+    vec_push(all, local);
+    expr *const into = lb_expr(E_INDEX, at), *const given = lb_expr(E_INDEX, at);
+    into->object = lb_name(at, made);
+    given->object = lb_name(at, from);
+    into->lhs = lb_name(at, cell);
+    given->lhs = lb_name(at, cell);
+    stmt *const each = lb_stmt(S_FOREACH, at);
+    each->name = cell;
+    each->name_at = at;
+    each->value = lb_name(at, from);
+    each->remade = true;
+    each->then_stmt = lb_set(at, into, given);
+    vec_push(all, each);
+    stmt *const back = lb_stmt(S_RETURN, at);
+    back->value = lb_name(at, made);
+    vec_push(all, back);
+    return lb_block(at, &all);
+}
+
 // The code of PurrRemade<From, To>, for the two types it's for: `To { a = from.a, ... }`, and of a T? its value where
 // there's one. Of anything else it's `return from;`, which makes it a `To` as any line does
 static stmt *remade_body(const type from, const type to, const loc at)
 {
+    if (to.kind == TY_GRID) return remade_grid(to, at);
     stmts_of all = {0};
     stmt *back = lb_stmt(S_RETURN, at);
     if (is_kept(from) || is_box(to) || (to.kind != TY_OPTIONAL && to.kind != TY_STRUCT)) {
@@ -195,6 +230,59 @@ static void result_values(checker *c)
     }
 }
 
+// The fields that an object made as its type says is made with, each in the one before it
+typedef struct field_walk {
+    VEC(const field *) on, done;
+} field_walk;
+
+static bool field_ends(field_walk *w, const field *f);
+
+static bool fields_end(field_walk *w, const decl *d, const expr *literal)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        bool said = false;
+        for (int k = 0; literal && k < literal->inits.count; k++) said |= str_eq(literal->inits.items[k].name, d->fields.items[i].name);
+        if (!said && !field_ends(w, &d->fields.items[i])) return false;
+    }
+    return true;
+}
+
+static bool makes_endless(const expr *e, const void *with)
+{
+    return e->kind == E_LITERAL && e->type_decl && !fields_end((field_walk *)(uintptr_t)with, e->type_decl, e);
+}
+
+static bool field_ends(field_walk *w, const field *f)
+{
+    for (int i = 0; i < w->on.count; i++) if (w->on.items[i] == f) return false;
+    for (int i = 0; i < w->done.count; i++) if (w->done.items[i] == f) return true;
+    vec_push(w->on, f);
+    type of = f->type;
+    while (of.kind == TY_ARRAY) of = array_element(of);
+    const bool in = of.kind == TY_STRUCT && !of.decl->optional_of && (always_object(of.decl) || !of.decl->is_shared);
+    const bool ends = f->default_value && f->default_value->kind != E_DEFAULT ? !find_in_expr(f->default_value, makes_endless, w)
+        : !in || fields_end(w, of.decl, NULL);
+    w->on.count--;
+    vec_push(w->done, f);
+    return ends;
+}
+
+// An object whose class has one of its own kind made with each, which no machine has room for
+static void endless_objects(const program *prog)
+{
+    field_walk w = {0};
+    for (int i = 0; prog->objects && i < prog->structs.count; i++) {
+        const decl *const d = prog->structs.items[i];
+        for (int k = 0; d->is_object && k < d->fields.count; k++) {
+            const field *const f = &d->fields.items[k];
+            if (field_ends(&w, f)) continue;
+            diag_error_rule(f->at, "a new '" STR_FMT "' makes another in '" STR_FMT "', without end", STR_ARG(d->name), STR_ARG(f->name));
+            diag_note("leave '" STR_FMT "' empty at first", STR_ARG(f->name));
+            return;
+        }
+    }
+}
+
 // The checked expression `e` as what `fn`, a function of the checker's own, makes of it: a `want`
 static type made_by_call(checker *c, expr *e, decl *fn, const type want)
 {
@@ -251,7 +339,7 @@ static void objects_on_entry(checker *c, decl *code, stmt *body, const bool comm
         const field *const f = command ? &payload->fields.items[i] : NULL;
         const type_ref *const r = p ? p->type_ref : f->type_ref;
         const type given = p ? p->type : read_type(f->type);
-        if (!r || !given.decl || given.kind == TY_GRID) continue;
+        if (!r || !given.decl) continue;
         const loc at = p ? p->name_at : f->at;
         const str name = p ? p->name : f->name;
         c->on_entry = true;
@@ -270,6 +358,10 @@ static void objects_on_entry(checker *c, decl *code, stmt *body, const bool comm
         } else value = vl_member(at, lb_name(at, code->params.items[0].name), name);
         stmt *const local = lb_local(at, p ? name : given_name, own, value);
         if (!p) local->called = name;
+        if (own.kind == TY_GRID) {
+            local->is_mut = false; // As the one it's given
+            local->remade = true;
+        }
         vec_push(all, local);
     }
     if (!all.count) return;

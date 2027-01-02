@@ -63,7 +63,7 @@ namespace PurrNet.Cheetah.CSharp
             if (owner != null && (IsQueue(owner) || IsStack(owner)) && name == "Count")
                 return receiver() + ".Count()";
             if (IsBuilder(owner) && name == "Length")
-                return receiver() + ".length";
+                return receiver() + BuilderText + ".length";
             if ((owner?.SpecialType == SpecialType.System_Array || IsUnityBuffer(owner)) && name == "Length")
                 return receiver() + ".count";
             if (owner != null && owner.Name == "KeyValuePair" && owner.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic")
@@ -278,6 +278,9 @@ namespace PurrNet.Cheetah.CSharp
                     case "ContainsKey": return target() + ".Has(" + Arguments(call) + ")";
                     // A list it hands out that the code changes after is the map's own slot (Lowerer.Collections.Slots.cs)
                     case "TryGetValue" when MapSlot(call) is string slot: return slot;
+                    // (Into an element, or a part of one: a function of the simulation's own writes those where they are)
+                    case "TryGetValue" when args.Count == 2 && !(args[1].Expression is DeclarationExpressionSyntax) && Chain(args[1].Expression).Any(part => part is ElementAccessExpressionSyntax):
+                        return Use("MapTryGet", MapTryGetCode) + "(" + target() + ", " + Arguments(call) + ")";
                     case "TryGetValue": return target() + ".TryGet(" + Arguments(call) + ")";
                     case "Remove" when args.Count == 1: return target() + ".Remove(" + Arguments(call) + ")";
                     case "Clear": return target() + ".Clear()";

@@ -30,11 +30,13 @@ namespace PurrNet.Cheetah.CSharp
             string name = method.Name;
             var array = args[WholeArrayChanged(method, args.Count)];
             // (One made on the line, or in an element of a list, is said by PCS0015: CollectionArguments)
-            if (!IsPlace(array) || Strip(array) is ElementAccessExpressionSyntax)
+            if (!SayCopies && (!IsPlace(array) || Strip(array) is ElementAccessExpressionSyntax))
                 return true;
             foreach (var place in name == "Copy" ? new[] { args[0], array } : new[] { array })
             {
-                if (IsPlace(place) && Calm(place))
+                if (NeedsName(place))
+                    return Named(place, line => Line(depth, line), () => WholeArrayStatement(e, depth));
+                if (HasName(place))
                     continue;
                 RefuseAt(place, "PCS0551", $"Store `{Short(place)}` in a local before `Array.{name}`.");
                 return true;
@@ -43,7 +45,7 @@ namespace PurrNet.Cheetah.CSharp
             if (element == null)
                 return false;
             // One object in two places is two here
-            if (name is "Fill" or "Copy" && (IsShared(element) || IsDataClass(element as INamedTypeSymbol)))
+            if (!SayCopies && name is "Fill" or "Copy" && (IsShared(element) || IsDataClass(element as INamedTypeSymbol)))
             {
                 RefuseAt(call, "PCS0551", $"`Array.{name}` would put the same `{element.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` in two places, and each place has its own in simulated code. Use a loop that makes one for each element.");
                 return true;
@@ -102,7 +104,8 @@ namespace PurrNet.Cheetah.CSharp
                     string count = once(args[args.Count - 1], "count", "int");
                     string forward = on + "[" + at(write, i) + "] = " + from + "[" + at(read, i) + "];";
                     // Within one array a part moved up goes from its end, so that nothing is read after it is written
-                    if (from == on && args.Count == 5)
+                    bool one = from != on && args.Count == 5 && !IsFixedArray(args[0]) && !IsFixedArray(array) && MayBeOne(model.GetTypeInfo(args[0]).Type, model.GetTypeInfo(array).Type, args[0]);
+                    if ((from == on || one) && args.Count == 5)
                     {
                         string up = "for (int " + i + " = " + count + " - 1; " + i + " >= 0; " + i + "--) " + forward;
                         string down = "for (int " + i + " = 0; " + i + " < " + count + "; " + i + "++) " + forward;

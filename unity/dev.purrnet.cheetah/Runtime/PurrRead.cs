@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
@@ -15,21 +16,28 @@ namespace PurrNet.Cheetah.Unity
         public static List<C> List<L, C>(PurrPacket packet, PurrRunner runner, uint handle, Func<L, PurrPacket, PurrRunner, C> conv,
             List<C> into = null) where L : unmanaged
         {
+            if (PurrHoldsItself<C>.Is) return PurrListAgain<L, C>.Read(packet, runner, handle, conv, null, into);
             var items = into ?? new List<C>();
+            Fill(items, packet, runner, handle, conv);
+            return items;
+        }
+
+        internal static void Fill<L, C>(List<C> items, PurrPacket packet, PurrRunner runner, uint handle, Func<L, PurrPacket, PurrRunner, C> conv)
+            where L : unmanaged
+        {
             items.Clear();
             var count = 0;
             var at = packet != null ? (L*)packet.List(handle, (uint)sizeof(L), out count) : null;
-            if (at == null) return items;
+            if (at == null) return;
             if (items.Capacity < count) items.Capacity = count;
             if (typeof(L) == typeof(C))
             {
                 // The same values as they're laid out: no call each
                 var same = (List<L>)(object)items;
                 for (var i = 0; i < count; i++) same.Add(at[i]);
-                return items;
+                return;
             }
             for (var i = 0; i < count; i++) items.Add(conv(at[i], packet, runner));
-            return items;
         }
 
         // ...each element read into the one the list had there before (`had`: its text, lists and the like filled where
@@ -37,7 +45,15 @@ namespace PurrNet.Cheetah.Unity
         public static List<C> List<L, C>(PurrPacket packet, PurrRunner runner, uint handle, Func<L, PurrPacket, PurrRunner, C, C> conv,
             List<C> into = null) where L : unmanaged
         {
+            if (PurrHoldsItself<C>.Is) return PurrListAgain<L, C>.Read(packet, runner, handle, null, conv, into);
             var items = into ?? new List<C>();
+            Fill(items, packet, runner, handle, conv);
+            return items;
+        }
+
+        internal static void Fill<L, C>(List<C> items, PurrPacket packet, PurrRunner runner, uint handle, Func<L, PurrPacket, PurrRunner, C, C> conv)
+            where L : unmanaged
+        {
             var count = 0;
             var at = packet != null ? (L*)packet.List(handle, (uint)sizeof(L), out count) : null;
             if (at == null) count = 0;
@@ -48,7 +64,6 @@ namespace PurrNet.Cheetah.Unity
                 else items.Add(conv(at[i], packet, runner, default));
             }
             if (items.Count > count) items.RemoveRange(count, items.Count - count);
-            return items;
         }
 
         // What a map's or a set's read had before it's cleared, in the order it went through them, for the read to
@@ -124,7 +139,16 @@ namespace PurrNet.Cheetah.Unity
             Func<LK, PurrPacket, PurrRunner, CK, CK> key, Func<LV, PurrPacket, PurrRunner, CV, CV> value, Dictionary<CK, CV> into = null)
             where LK : unmanaged where LV : unmanaged
         {
+            if (PurrHoldsItself<CV>.Is) return PurrMapAgain<LK, LV, CK, CV>.Read(packet, runner, handle, null, null, key, value, into);
             var map = into ?? new Dictionary<CK, CV>();
+            Fill(map, packet, runner, handle, key, value);
+            return map;
+        }
+
+        internal static void Fill<LK, LV, CK, CV>(Dictionary<CK, CV> map, PurrPacket packet, PurrRunner runner, uint handle,
+            Func<LK, PurrPacket, PurrRunner, CK, CK> key, Func<LV, PurrPacket, PurrRunner, CV, CV> value)
+            where LK : unmanaged where LV : unmanaged
+        {
             var keysBefore = KeysBefore<CK>.Items;
             var valuesBefore = Before<CV>.Items;
             var keyStart = keysBefore.Count;
@@ -144,14 +168,22 @@ namespace PurrNet.Cheetah.Unity
             }
             keysBefore.RemoveRange(keyStart, keysBefore.Count - keyStart);
             valuesBefore.RemoveRange(valueStart, valuesBefore.Count - valueStart);
-            return map;
         }
 
         public static Dictionary<CK, CV> Map<LK, LV, CK, CV>(PurrPacket packet, PurrRunner runner, uint handle,
             Func<LK, PurrPacket, PurrRunner, CK> key, Func<LV, PurrPacket, PurrRunner, CV> value, Dictionary<CK, CV> into = null)
             where LK : unmanaged where LV : unmanaged
         {
+            if (PurrHoldsItself<CV>.Is) return PurrMapAgain<LK, LV, CK, CV>.Read(packet, runner, handle, key, value, null, null, into);
             var map = into ?? new Dictionary<CK, CV>();
+            Fill(map, packet, runner, handle, key, value);
+            return map;
+        }
+
+        internal static void Fill<LK, LV, CK, CV>(Dictionary<CK, CV> map, PurrPacket packet, PurrRunner runner, uint handle,
+            Func<LK, PurrPacket, PurrRunner, CK> key, Func<LV, PurrPacket, PurrRunner, CV> value)
+            where LK : unmanaged where LV : unmanaged
+        {
             map.Clear();
             var count = Counted(packet, handle, (uint)sizeof(LK), (uint)sizeof(LV), out var keys, out var values);
             for (var i = 0; i < count; i++)
@@ -159,7 +191,6 @@ namespace PurrNet.Cheetah.Unity
                 var k = key(((LK*)keys)[i], packet, runner);
                 if (k != null) map[k] = value(((LV*)values)[i], packet, runner);
             }
-            return map;
         }
 
         // A map's or set's entry: its count, its keys after 8 bytes, its values after them (to 8 bytes); 0 where it
@@ -263,6 +294,98 @@ namespace PurrNet.Cheetah.Unity
             var items = into != null && into.Length == length ? into : new C[length];
             for (var i = 0; i < length; i++) items[i] = conv(((L*)at)[i], packet, runner, items[i]);
             return items;
+        }
+    }
+
+    // Whether a struct of the generated package's comes to another of its own through a list or a map it has
+    // (`struct Node { List<Node> next; }`), so that one can hold itself
+    internal static class PurrHoldsItself<C>
+    {
+        internal static readonly bool Is = typeof(C).IsValueType && !typeof(C).IsPrimitive && !typeof(C).IsEnum && Reaches(typeof(C), new HashSet<Type>());
+
+        static bool Reaches(Type type, HashSet<Type> seen)
+        {
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                if (Comes(field.FieldType, seen)) return true;
+            return false;
+        }
+
+        static bool Comes(Type type, HashSet<Type> seen)
+        {
+            if (type == typeof(C)) return true;
+            if (type.IsArray) return Comes(type.GetElementType(), seen);
+            if (type.IsPrimitive || type.IsEnum || type.IsPointer || !seen.Add(type)) return false;
+            if (type.IsGenericType)
+            {
+                foreach (var of in type.GetGenericArguments())
+                    if (Comes(of, seen)) return true;
+                return false;
+            }
+            return type.IsValueType && Reaches(type, seen);
+        }
+    }
+
+    // A list and a map of such (PurrAround): one that holds itself is one object, and each is filled after what holds it
+    internal sealed unsafe class PurrListAgain<L, C> : IPurrAgain where L : unmanaged
+    {
+        static readonly PurrListAgain<L, C> one = new PurrListAgain<L, C>();
+        static Func<L, PurrPacket, PurrRunner, C> anew;
+        static Func<L, PurrPacket, PurrRunner, C, C> over;
+
+        internal static List<C> Read(PurrPacket packet, PurrRunner runner, uint handle, Func<L, PurrPacket, PurrRunner, C> conv,
+            Func<L, PurrPacket, PurrRunner, C, C> into, List<C> had)
+        {
+            var all = PurrAround.Here;
+            handle &= ~PurrPacket.Again;
+            if (handle != 0 && all.Read.TryGetValue(handle, out var known) && known is List<C> it) return it;
+            var items = had == null || all.Given.Contains(had) ? new List<C>() : had;
+            anew = conv;
+            over = into;
+            all.Fill(one, handle, (IntPtr)(long)handle, items, packet, runner);
+            return items;
+        }
+
+        void IPurrAgain.Is(object made) { }
+        bool IPurrAgain.SameAs(object a, object b) => false;
+
+        void IPurrAgain.Fill(object value, byte* at, PurrPacket packet, PurrRunner runner)
+        {
+            if (over != null) PurrRead.Fill((List<C>)value, packet, runner, (uint)(ulong)at, over);
+            else PurrRead.Fill((List<C>)value, packet, runner, (uint)(ulong)at, anew);
+        }
+    }
+
+    internal sealed unsafe class PurrMapAgain<LK, LV, CK, CV> : IPurrAgain where LK : unmanaged where LV : unmanaged
+    {
+        static readonly PurrMapAgain<LK, LV, CK, CV> one = new PurrMapAgain<LK, LV, CK, CV>();
+        static Func<LK, PurrPacket, PurrRunner, CK> anewKey;
+        static Func<LV, PurrPacket, PurrRunner, CV> anew;
+        static Func<LK, PurrPacket, PurrRunner, CK, CK> overKey;
+        static Func<LV, PurrPacket, PurrRunner, CV, CV> over;
+
+        internal static Dictionary<CK, CV> Read(PurrPacket packet, PurrRunner runner, uint handle, Func<LK, PurrPacket, PurrRunner, CK> key,
+            Func<LV, PurrPacket, PurrRunner, CV> conv, Func<LK, PurrPacket, PurrRunner, CK, CK> intoKey, Func<LV, PurrPacket, PurrRunner, CV, CV> into,
+            Dictionary<CK, CV> had)
+        {
+            var all = PurrAround.Here;
+            handle &= ~PurrPacket.Again;
+            if (handle != 0 && all.Read.TryGetValue(handle, out var known) && known is Dictionary<CK, CV> it) return it;
+            var map = had == null || all.Given.Contains(had) ? new Dictionary<CK, CV>() : had;
+            anewKey = key;
+            anew = conv;
+            overKey = intoKey;
+            over = into;
+            all.Fill(one, handle, (IntPtr)(long)handle, map, packet, runner);
+            return map;
+        }
+
+        void IPurrAgain.Is(object made) { }
+        bool IPurrAgain.SameAs(object a, object b) => false;
+
+        void IPurrAgain.Fill(object value, byte* at, PurrPacket packet, PurrRunner runner)
+        {
+            if (over != null) PurrRead.Fill((Dictionary<CK, CV>)value, packet, runner, (uint)(ulong)at, overKey, over);
+            else PurrRead.Fill((Dictionary<CK, CV>)value, packet, runner, (uint)(ulong)at, anewKey, anew);
         }
     }
 

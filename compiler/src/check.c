@@ -29,7 +29,8 @@
 #include "edits.h"
 #include "find.h"
 #include "made.h"
-#include "mentions.h"
+#include "constant_reads.h"
+#include "stays.h"
 #include "own_tests.h"
 #include "repeats.h"
 #include "objects.h"
@@ -123,6 +124,8 @@ typedef struct checker {
     bool constants_only;     // A constant expression is being checked (check_constant_expr)
     bool grid_param;         // Resolving a function's parameter or what it returns, which can be a grid
     bool assets_constant;    // ...a field's default, where an asset's name is read as a constant is
+    bool in_case;            // A case is being checked (check_case)
+    bool in_value;           // A constant's value is (check_constant)
     decl *generic;           // The instantiation of a generic function being checked: its type parameters' names are types
     type define_want;        // Where a define(NAME, default) about to be checked goes: the type its value reads as
     const decl *flags_want;  // The flags enum that members joined, about to be checked, go to: `.Left | .Top`, `~.Left`
@@ -138,6 +141,7 @@ typedef struct checker {
     bool keeps_constant; // The type being read is what the match has of a constant (constants_kept)
     bool keeps_all;      // ...or of an object that code of values is handed, to change it where it is (version_called)
     bool goes_out;       // The value being checked is a call's of a worker or of C, or a command's: a copy, whoever has the objects in it
+    bool copies_started; // What's copied is what code keeps of a component as the tick started (copy_objects)
 } checker;
 
 // How far a generic struct's instantiation has been taken, as every struct is (program.instance_step): one made
@@ -2511,7 +2515,8 @@ static type grid_of(program *prog, const type cell, const int dims)
 
 static bool holds_grid(type t);
 
-// What a grid's cells can be: plain values, which a chunk keeps side by side.
+// What a grid's cells can be: plain values, which a chunk keeps side by side. A struct can name objects of a store: a cell
+// nothing set has none there, which reads as zeros.
 static bool grid_cell_ok(const type t, const loc at)
 {
     switch (t.kind) {
@@ -2528,7 +2533,7 @@ static bool grid_cell_ok(const type t, const loc at)
         }
         return true;
     case TY_STRUCT:
-        if (holds_shared(t)) {
+        if (t.decl->is_shared) {
             diag_error_rule(at, "a grid's cells can't hold a shared struct");
             return false;
         }
@@ -3381,6 +3386,34 @@ static bool refuse_cell(const expr *target)
     return false;
 }
 
+// Whether `e` is something a component had as the tick started, by the ways code reads one: what it's read through, and
+// not a copy of it. An object of it is read in the stores as they were then (previous_codegen.inc)
+static bool as_started(const expr *e)
+{
+    for (; e && !e->taken && !e->copied; e = e->object) {
+        switch (e->kind) {
+        case E_NAME: return e->bind == BIND_PARAM ? e->param->previous : e->bind == BIND_LOCAL && e->local->as_started;
+        case E_METHOD:
+            if (e->world_previous) return true;
+            if (e->method) return false; // (It was handed a copy)
+            break;
+        case E_MEMBER:
+            if (e->object && e->object->kind == E_NAME && e->object->bind == BIND_LOCAL && e->object->local->query) {
+                const param *const q = e->object->local->query;
+                for (int i = 0; i < q->query.count; i++) if (str_eq(q->query.items[i].name, e->member)) return q->query.items[i].previous;
+                return false;
+            }
+            break;
+        case E_INDEX: break;
+        case E_CONDITIONAL: case E_COALESCE: return as_started(e->lhs) || as_started(e->rhs);
+        case E_DEFAULTED: case E_TRY: return as_started(e->lhs);
+        case E_LITERAL: return e->of_value && e->inits.count && as_started(e->inits.items[0].value);
+        default: return false;
+        }
+    }
+    return false;
+}
+
 // A container that's an element of another, or in one, changed where it is:
 // `rows[i].Add(x)`, `rows[i][j] = v`, `squads[i].men[j] = v`,
 // `buckets[key].Add(e)` (which adds the key, as `buckets[key] = ...` does).
@@ -3402,7 +3435,7 @@ static const attribute *attribute_named(const decl *d, const char *name);
 static bool in_objects(const checker *c) { return c->prog->of_objects && objects_unit(c->prog, c->unit); }
 
 // Whether `root` is a foreach's variable, a name after `is` or one an `out` argument declares, in a language with
-// objects: a name for the object itself, so what the code changes in it is that object's (its type is in the store then, mentions.h). In
+// objects: a name for the object itself, so what the code changes in it is that object's. In
 // Purr's own code it's a copy, which changing would do nothing for. Of a map's entry it's what's in its value: the
 // entry itself has a copy of the key, and the map's value changes by `items[key] = ...`.
 static bool names_object(const checker *c, const expr *root, const expr *target, const bool called)
@@ -3701,8 +3734,19 @@ static bool untyped_switch(const expr *e)
     return e->args.count > 0;
 }
 
+static type check_expr_want_any(checker *c, expr *e, type stored, bool checked);
+
+// What waited for its parameter (waits_for_prefab), now that it's known to want a `want`
+static type check_waiting(checker *c, expr *e, const type want)
+{
+    if (want.kind == TY_ERROR) return e->type = T_ERR; // Said
+    if (e->kind == E_CONDITIONAL) return e->type = check_conditional(c, e, want, true);
+    return e->kind == E_SWITCH ? check_switch_value(c, e, want, true) : check_expr_want_any(c, e, want, false);
+}
+
 static type check_expr_want_any(checker *c, expr *e, const type stored, const bool checked)
 {
+    if (checked && e->waits_prefab && e->kind != E_LIST) return check_waiting(c, e, read_type(stored));
     if (is_callable(stored) && !checked && (e->lambda || e->kind == E_NAME || e->kind == E_MEMBER)) {
         const type bound = check_callable_value(c, e, stored);
         if (bound.kind != TY_VOID) return bound;
@@ -3783,8 +3827,10 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
 // An expression where a value of `want` goes: [a, b] and `default` take their
 // type from it. A T? or a failable call's value only goes where its own type
 // does; elsewhere it has to be unwrapped.
-static type check_expr_want_checked(checker *c, expr *e, const type stored, const bool checked)
+static type check_expr_want_checked(checker *c, expr *e, const type stored, const bool was_checked)
 {
+    // (One that got a name of its own: what its parts declare is declared, and for a switch's arms that scope is over)
+    const bool checked = was_checked || (e->prechecked && (e->kind == E_CONDITIONAL || e->kind == E_LIST || e->kind == E_SWITCH));
     const type want = read_type(stored);
     if (is_kept(want.kind == TY_OPTIONAL ? wrapped_value(want) : want)) return check_expr_want_object(c, e, want, checked);
     if (e->kind == E_LITERAL && !checked) literal_of_values(c, e, want);
@@ -3825,6 +3871,7 @@ static void check_default_args(checker *c, expr *e)
 
 static bool check_component_side(const checker *c, const expr *arg, const decl *d);
 static bool check_writable(checker *c, expr *target, const decl *called, const param *arg_of);
+static bool names_given(const checker *c, expr *target);
 static const decl *shared_member_owner(const decl *fn, const expr *e);
 static type check_step_value(checker *c, expr *e);
 static type check_random_seeded(checker *c, expr *e);
@@ -6060,12 +6107,28 @@ static void check_arg_types(checker *c, expr *e, decl *m)
     }
 }
 
+// Whether argument `e` says a prefab's name, itself or as a side of a `?:`, an arm of a `switch` or an element of a list. That's a
+// value only where a Prefab is asked, so it's checked once its parameter is known (check_waiting)
+static bool waits_for_prefab(const checker *c, expr *e)
+{
+    bool waits = false;
+    if (e->kind == E_CONDITIONAL) {
+        waits = waits_for_prefab(c, e->lhs);
+        waits |= waits_for_prefab(c, e->rhs);
+    } else if (e->kind == E_SWITCH || (e->kind == E_LIST && !e->sized)) {
+        for (int i = 0; i < e->args.count; i++) waits |= waits_for_prefab(c, e->args.items[i]);
+    } else {
+        waits = prefab_name(c, e);
+    }
+    return e->waits_prefab = waits;
+}
+
 // Whether an argument takes its type from the parameter it goes to: `default`,
-// `null`, [a, b], a `?:` of two of those lists or with a `null` side, a `switch` of only those and
-// a grid's size. Which function a shared name means is picked without it.
+// `null`, [a, b], a `?:` of two of those lists or with a `null` side, a `switch` of only those,
+// what waits_for_prefab found and a grid's size. Which function a shared name means is picked without it.
 static bool untyped_arg(const expr *arg)
 {
-    if (arg->lambda || arg->callable_reference) return true;
+    if (arg->lambda || arg->callable_reference || arg->waits_prefab) return true;
     if (arg->is_out) return out_untyped(arg); // `out var health`, `out _`
     return arg->enum_shorthand || arg->kind == E_DEFAULT || null_side(arg) || untyped_list_side(arg) || untyped_switch(arg) || is_new_grid(arg);
 }
@@ -6099,12 +6162,14 @@ static void check_untyped_items(checker *c, expr *arg)
         c->branch_depth--;
         return;
     }
-    if (untyped_switch(arg)) {
+    if (arg->kind == E_SWITCH && untyped_arg(arg)) {
         check_switch_cases(c, arg);
         c->branch_depth++;
         for (int i = 0; i < arg->args.count; i++) {
+            expr *arm = arg->args.items[i];
             push_scope(c);
-            check_untyped_items(c, arg->args.items[i]);
+            if (untyped_arg(arm)) check_untyped_items(c, arm);
+            else check_expr_any(c, arm); // k switch { 0 => Wolf, _ => next }
             pop_scope(c);
         }
         c->branch_depth--;
@@ -6137,13 +6202,14 @@ static bool arg_fits(const expr *arg, const param *p)
     if (arg->kind == E_LIST && arg->entries) return p->mode != PARAM_MUT && inner.kind == TY_MAP;
     if (arg->kind == E_LIST && arg->sized) return p->mode != PARAM_MUT && inner.kind == TY_LIST;
     if (arg->kind == E_LIST) return p->mode != PARAM_MUT && (inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY);
-    if (arg->kind == E_CONDITIONAL && (untyped_list_side(arg) || null_side(arg))) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
-    if (untyped_switch(arg)) {
+    if (arg->kind == E_CONDITIONAL && untyped_arg(arg)) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
+    if (arg->kind == E_SWITCH && untyped_arg(arg)) {
         for (int i = 0; i < arg->args.count; i++) {
             if (!arg_fits(arg->args.items[i], p)) return false;
         }
         return true;
     }
+    if (arg->waits_prefab) return p->mode != PARAM_MUT && (is_prefab_value(inner) || inner.kind == TY_ERROR);
     if (is_new_grid(arg)) return false; // Functions take no grids
     const type t = arg->type;
     if (t.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
@@ -6287,6 +6353,7 @@ static void put_arg_types(sb *out, const expr *e)
         else if (arg->kind == E_DEFAULT) sb_put(out, "default");
         else if (arg->kind == E_NULL) sb_put(out, "null");
         else if (arg->kind == E_LIST) sb_put(out, "[...]");
+        else if (arg->waits_prefab) sb_put(out, "Prefab");
         else if (is_new_grid(arg)) sb_printf(out, STR_FMT "(...)", STR_ARG(arg->name));
         else if (arg->type.kind == TY_ERROR && said_type(arg).len) sb_printf(out, STR_FMT, STR_ARG(said_type(arg)));
         else sb_put(out, arg->type.kind == TY_ERROR ? "?" : type_name(arg->type));
@@ -6389,6 +6456,14 @@ static bool infer_type(const checker *c, const decl *g, const type_ref *pattern,
 static void put_kept_letters(sb *out, type t)
 {
     for (int depth = 0; t.decl && depth < 16; depth++) {
+        if (t.kind == TY_STRUCT && !t.decl->is_object && !t.decl->values_of && !t.decl->builtin) { // ...and a Pair<Item>'s arguments, each by its place
+            for (int i = 0; i < t.decl->type_args.count; i++) {
+                sb in = {0};
+                put_kept_letters(&in, t.decl->type_args.items[i]);
+                if (in.len) sb_printf(out, "in%d_%s", i, in.data);
+            }
+            return;
+        }
         if (t.kind == TY_STRUCT && t.decl->values_of) sb_put(out, "values_");
         if (t.kind == TY_STRUCT && t.decl->is_object) {
             sb_put(out, "kept");
@@ -6398,7 +6473,7 @@ static void put_kept_letters(sb *out, type t)
             t = t.decl->fields.items[0].type;
         }
         const bool entry = t.kind == TY_STRUCT && t.decl->builtin && t.decl->name.len > 6 && strncmp(t.decl->name.ptr, "Entry<", 6) == 0; // A map's (map_of)
-        if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && !entry) return;
+        if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_GRID && t.kind != TY_ARRAY && t.kind != TY_OPTIONAL && !entry) return;
         t = t.decl->fields.items[t.kind == TY_MAP || entry ? 1 : 0].type;
     }
 }
@@ -7135,6 +7210,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         if ((arg->kind == E_NAME || arg->kind == E_MEMBER) && qualified_text(arg, &function_name)
             && function_root->kind == E_NAME && !names_value(c, function_root->name) && !own_method(c, function_root->name)
             && find_named(c, function_name, arg->at, NAME_FUNCTION)) arg->callable_reference = true;
+        else waits_for_prefab(c, arg);
         if (arg->is_out) { // In scope from here, whichever is picked
             begin_out_arg(c, arg);
             continue;
@@ -10465,6 +10541,15 @@ static type check_mesh_decode(checker *c, expr *e, bool *handled)
     return result_of(c->prog, mesh, (type){TY_ENUM, c->prog->io_error}, false);
 }
 
+// Whether the cells of `grid`, which are `plain`'s with plain values in place of objects, are none that bytes say: an object can have a list,
+// which a cell with plain values can't
+static bool unsaved_cells(const expr *e, const type grid, const type plain, const char *what)
+{
+    if (plain.kind != TY_GRID || !holds_heap(plain.decl->fields.items[0].type)) return false;
+    diag_error_rule(e->at, "%s can't be %s bytes: its cells hold text or lists. Keep those elsewhere, and a number for each in the cell.", type_name(grid), what);
+    return true;
+}
+
 // Grid3<T>.FromBytes(bytes): the grid that bytes cells.ToBytes() wrote are
 // (purr_grid_from_bytes), a grid of its own, as Grid3(...) makes one. Pure, so
 // match code reads them too, the same cells on every machine, and so does local
@@ -10489,8 +10574,9 @@ static type check_grid_from_bytes(checker *c, expr *e, bool *handled)
                    STR_ARG(receiver->name), STR_ARG(e->name));
         return T_ERR;
     }
-    const type grid = written ? resolve_type(c, receiver->type_arg_ref, PLACE_LOCAL, receiver->at) : receiver->type_alias->alias_type;
-    if (grid.kind != TY_GRID) {
+    const type whole_grid = written ? resolve_type(c, receiver->type_arg_ref, PLACE_LOCAL, receiver->at) : receiver->type_alias->alias_type;
+    const type grid = valued(c, whole_grid, e->at); // What the bytes say, of which the match makes objects
+    if (grid.kind != TY_GRID || unsaved_cells(e, whole_grid, grid, "read from")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
     }
@@ -10511,7 +10597,9 @@ static type check_grid_from_bytes(checker *c, expr *e, bool *handled)
     grid.decl->grid_from_bytes = true;
     grid.decl->grid_from_bytes_result = result;
     c->prog->uses_text = true; // What it makes is in the scratch area
-    return result;
+    if (grid.decl == whole_grid.decl) return result;
+    e->type = result;
+    return remade(c, e, result_of(c->prog, whole_grid, wrapped_error(result), false));
 }
 
 static decl *named_enum(const checker *c, const expr *e);
@@ -11262,6 +11350,7 @@ static type check_method(checker *c, expr *e)
 
     type obj = check_read(c, e->object, str_eq_c(e->name, "Has"));
     if (obj.kind == TY_STRUCT && obj.decl->values_of) obj = whole_again(c, e->object);
+    if (in_objects(c) && says_itself(obj)) obj = kept_operand(c, e->object, obj);
     // A value of the game's type: its method's call says it (refuse_type_args), or picks the generic one
     if (stray_type_arg && !named_receiver && !(obj.kind == TY_ENTITY && (str_eq_c(e->name, "PatchVisibility") || str_eq_c(e->name, "DestroyAlone")))
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
@@ -11305,7 +11394,7 @@ static type check_method(checker *c, expr *e)
             || (obj.kind == TY_STRUCT && (is_kept(obj) || !obj.decl->is_shared) && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
         const loc at = e->at;
         *e = *e->object;
-        e->at = at;
+        if (!e->constant && !e->data_field) e->at = at; // (Where one of those is named is where it was noted: constant_mentioned)
         const type value = is_kept(obj) ? open_object(c, e) : obj; // An object's fields as they are now: what is in them is in both
         e->copied = true;
         return value;
@@ -12317,6 +12406,15 @@ static bool parse_swizzle(expr *e, const int dim)
 static type use_constant(checker *c, expr *e, decl *k);
 static type use_asset(checker *c, expr *e, decl *k);
 
+// A prefab's name is a value where a Prefab is asked (check_prefab_name), and nowhere else
+static type refuse_prefab_name(const expr *e, const str name)
+{
+    diag_error_purr(e->at, "'" STR_FMT "' is a prefab, so its name only works where a Prefab or a Prefab<T> is "
+               "expected", STR_ARG(name));
+    diag_note("write 'Prefab what = " STR_FMT ";', or spawn it with 'Spawn(" STR_FMT ")'", STR_ARG(name), STR_ARG(name));
+    return T_ERR;
+}
+
 static type check_namespace_member(checker *c, expr *e)
 {
     str text;
@@ -12337,6 +12435,7 @@ static type check_namespace_member(checker *c, expr *e)
         diag_error_purr(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(text));
         return T_ERR;
     }
+    if (prefab_named(c, e)) return refuse_prefab_name(e, text);
     str ns;
     str name;
     split_qualified(text, &ns, &name);
@@ -13067,6 +13166,7 @@ static type check_name(checker *c, expr *e)
         e->bind = BIND_LOCAL;
         e->local = local;
         if (local->called.len) e->name = local->name;
+        if (local->stays) stays_bound(c->prog, e->at);
         if (e == c->write_root) local->assigned = true; // `count += 1` alone never uses count
         else local->read = true;
         if (local->query && ((c->parallel && c->parallel != local) || c->block_depth || c->compare)) {
@@ -13096,6 +13196,7 @@ static type check_name(checker *c, expr *e)
     if (p) {
         e->bind = BIND_PARAM;
         e->param = p;
+        if (p->stays) stays_bound(c->prog, e->at);
         p->read = true;
         if (p->type.kind == TY_SINGLETON && !p->type.decl->is_local) vec_push(p->named, e);
         task_query_use(c, e, p); // A task's own query, named: where, for a call that leaves it out (task_world.inc)
@@ -13237,13 +13338,7 @@ static type check_name(checker *c, expr *e)
         diag_error_purr(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(e->name));
         return T_ERR;
     }
-    if (prefab_named(c, e)) { // A prefab's name is a value where a Prefab is asked (check_prefab_name), and nowhere else
-        diag_error_purr(e->at, "'" STR_FMT "' is a prefab, so its name only works where a Prefab or a Prefab<T> is "
-                   "expected", STR_ARG(e->name));
-        diag_note("write 'Prefab what = " STR_FMT ";', or spawn it with 'Spawn(" STR_FMT ")'", STR_ARG(e->name),
-                  STR_ARG(e->name));
-        return T_ERR;
-    }
+    if (prefab_named(c, e)) return refuse_prefab_name(e, e->name);
     diag_error_purr(e->at, "unknown name '" STR_FMT "'", STR_ARG(e->name));
     // What's in scope, and the built-in names that start expressions (math. for Math.)
     suggestion s = suggest_start(e->name);
@@ -13263,10 +13358,12 @@ static type check_name(checker *c, expr *e)
 
 // `this`: the entity the code runs for. Systems, views and handlers that run
 // once per entity have one, and so do a component's methods: the entity whose
-// component they're called on (see check_this_calls).
+// component they're called on (see check_this_calls). In a language whose class
+// is an object it's the object that the method is called on.
 static type check_this(const checker *c, const expr *e)
 {
     decl *m = c->method;
+    if (m && m->owner && m->owner->is_class && !m->is_operator && !m->is_interpolate) return (type){TY_STRUCT, m->owner, NULL};
     if (m && m->kind == DECL_FUNCTION) {
         diag_error_purr(e->at, "functions have no 'this'");
         diag_note("pass the entity as a parameter, like 'Entity entity'");
@@ -13348,6 +13445,14 @@ static bool switch_takes(const type t)
     return type_is_integer(t) || t.kind == TY_ENUM || t.kind == TY_CHAR;
 }
 
+static type check_case(checker *c, expr *label, const type value) // ...of a switch on `value`
+{
+    c->in_case = true;
+    const type t = flags_shorthand(label) || (is_prefab_value(value) && prefab_name(c, label)) ? check_expr_want(c, label, value) : check_expr(c, label);
+    c->in_case = false;
+    return t;
+}
+
 // What a `switch` expression is on and its cases, false where they are none it can have. Constant arms use the
 // statement switch's types and numbers.
 static bool check_switch_cases(checker *c, expr *e)
@@ -13368,7 +13473,7 @@ static bool check_switch_cases(checker *c, expr *e)
             fallback = true;
             continue;
         }
-        const type t = flags_shorthand(label) || (is_prefab_value(value) && prefab_name(c, label)) ? check_expr_want(c, label, value) : check_expr(c, label);
+        const type t = check_case(c, label, value);
         int64_t number;
         if (t.kind == TY_ERROR || !switchable) continue;
         if (!fold_int(label, &number)) {
@@ -13424,9 +13529,9 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
             continue;
         }
         if (want.kind == TY_ERROR) want = t;
-        else if (!contextual && c->prog->objects && !same_type(want, t) && same_but_kept(want, t)) { // (As keep_alike, for the arms before)
+        else if (!contextual && kept_of_both(c, want, t, arm->at).kind != TY_VOID) { // (As keep_alike, for the arms before)
             const type before = want;
-            want = kept_in_either(c, want, t, arm->at);
+            want = kept_of_both(c, want, t, arm->at);
             for (int k = same_type(before, want) ? i : 0; k <= i; k++) {
                 if (untyped_arm(e->args.items[k]) || same_type(e->args.items[k]->type, want)) continue;
                 push_scope(c);
@@ -13520,6 +13625,7 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
     const bool b_ok = check_side(e->rhs, b);
     if (!a_ok || !b_ok || cond.kind != TY_BOOL) return T_ERR;
     keep_alike(c, e->lhs, &a, e->rhs, &b);
+    if (whole.kind == TY_OPTIONAL && (a.kind == TY_OPTIONAL || b.kind == TY_OPTIONAL)) whole = a.kind == TY_OPTIONAL ? a : b; // (...with what of it is kept now)
     if (wanted.kind == TY_OPTIONAL && (a.kind == TY_OPTIONAL || b.kind == TY_OPTIONAL)
         && type_assignable(wanted, a) && type_assignable(wanted, b)) return wanted;
     if (whole.kind == TY_OPTIONAL && type_assignable(whole, a) && type_assignable(whole, b)) return whole;
@@ -13728,6 +13834,14 @@ static bool written_values(expr *e)
     return values > 0;
 }
 
+// Whether the value `e` of a list written in place can be the element type's default, which of an object is that there's none
+static bool can_be_none(const expr *e)
+{
+    if (e->kind == E_CONDITIONAL) return can_be_none(e->lhs) || can_be_none(e->rhs);
+    for (int i = 0; e->kind == E_SWITCH && i < e->args.count; i++) if (can_be_none(e->args.items[i])) return true;
+    return e->kind == E_DEFAULT;
+}
+
 // The type the values of a list written in place say, once they are checked (check_untyped_items). TY_VOID where none
 // does ('[default]'), and TY_ERROR where one is wrong, which is said
 static type written_type(checker *c, expr *e, const bool set)
@@ -13737,13 +13851,18 @@ static type written_type(checker *c, expr *e, const bool set)
     bool entries = false;
     for (int i = 0; i < lists.count; i++) entries |= lists.items[i]->entries;
     type first = T_VOID_, value = T_VOID_;
+    bool none = entries; // What a map hasn't is none too
     for (int i = 0; i < lists.count; i++) {
         const expr *list = lists.items[i];
+        for (int k = 0; k < list->args.count; k++) none |= can_be_none(list->args.items[k]);
         first = wider_type(c, first, items_type(c, list, 0, list->entries ? 2 : 1), list->at);
         value = list->entries ? wider_type(c, value, items_type(c, list, 1, 2), list->at) : entries ? value : first;
     }
     if (first.kind == TY_ERROR || value.kind == TY_ERROR) return T_ERR;
     if (first.kind == TY_VOID || value.kind == TY_VOID) return T_VOID_;
+    if (none && !set) value = kept_here(c, value, ARG_ELEMENT, e->at); // New ones, which as plain values always are something
+    if (value.kind == TY_ERROR) return T_ERR;
+    if (!entries) first = value;
     if ((set || entries) && !map_key_ok(first, e->at, !entries)) return T_ERR;
     if ((!set || entries) && !element_ok(value, e->at, entries ? &first : NULL, false)) return T_ERR;
     return entries ? map_of(c->prog, first, value, false) : set ? map_of(c->prog, first, T_ERR, true) : list_of(c->prog, first);
@@ -14058,7 +14177,9 @@ static void given_take_outs(expr *e, stmt *all);
 #include "objects_inputs.inc"
 #include "objects_constants.inc"
 #include "element_check.inc"
+#include "named_check.inc"
 #include "outs_check.inc"
+static bool has_inside(const type t, const decl *of, type_walk *been); // (objects_handed.inc)
 #include "objects_copied.inc"
 
 // items.Add(x), items.Contains(x), ...: a list's methods. Those that change it
@@ -14313,9 +14434,12 @@ static type check_grid_method(checker *c, expr *e, const type grid)
             diag_error_purr(e->at, "ToBytes takes no arguments: 'cells.ToBytes()'");
             return T_ERR;
         }
+        const type plain = valued(c, grid, e->at); // (Its objects' numbers mean nothing outside the match)
+        if (unsaved_cells(e, grid, plain, "saved to")) return T_ERR;
+        if (plain.decl != grid.decl && remade(c, e->object, plain).kind == TY_ERROR) return T_ERR;
         e->call = CALL_GRID_BYTES;
-        e->type_decl = grid.decl;
-        grid.decl->grid_to_bytes = true;
+        e->type_decl = plain.decl;
+        plain.decl->grid_to_bytes = true;
         c->prog->uses_text = true; // Its list is in the scratch area
         return list_of(c->prog, (type){TY_BYTE, NULL});
     }
@@ -14789,8 +14913,8 @@ static type check_expr_any_raw(checker *c, expr *e)
             e->object->object->type.decl->paths = true;
         }
         break;
-    case E_CALL: t = check_call(c, e); refuse_arg_names(e, t); t = call_around(c, e, t); break;
-    case E_METHOD: t = check_method(c, e); refuse_arg_names(e, t); t = call_around(c, e, t); break;
+    case E_CALL: t = check_call(c, e); refuse_arg_names(e, t); t = name_operands(c, e, call_around(c, e, t)); break;
+    case E_METHOD: t = check_method(c, e); refuse_arg_names(e, t); t = name_operands(c, e, call_around(c, e, t)); break;
     case E_LITERAL: t = check_literal(c, e); break;
     case E_BINARY: {
         const bool short_circuit = e->op == T_AND || e->op == T_OR;
@@ -14945,7 +15069,7 @@ static type check_expr_any_raw(checker *c, expr *e)
     case E_TRY: t = check_try(c, e); break;
     case E_DEFAULTED: t = check_defaulted(c, e); break;
     case E_AWAIT: t = check_await(c, e); break;
-    case E_STEP: t = check_step_value(c, e); break;
+    case E_STEP: t = name_operands(c, e, check_step_value(c, e)); break;
     case E_UNARY: {
         // `Sides open = ~.Left;`: the member takes the flags enum the value goes to
         const bool wanted = flags_want && e->op == T_TILDE && flags_shorthand(e->lhs);
@@ -15178,8 +15302,10 @@ static void change_in_local(expr *target)
 static bool check_writable(checker *c, expr *target, const decl *called, const param *arg_of)
 {
     change_in_local(target);
+    if (is_made_here(target) && names_given(c, target)) return true;
     for (const expr *part = target; part; part = (part->kind == E_MEMBER || part->kind == E_INDEX) ? part->object : NULL) {
-        if (part->property) {
+        // (In a language with objects what a property gives is an object something else has too, as what a call gives: named_check.inc)
+        if (part->property && !(given_root(target) == part && names_given(c, target))) {
             diag_error_purr(target->at, "a property returns a value, so its members can't be changed");
             diag_note("copy the property into a 'mut var', change that, and assign it back");
             return false;
@@ -15208,7 +15334,12 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     for (const expr *part = target; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object) {
         if (part->kind == E_MEMBER && part->object && part->object->type.kind == TY_STRUCT
             && part->object->type.decl && part->object->type.decl->is_shared) {
+            if (as_started(part->object)) { // What it was then is no longer there to change
+                diag_error_purr(target->at, "Get returns a copy, so this change would be lost");
+                return false;
+            }
             note_object_changed(part->object);
+            names_given(c, target);
             return true;
         }
     }
@@ -15368,6 +15499,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
             p->heap_written = true;
         }
     }
+    if (!root && names_given(c, target)) return true;
     if (!root || root->bind == BIND_NONE || root->bind == BIND_TYPE || root->bind == BIND_NAMESPACE) {
         if (arg_of) {
             diag_error_purr(target->at, "'" STR_FMT "' %s its '" STR_FMT "', so pass it a variable or field",
@@ -15615,6 +15747,16 @@ static bool copies_itself(const stmt *s)
     const expr *const value = s->value;
     return s->kind == S_ASSIGN && s->op == T_ASSIGN && value->copied && (value->type.kind == TY_LIST || value->type.kind == TY_MAP)
         && s->target->type.kind == value->type.kind && same_path(s->target, value);
+}
+
+// The same where lists are objects: what's assigned is a new one with what that has in it
+static bool renews_itself(const stmt *s)
+{
+    const expr *const value = s->value;
+    return s->kind == S_ASSIGN && s->op == T_ASSIGN && !s->property_set && is_kept(s->target->type) && s->target->type.decl->is_box
+        && value->kind == E_LITERAL && value->type.kind == TY_STRUCT && value->type.decl == s->target->type.decl && value->inits.count == 1
+        && value->inits.items[0].value->kind == E_MEMBER && value->inits.items[0].value->copied
+        && same_path(s->target, value->inits.items[0].value->object);
 }
 
 // at.x, at.x + 1 or at.x - 1 (constants): how far from the step's place along `axis`.
@@ -16988,7 +17130,7 @@ typedef struct scatter_scan {
 
 static bool scatter_plain_cell(const type t, const int depth)
 {
-    if (depth > 16) return false;
+    if (depth > 16 || (t.decl && t.decl->is_shared)) return false; // (Who has an object is counted as the cell is written)
     if (pure_plain_value(t)) return true;
     if (t.kind == TY_STRUCT && t.decl) {
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -17945,6 +18087,7 @@ static void check_assign(checker *c, const stmt *s)
     c->property_target = outer_property;
     c->write_root = outer_root;
     const bool says = target.kind == TY_ERROR && s->target->kind == E_NAME && s->target->bind == BIND_LOCAL && s->target->local->given_said;
+    if (s->target->kind == E_NAME && ((s->target->bind == BIND_LOCAL && s->target->local->stays) || (s->target->bind == BIND_PARAM && s->target->param->stays))) must_be_new(s->value);
     const type value = s->target->field ? check_field_value(c, s->value, s->target->field)
                        : says ? check_expr_any(c, s->value) : check_expr_want(c, s->value, target);
     if (says) {
@@ -18580,7 +18723,7 @@ static void check_switch(checker *c, stmt *s)
                 has_default = true;
                 continue;
             }
-            const type t = flags_shorthand(label) || (is_prefab_value(value) && prefab_name(c, label)) ? check_expr_want(c, label, value) : check_expr(c, label);
+            const type t = check_case(c, label, value);
             if (t.kind == TY_ERROR || !switchable) continue;
             int64_t number;
             if (!fold_int(label, &number)) {
@@ -18638,6 +18781,7 @@ static void check_return(checker *c, const stmt *s)
         return;
     }
     const decl *m = c->method;
+    if (s->value && m && m->body && stays_result(m)) must_be_new(s->value);
     const bool filter = !m && !c->in_input && c->system && c->system->is_filter;
     const type value = s->value ? check_expr_want(c, s->value, m ? m->return_type : filter ? T_BOOL_ : T_ERR) : T_VOID_;
     if (filter) {
@@ -18764,6 +18908,7 @@ static void check_var(checker *c, stmt *s)
         s->value = &placeholder; // Resolve and validate the written type through the ordinary local path
     }
     s->errors_before = diag_error_count();
+    s->stays = c->prog->objects && stays_local(reading_code(c), s->name);
     // A typed local's value is checked once its type is known: `default`, a
     // list and `null` take it, and a T? takes a value or nothing.
     type value = T_ERR;
@@ -18777,7 +18922,8 @@ static void check_var(checker *c, stmt *s)
         // `var` holds a failable call's result, or a T?, as it is
         value = untyped_list_side(s->value) ? check_read(c, s->value, false) : check_expr_any(c, s->value);
         s->lent = s->is_mut ? NULL : lent_here(c, s->value, value);
-        if (!s->lent) value = kept_value(c, s->value, value);
+        if (s->stays) value = plain_value(c, s, value);
+        else if (!s->lent) value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -18810,6 +18956,8 @@ static void check_var(checker *c, stmt *s)
             s->type = T_ERR;
         }
         if (optional) s->type = optional_type(c, s->type, at);
+        if (s->stays) s->type = plain_type(s->type, &s->stays);
+        if (s->stays) must_be_new(s->value);
         if (s->value->kind == E_DEFAULT || s->value->kind == E_NULL || (optional && s->value->kind == E_LIST)) {
             value = check_expr_want(c, s->value, s->type);
         } else if (s->value->kind == E_LIST && !is_box(s->type)) {
@@ -19053,6 +19201,7 @@ static void check_stmt(checker *c, stmt *s)
     case S_ASSIGN:
         check_assign(c, s);
         if (s->kind == S_ASSIGN && copies_itself(s)) s->kind = S_BLOCK, s->value = s->target = NULL;
+        else name_target(c, s), s->renews = renews_itself(s);
         break;
     case S_SWITCH:
         check_switch(c, s);
@@ -19125,6 +19274,7 @@ static void check_stmt(checker *c, stmt *s)
         }
         s->type = element;
         s->lent = lent_here(c, s->value, element);
+        s->as_started = as_started(s->value);
         own_element(c, s, element);
         if (!s->typed) check_reserved(s->name, s->name_at);
         if (name_declared(c, s->name)) {
@@ -19674,7 +19824,10 @@ static void check_constant(checker *c, decl *k)
             suggest_constant(c, k->value);
         }
     } else {
+        const bool in_value = c->in_value;
+        c->in_value = true;
         const type t = check_constant_expr(c, k->value, true, k->return_type);
+        c->in_value = in_value;
         if (k->return_type.kind != TY_ERROR && t.kind != TY_ERROR && !type_assignable(k->return_type, t)) {
             diag_error_purr(k->value->at, "constant '" STR_FMT "' is %s, not %s", STR_ARG(k->name), type_name(k->return_type),
                        type_name(t));
@@ -21924,6 +22077,7 @@ static void check_signature(checker *c, decl *m)
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
     if (outside_match(c) || (m->build_owner && m->build_owner->build_fn == m)) m->return_type = valued(c, m->return_type, m->return_type_qual_at);
     else if (m->is_async) m->return_type = task_gives(c, m->return_type, m->return_type_qual_at);
+    else if (c->prog->objects && stays_result(m)) m->return_type = plain_type(m->return_type, &(bool){0});
     c->grid_param = false;
     if (holds_mesh(m->return_type) && (m->is_extern || m->is_async)) {
         diag_error_purr(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
@@ -21965,7 +22119,10 @@ static void check_signature(checker *c, decl *m)
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
         if (outside_match(c)) p->type = valued(c, p->type, p->at);
-        if (k < 64 && (m->object_params >> k & 1) && objects_unit(c->prog, m->unit)) {
+        p->stays = c->prog->objects && stays_param(m, k - m->given_count);
+        if (p->stays && k < 64 && (m->object_params >> k & 1)) p->stays = false; // In this version of it that's an object
+        else if (p->stays) p->type = plain_type(p->type, &p->stays);
+        else if (k < 64 && (m->object_params >> k & 1) && objects_unit(c->prog, m->unit)) {
             p->type = valued(c, p->type, p->at);
             p->lent = "an asset";
         } else if (k < 64 && (m->object_params >> k & 1)) {
@@ -24095,7 +24252,9 @@ static void warn_unused_params(checker *c, const decl *sys)
             if (sys->is_handler || sys->is_view || sys->is_filter) diag_note("remove it");
             else diag_note("remove it: systems that write " STR_FMT " wait for this one because of it", STR_ARG(type));
             remove_param_fix(c, p);
-        } else if (p->mode == PARAM_MUT && !p->written && !p->object_changed) {
+        } else if (p->mode == PARAM_MUT && !p->written && !p->object_changed && !(c->prog->objects_said && objects_unit(c->prog, sys->unit))) {
+            // (A front end can't tell whether a change by another name, `mut var each = only.slots[0]; each.count++;`, is one of `only`:
+            // it isn't where the slots are objects in a store)
             diag_warning(p->at, "'" STR_FMT "' is 'mut' but never written", STR_ARG(p->name));
             if (sys->is_handler || sys->is_view) diag_note("remove 'mut': it only reads " STR_FMT, STR_ARG(type));
             else diag_note("remove 'mut', so systems that read " STR_FMT " can run alongside this one", STR_ARG(type));
@@ -30305,6 +30464,7 @@ bool check(program *prog)
     data_check_rows(&c);
     data_check_cycles(&c);
     constants_rest(&c);
+    stays_find(prog);
     write_givens(&c); // Before any signature: what each function is given of its caller, as the parameters it is
     diag_memory("before prefab checking");
     // Every signature first, so bodies can call any method or function.
@@ -30425,6 +30585,7 @@ bool check(program *prog)
     for (int i = replaced_before; i < prog->replaced.count; i++) check_replaced(&c, prog->replaced.items[i]);
     finish_callables(&c);
     result_values(&c);
+    endless_objects(prog);
     // Called placements have been checked independently. An unused method is
     // still checked once, in match placement, so unused bodies don't hide errors.
     for (int i = 0; i < prog->components.count; i++) {
@@ -30572,7 +30733,7 @@ bool check(program *prog)
     check_world_passing(&c);
     check_local_field_calls(&c);
     check_handed(&c);
-    if (!prog->objects_proved) warn_unwritten(&c);
+    warn_unwritten(&c);
     mark_c_callers(&c);
     for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_SYSTEM || prog->decls.items[i]->is_worker)
@@ -30591,7 +30752,7 @@ bool check(program *prog)
         if (runs_once_a_tick(d) || rows_function(d)) settle_row_loops(prog, d, d->body);
     }
     settle_row_callers(&c);
-    if (!prog->objects_proved) warn_unused_locals(&c); // (Once it's known which calls draw and call C)
+    warn_unused_locals(&c); // (Once it's known which calls draw and call C)
     warn_dropped_values(&c);
     settle_c_lends(&c);
     plan_loop_indexes(prog);
@@ -30607,13 +30768,7 @@ bool check(program *prog)
         prog->decls.items[i]->tick_end = attribute_named(prog->decls.items[i], "TickEnd") != NULL;
     }
     if (diag_error_count() == 0) find_made(prog);
-    if (prog->sharing && diag_error_count() == 0 && !prog->asset_metadata_only) { // (From the code as written, too)
-        settle_mentions(prog);
-        if (prog->objects_proved && !prog->stored->types.count) { // Otherwise what's changed through a local or a parameter is known as the game is read again
-            warn_unwritten(&c);
-            warn_unused_locals(&c);
-        }
-    }
+    if (prog->object_constants && !prog->constants_read && diag_error_count() == 0) find_constant_reads(prog); // (From the code as written, too)
     // In code that builds, repeated calls of a pure function with the same arguments become one (repeats.c). After the
     // loops' indexes are planned, from the code as written, and before the schedule, which goes by the code as it will
     // run. An editor reads the tree as written.

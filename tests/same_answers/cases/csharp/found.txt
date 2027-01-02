@@ -932,3 +932,54 @@ public class It
     List<List<List<int>>> cube = new List<List<List<int>>>(); int[][] jag = new int[][] { new int[] { 5 } }; List<HashSet<int>> sets = new List<HashSet<int>>(); List<int> more = new List<int>(); ItSlot kept2 = new ItSlot();
     void Run() { for (int i = 1; i < 4; i++) { bag.Add(new ItSlot { id = i, count = i * 2 }); bag[i - 1].gems.Add(new ItGem()); } by[4] = new ItSlot { id = 4 }; var d = bag.ToDictionary(x => x.id); Say($"{d[2].count}"); bag[1].count += 1; Say($"{bag[1].gem.v} {bag[1].tags.Count} {bag[1].gems[0].v} {by[4].gem.v} {bag[1].count}"); }
 }
+
+### FoundCounted
+public class GemSum { public int id; public int hp; public float far; public int Twice() { return hp * 2; } }
+public class It
+{
+    List<GemSum> rows = new List<GemSum> { new GemSum { id = 1, hp = 5, far = 1.5f }, new GemSum { id = 2, hp = 6 } }; int three = 3;
+    int Or(int? n) { return n ?? -1; }
+    void Run()
+    {
+        for (int i = 1; i < 4; i++)
+        {
+            var row = rows.Find(r => r.id == i);
+            Say($"{(row?.hp + 1) ?? 0} {row?.hp + 1 ?? 0} {2 * (row?.hp - three) ?? 7} {-row?.hp ?? 8} {(row?.far * 2f + 1) ?? 9f} {(row?.Twice() % 4) ?? 11}");
+            int? kept = row?.hp + 1; Say($"{kept ?? 12} {Or(row?.hp * 2)}");
+            if (row?.hp + 1 > 6) Say($"more"); if (10 - row?.hp == 5) Say($"five"); if (row?.hp - 1 != 4) Say($"not four"); if (row?.hp + three <= 8) Say($"few");
+            int found = (rows.Find(r => r.id == i)?.hp + i) ?? 13; Say($"{found}"); kept = -rows.Find(r => r.id == i)?.hp; Say($"{kept ?? 14}");
+        }
+    }
+}
+
+### FoundAskedOften
+public class GemOften { public int id; public int hp; public float far; public int Twice() { return hp * 2; } }
+public class It
+{
+    List<GemOften> rows = new List<GemOften> { new GemOften { id = 1, hp = 5, far = 1.5f }, new GemOften { id = 2, hp = 6 } };
+    void Run()
+    {
+        for (int i = 1; i < 4; i++)
+        {
+            var row = rows.Find(r => r.id == i); var other = rows.Find(r => r.id == i - 1);
+            Say($"{row?.hp ?? 0} {row?.hp ?? 1} {other?.hp ?? 7} {row?.hp ?? 8} {row?.far ?? 9f} {row?.Twice() ?? 11} {other?.hp ?? row?.hp ?? 12}");
+            int sum = (row?.hp ?? 1) + (row?.hp ?? 2) * (other?.hp ?? 3) + (row?.hp ?? 4) - (row?.Twice() ?? (other?.hp ?? 5)) + (rows.Find(r => r.hp == i)?.id ?? 6); Say($"{sum}");
+        }
+    }
+}
+
+### FoundKeptNone
+public class GemKept { public int id; public int hp; }
+public class It
+{
+    List<GemKept> rows = new List<GemKept> { new GemKept { id = 1, hp = 5 }, new GemKept { id = 2, hp = 6 } };
+    int Or(int? n) { return n ?? -1; }
+    void Run()
+    {
+        for (int i = 1; i < 4; i++)
+        {
+            var row = rows.Find(r => r.id == i);
+            int? kept = row?.hp; Say($"{kept ?? 12}"); Say($"{Or(row?.hp)}"); kept = row?.hp; Say($"{kept ?? 12}");
+        }
+    }
+}

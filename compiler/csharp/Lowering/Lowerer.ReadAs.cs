@@ -20,12 +20,19 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
+        // The passes that read a second name of an object as the place the object is kept at, which is how the match finds it where
+        // it keeps values. Where two names are one object (Lowerer.Sharing.cs) the name is the object.
+        static readonly HashSet<string> ReadsPlaces = new HashSet<string> { nameof(EachAsLoop), nameof(PutBackInPlace), nameof(ValuesAsPlaces), nameof(TakenOutOfLists), nameof(ListsAsPlaces) };
+
         // The compilation the lowering reads, null where it is the game's own.
         internal static SentMessages Read(Reading reading)
         {
             SentMessages all = null;
+            bool shares = HasObjects(reading.Compilation);
             foreach (var pass in new Func<Reading, SentMessages>[] { CallsLeftOut, ListedAsMade, WordsAsNames, ConstantsCompared, NamedAsPlaced, CallablesAsCalls, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, PutBackInPlace, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
             {
+                if (shares && ReadsPlaces.Contains(pass.Method.Name))
+                    continue;
                 reading.Cancel.ThrowIfCancellationRequested();
                 var read = pass(reading);
                 Did?.Invoke(pass.Method.Name + (read == null ? "" : ", which changed " + string.Join(", ", read.Trees.Values.Select(tree => System.IO.Path.GetFileName(tree.Item1.FilePath)))));

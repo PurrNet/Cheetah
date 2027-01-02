@@ -89,6 +89,19 @@ static void gen_into(sb *o, const type t, const char *val, const bool copies, co
         sb_printf(o, "%s}\n", pad);
         return;
     }
+    if (t.kind == TY_GRID) { // (A copy's chunks are this code's own, in the scratch area)
+        const type cell = t.decl->fields.items[0].type;
+        if (copies) sb_printf(o, "%s%s = purr_grid_copy(%s, &%s);\n", pad, val, val, grid_shape_name(t.decl));
+        sb_printf(o, "%sfor (uint32_t purr_c%d = 0; purr_c%d < purr_grid_chunks(%s); purr_c%d++) {\n"
+                     "%s    %s *const purr_g%d = (%s *)(uintptr_t)purr_grid_chunk_cells(%s, purr_c%d);\n"
+                     "%s    for (uint32_t purr_i%d = 0; purr_i%d < %uu; purr_i%d++) {\n",
+                  pad, depth, depth, val, depth, pad, c_type(cell), depth, c_type(cell), val, depth, pad, depth, depth, grid_chunk_cells(t.decl), depth);
+        sb_printf(&inner, "purr_g%d[purr_i%d]", depth, depth);
+        sb_put(&deeper, "    ");
+        gen_into(o, cell, inner.data, copies, deeper.data, depth + 1);
+        sb_printf(o, "%s    }\n%s}\n", pad, pad);
+        return;
+    }
     if (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE || (t.kind == TY_STRUCT && t.decl->optional_of)) {
         const bool plain = t.kind != TY_STRUCT;
         sb_printf(o, "%sif (%s.%s) {\n", pad, val, plain ? "ok" : field_cname(&t.decl->fields.items[1]));

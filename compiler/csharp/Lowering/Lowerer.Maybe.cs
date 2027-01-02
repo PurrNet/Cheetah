@@ -27,6 +27,7 @@ namespace PurrNet.Cheetah.CSharp
             public string There;        // The test that it is there; null where the code holds it, so it always is
             public string Missing;      // The test that it isn't
             public string Read;         // Its value, where it is there
+            public bool Named;          // Whether that is a name the test makes
         }
 
         static bool IsNullable(ITypeSymbol type) => type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
@@ -44,6 +45,20 @@ namespace PurrNet.Cheetah.CSharp
             if (first == null || !(model.GetSymbolInfo(first).Symbol is ISymbol member))
                 return null;
             Maybe value;
+            string named = null; // What the test calls it, where it gives it a name
+            if (NoneTag(type) != null) // An object of a class of the game's, or none (Lowerer.Nulls.cs)
+            {
+                value = NamedObject(on);
+                var inside = maybe.WhenNotNull as ConditionalAccessExpressionSyntax;
+                var held = new Maybe { Read = value.Read };
+                Maybe more = null;
+                string read = AfterAsked(on, held, inside == null ? maybe.WhenNotNull : null, () => more = MaybeAccess(inside));
+                if (inside == null)
+                    return new Maybe { There = value.There, Missing = value.Missing, Read = read };
+                if (more == null || more.There == null)
+                    return more == null ? null : new Maybe { There = value.There, Missing = value.Missing, Read = more.Read };
+                return new Maybe { There = value.There + " && " + more.There, Missing = "!(" + value.There + " && " + more.There + ")", Read = more.Read };
+            }
             if (IsReference(type) || IsAnyCollider(type))
             {
                 // A method of the identity is handed the component the code holds: one read through the World for
@@ -54,19 +69,34 @@ namespace PurrNet.Cheetah.CSharp
                 if (value == null || value.Read != null)
                     return value;
             }
-            else if (IsNullable(type) && IsPlace(on) && Calm(on) && !(member is IMethodSymbol))
+            else if (IsNullable(type) && (IsPlace(on) || on is MemberBindingExpressionSyntax) && Calm(on) && !(member is IMethodSymbol))
             {
-                string place = Expression(on);
-                value = Tested(place + " != null", place + " == null");
+                value = Kept(on);
+                named = value.Named ? value.Read : null;
             }
             else if (IsAsset(type) && Calm(on)) // An asset, or none (ScriptableObjects, Unity.Tilemaps)
             {
-                string asset = OperandText(Expression(on));
-                value = Tested(asset + " != default", asset + " == default");
+                string asset = OperandText(Expression(on)), once = OnceRead(on, ref asset);
+                value = Tested(once + asset + " != default", once == "" ? asset + " == default" : "!(" + once + asset + " != default)");
+                named = once == "" ? null : asset;
             }
             else
             {
                 return null;
+            }
+            if (named != null)
+            {
+                value.Read = named;
+                string read = null;
+                Maybe more = null;
+                if (maybe.WhenNotNull is ConditionalAccessExpressionSyntax within)
+                    AfterAsked(on, value, null, () => more = MaybeAccess(within));
+                else
+                    read = AfterAsked(on, value, maybe.WhenNotNull);
+                if (read == null && more == null)
+                    return null;
+                string there = value.There + (more?.There == null ? "" : " && " + more.There);
+                return new Maybe { There = there, Missing = more?.There == null ? value.Missing : "!(" + there + ")", Read = read ?? more.Read };
             }
             if (maybe.WhenNotNull is ConditionalAccessExpressionSyntax inner)
             {
@@ -131,7 +161,8 @@ namespace PurrNet.Cheetah.CSharp
             var value = MaybeAccess(maybe);
             var type = model.GetTypeInfo(maybe).Type;
             bool prefab = HasPrefabs && IsPrefabValue(maybe, model);
-            if (value == null || value.Read == "default" || !IsReference(type) && !prefab)
+            string tag = NoneTag(type);
+            if (value == null || value.Read == "default" || !IsReference(type) && !prefab && tag == null)
                 return value;
             // (its Transform or its object is the entity itself)
             if (IsEntityObject(type) && LastAsked(maybe).WhenNotNull is MemberBindingExpressionSyntax own && model.GetSymbolInfo(own).Symbol?.Name is "transform" or "gameObject")
@@ -145,11 +176,11 @@ namespace PurrNet.Cheetah.CSharp
                 first = Keeps() + "(" + value.Read + ", out var " + name + ") && ";
                 value.Read = name;
             }
-            string there = first + (prefab ? value.Read + " != default" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, true) : TheWorld(maybe) + ".Has<" + TypeText(new Held { Kind = Hold.Reference, Type = (INamedTypeSymbol)type, Entity = maybe }) + ">(" + value.Read + ")");
+            string there = first + (tag != null ? value.Read + "." + tag + " != 0" : prefab ? value.Read + " != default" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, true) : TheWorld(maybe) + ".Has<" + TypeText(new Held { Kind = Hold.Reference, Type = (INamedTypeSymbol)type, Entity = maybe }) + ">(" + value.Read + ")");
             return new Maybe
             {
                 There = value.There == null ? there : value.There + " && " + there,
-                Missing = value.There != null || first != "" || prefab ? "!(" + (value.There == null ? "" : value.There + " && ") + there + ")" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, false) : "!" + there,
+                Missing = value.There != null || first != "" || prefab || tag != null ? "!(" + (value.There == null ? "" : value.There + " && ") + there + ")" : IsEntityObject(type) ? ObjectThere(maybe, value.Read, false) : "!" + there,
                 Read = value.Read,
             };
         }
@@ -159,7 +190,7 @@ namespace PurrNet.Cheetah.CSharp
         Maybe AskedAlone(ConditionalAccessExpressionSyntax maybe)
         {
             var value = NamedAfter(maybe);
-            if (value == null || value.Read == "default" || IsReference(model.GetTypeInfo(maybe).Type))
+            if (value == null || value.Read == "default" || IsReference(model.GetTypeInfo(maybe).Type) || NoneTag(model.GetTypeInfo(maybe).Type) != null)
                 return value;
             var last = LastAsked(maybe).WhenNotNull;
             string also = IsNullable(model.GetTypeInfo(last).Type) ? value.Read + " != null"
@@ -185,7 +216,11 @@ namespace PurrNet.Cheetah.CSharp
         // GetComponent), or a local the test itself makes: `deck.Pick() ?? fallback` is
         //     (UnityKept((Deck_Pick() at hand.deck), out var card) && world.Has<Card>(card) ? card : hand.fallback)
         Maybe Twice(ExpressionSyntax on, Held held) =>
-            held.Kind != Hold.Reference || EditingOf(held) != null || Calm(on) ? null : KeptByTest(held.Variable == null ? Strip(held.Entity) : on, held, on);
+            held.Kind != Hold.Reference || EditingOf(held) != null || Calm(on) && !MakesName(held.Variable == null ? Strip(held.Entity) : on) ? null : KeptByTest(held.Variable == null ? Strip(held.Entity) : on, held, on);
+
+        // (...or where what names it makes a name itself, which can't be written twice: OnceRead)
+        bool MakesName(ExpressionSyntax names) =>
+            names.DescendantNodes().Any(n => n is ConditionalAccessExpressionSyntax || n.IsKind(SyntaxKind.CoalesceExpression)) && EntityText(names)?.IndexOf(", out ", StringComparison.Ordinal) >= 0;
 
         Maybe KeptByTest(ExpressionSyntax names, Held held, ExpressionSyntax on)
         {
@@ -242,6 +277,9 @@ namespace PurrNet.Cheetah.CSharp
             return IsThere(on, true);
         }
 
+        // The value of a `T?` that is there
+        string ThereText(ExpressionSyntax on) => valued.TryGetValue(on, out string named) ? named : Expression(on) + "!";
+
         // `.member` after a `?.`: the member of what the `?.` asked of.
         string Binding(MemberBindingExpressionSyntax binding)
         {
@@ -258,6 +296,8 @@ namespace PurrNet.Cheetah.CSharp
                 return node;
             if (GodotLoaded(binding, model) is string path)
                 return GodotLoadedName(path);
+            if (NoneTag(model.GetTypeInfo(on).Type) != null && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol))
+                return OperandText(Expression(on)) + "." + Word(symbol.Name);
             if (model.GetTypeInfo(on).Type is INamedTypeSymbol asset && IsAsset(asset) && !symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol))
                 return AssetReadOf(binding, symbol, asset, Expression(on));
             if (code != null && IsReference(model.GetTypeInfo(on).Type) && ReachedMember(binding, symbol) is string reached)
@@ -292,11 +332,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             // One of Unity's structs that may be missing (`aim?.magnitude`): the member as it is of one that is there
             if (IsNullable(model.GetTypeInfo(on).Type) && !symbol.IsStatic && symbol is IPropertySymbol && (IsUnity(owner) || IsMathematics(owner)))
-                return UnityMember(binding, symbol, Expression(on) + "!");
+                return UnityMember(binding, symbol, ThereText(on));
             // A value that may be missing, and a field of the value it is where it is one
             if (IsNullable(model.GetTypeInfo(on).Type) && !symbol.IsStatic && (symbol is IFieldSymbol
                 || symbol is IPropertySymbol && owner.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(owner)))
-                return Expression(on) + "!." + symbol.Name;
+                return ThereText(on) + "." + symbol.Name;
             Report(binding, "PCS0132", $"`?.{symbol.Name}` isn't supported here. Check first with `if ({on} != null)`, then read `{on}{(IsNullable(model.GetTypeInfo(on).Type) ? ".Value" : "")}.{symbol.Name}`.");
             return "default";
         }
@@ -325,6 +365,13 @@ namespace PurrNet.Cheetah.CSharp
             if (ConditionalCall(maybe) is string asked)
                 return asked;
             var on = maybe.Expression;
+            if (NoneTag(model.GetTypeInfo(on).Type) != null && MaybeAccess(maybe) is Maybe one)
+            {
+                if (AsStatement(maybe))
+                    return "if (" + one.There + ") " + one.Read;
+                if (NoneTag(model.GetTypeInfo(maybe).Type) != null)
+                    return "(" + one.There + " ? " + one.Read + " : default)";
+            }
             var named = model.GetSymbolInfo(on).Symbol;
             var type = model.GetTypeInfo(on).Type;
             if (named is IEventSymbol || type?.TypeKind == TypeKind.Delegate)
@@ -442,6 +489,9 @@ namespace PurrNet.Cheetah.CSharp
                 return RefuseAt(b, "PCS0103", $"{(kind == "array" ? "An" : "A")} {kind} is never `null` in simulated code: it starts empty. "
                     + (Calm(left) && IsPlace(left) ? $"Use `{left}.{size} > 0 ? {left} : {Short(b.Right)}`." : $"Store `{Short(left)}` in a local, then use its `{size}`: `found.{size} > 0 ? found : {Short(b.Right)}`."));
             }
+            // An object, or another where there is none (Lowerer.Nulls.cs)
+            if (NamedObject(left) is Maybe held)
+                return "(" + held.There + " ? " + held.Read + " : " + Arm(b.Right) + ")";
             // An asset, or another where it's none
             if (IsAsset(model.GetTypeInfo(left).Type))
             {
@@ -507,12 +557,14 @@ namespace PurrNet.Cheetah.CSharp
             if (KeptBodyAssigned(a) is string own)
                 return own;
             // A Godot scene's name is a value that may be none (Godot.Prefabs)
-            bool reference = IsReference(type), scene = IsGodotHost && IsPrefabValue(a.Left, model), asset = IsAsset(type);
-            if (!reference && !scene && !asset && !IsNullable(type))
+            bool reference = IsReference(type), scene = IsGodotHost && IsPrefabValue(a.Left, model), asset = IsAsset(type), made = NoneTag(type) != null;
+            if (!reference && !scene && !asset && !made && !IsNullable(type))
             {
                 Report(a.OperatorToken, "PCS0103", $"`{a.Left}` is never `null` in simulated code. {(IsShared(type) ? $"The {CollectionKind(type)} starts empty, so remove this line." : "Remove this line, or store a `bool` for whether it was set.")}");
                 return "default";
             }
+            if (!AsStatement(a) && made && IsPlace(a.Left) && Calm(a.Left))
+                return ValueOf(new List<string> { "if (" + NamedObject(a.Left).Missing + ") " + Expression(a.Left) + " = " + Expression(a.Right) + ";" }, Expression(a.Left));
             if (!AsStatement(a) || !IsPlace(a.Left))
             {
                 Report(a.OperatorToken, "PCS0132", $"`??=` must be its own statement: write `{a.Left} ??= ...;` on its own line, then read `{a.Left}`.");
@@ -524,7 +576,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(a.OperatorToken, "PCS0132", $"`??=` reads `{a.Left}` and then sets it, and working out where that is does something each time. Write `{FoundFrom(a.Left)}` on a line before, in a local, and use the local here.");
                 return "default";
             }
-            string missing = scene ? PrefabText(a.Left) + " == default" : asset ? Expression(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
+            string missing = made ? NamedObject(a.Left).Missing : scene ? PrefabText(a.Left) + " == default" : asset ? Expression(a.Left) + " == default" : reference ? (Named(a.Left) is Maybe named ? named.There == null ? "false" : named.Missing : null) : Expression(a.Left) + " == null";
             if (missing == null)
             {
                 Report(a.OperatorToken, "PCS0132", $"`??=` isn't supported on `{a.Left}`. Use `if ({a.Left} == null)`.");
@@ -625,6 +677,9 @@ namespace PurrNet.Cheetah.CSharp
             // Two objects, of which a `?.` may give none: whether they are one (Equality)
             if ((equal || unequal) && IsObject(l) && IsObject(r))
                 return null;
+            // ...of two of the game's classes, where none is none: `row?.spare == gem`
+            if ((equal || unequal) && NoneTag(model.GetTypeInfo(l).Type) != null && NoneTag(model.GetTypeInfo(r).Type) != null && !(model.GetSymbolInfo(b).Symbol is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator }))
+                return null;
             bool leftMaybe = l is ConditionalAccessExpressionSyntax || IsNullable(model.GetTypeInfo(l).Type);
             bool rightMaybe = r is ConditionalAccessExpressionSyntax || IsNullable(model.GetTypeInfo(r).Type);
             if (!leftMaybe && !rightMaybe)
@@ -689,6 +744,13 @@ namespace PurrNet.Cheetah.CSharp
         Maybe Kept(ExpressionSyntax e)
         {
             string place = Expression(e);
+            // (one in which a name is made can't be written twice: OnceRead)
+            if (place.IndexOf(", out ", StringComparison.Ordinal) >= 0)
+            {
+                string found = FormLocal(e, "found"), test = Use("UnityValued", "// A value that may be none: whether there is one, and which.\nbool UnityValued<T>(T? value, out T found)\n{\n    found = value ?? default;\n    return value != null;\n}\n") + "(" + place + ", out var " + found + ")";
+                code?.Taken.Add(found);
+                return new Maybe { There = test, Missing = "!" + test, Read = found, Named = true };
+            }
             return new Maybe { There = place + " != null", Missing = place + " == null", Read = place + "!" };
         }
 

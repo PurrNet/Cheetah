@@ -1,0 +1,119 @@
+Lines whose value puts another object where the line has the one it writes to. .NET has found that object by then, and
+writes to it.
+
+### PlaceFoundFirst: refused PCS0534
+public class GemOfPlaceFoundFirst { public int v; public List<int> tags = new List<int>(); }
+public class RowOfPlaceFoundFirst { public int n; public GemOfPlaceFoundFirst gem; public GemOfPlaceFoundFirst spare; public void Hit(int by) { n -= by; } public int Left(int by) => n - by; }
+public class It
+{
+    RowOfPlaceFoundFirst row, row2; GemOfPlaceFoundFirst gem; List<RowOfPlaceFoundFirst> rows = new List<RowOfPlaceFoundFirst>(); int at;
+    void Made() { row = new RowOfPlaceFoundFirst { n = 1, gem = new GemOfPlaceFoundFirst { v = 10 } }; row2 = new RowOfPlaceFoundFirst { n = 2, gem = new GemOfPlaceFoundFirst { v = 20 } }; rows.Clear(); rows.Add(row); rows.Add(row2); at = 0; gem = null; one = row; }
+    RowOfPlaceFoundFirst one;
+    int Swap() { row = row2; rows[0] = row2; return 5; }
+    static int V(GemOfPlaceFoundFirst g) => g == null ? -1 : g.v;
+    void Tell(string what) { Say($"{what}: {one.n} {V(one.gem)} {V(one.spare)} {row2.n} {V(row2.gem)} {V(row2.spare)} gem {V(gem)} {at} {(row == row2 ? 1 : 0)}"); }
+    void Run()
+    {
+        Made(); row.spare = (row = row2).gem; Tell("a");
+        Made(); gem = row.spare = (row = row2)?.gem; Tell("b");
+        Made(); row.n += (row = row2).n; Tell("c");
+        Made(); rows[0].n = Swap(); Tell("d");
+        Made(); row.n = Swap(); Tell("e");
+        Made(); row.gem.v = Swap(); Tell("f");
+        Made(); row.Hit(Swap()); Tell("g");
+        Made(); at = row.Left(Swap()); Tell("h");
+        Made(); row.gem.tags.Add(Swap()); Say($"{one.gem.tags.Count} {row2.gem.tags.Count}");
+        Made(); row.n += Swap(); Tell("j");
+        Made(); at = row.n + Swap() + row.n; Tell("k");
+        Made(); var r = row; r.spare = (r = row2).gem; Tell("l"); Say($"{(r == row2 ? 1 : 0)}");
+        Made(); at = row.n = Swap(); Tell("m");
+        Made(); row.gem = row.spare = (row = row2).gem; Tell("n");
+    }
+}
+
+### NoneIsNone: refused PCS0535
+public class GemOfNoneIsNone { public int v; }
+public class RowOfNoneIsNone { public int n; public GemOfNoneIsNone spare; public GemOfNoneIsNone Spare() => spare; }
+public class It
+{
+    RowOfNoneIsNone none; GemOfNoneIsNone gem; GemOfNoneIsNone other; RowOfNoneIsNone row;
+    void Asks(string what) { Say($"{what}: {(none?.spare == gem ? 1 : 0)} {(gem == none?.spare ? 1 : 0)} {(none?.spare != gem ? 1 : 0)} {(row?.spare == gem ? 1 : 0)} {(row?.spare != gem ? 1 : 0)} {(none?.spare == row?.spare ? 1 : 0)} {(none?.Spare() == gem ? 1 : 0)} {(row?.Spare() == other ? 1 : 0)} {(none?.spare == other ? 1 : 0)}"); }
+    void Run()
+    {
+        Asks("a"); row = new RowOfNoneIsNone { spare = new GemOfNoneIsNone { v = 1 } }; Asks("b"); gem = row.spare; Asks("c"); other = gem; gem = null; Asks("d"); row.spare = new GemOfNoneIsNone(); Asks("e"); gem = row.spare; Asks("f");
+        if (none?.spare == other) Say($"x"); if ((none?.spare) != (row?.spare)) Say($"y"); if (none?.spare == null) Say($"z");
+    }
+}
+
+### SwappedElements: refused PCS0535
+public class GemOfSwappedElements { public int v; }
+public class It
+{
+    GemOfSwappedElements gem, gem2; [Length(3)] public GemOfSwappedElements[] all = new GemOfSwappedElements[3]; List<GemOfSwappedElements> gems = new List<GemOfSwappedElements>(); Dictionary<int, GemOfSwappedElements> by = new Dictionary<int, GemOfSwappedElements>();
+    static int V(GemOfSwappedElements g) => g == null ? -1 : g.v;
+    async PurrTask Later()
+    {
+        (gem2, all[0]) = (all[0], gem2); Tell(); await Wait.Ticks(1); (all[1], gem) = (gem, all[1]); Tell(); (gems[0], gem) = (gem, gems[0]); Tell(); await Wait.Ticks(1); (by[1], all[2]) = (all[2], by[1]); Tell();
+    }
+    void Tell() { Say($"{V(gem)} {V(gem2)} {V(all[0])} {V(all[1])} {V(all[2])} {V(gems[0])} {V(by[1])}"); }
+    void Run()
+    {
+        gem = new GemOfSwappedElements { v = 1 }; gem2 = new GemOfSwappedElements { v = 2 }; all[0] = new GemOfSwappedElements { v = 3 }; all[1] = new GemOfSwappedElements { v = 4 }; gems.Add(new GemOfSwappedElements { v = 5 }); by[1] = new GemOfSwappedElements { v = 6 };
+        Tell(); (gem2, all[0]) = (all[0], gem2); Tell(); (gem2, all[0]) = (all[0], gem2); Later();
+    }
+}
+
+### SwappedParameters: refused PCS0534
+public class GemOfSwappedParameters { public int v; }
+public class It
+{
+    GemOfSwappedParameters gem, gem2; [Length(3)] public GemOfSwappedParameters[] all = new GemOfSwappedParameters[3]; List<int> nums = new List<int> { 1 }; List<int> nums2 = new List<int> { 2, 3 };
+    void Swap(GemOfSwappedParameters a, GemOfSwappedParameters b) { (a, b) = (b, a); a.v++; b.v += 10; Say($"{a.v} {b.v}"); }
+    void SwapLists(List<int> a, List<int> b) { (a, b) = (b, a); a.Add(7); b.Add(8); b.Add(9); Say($"{a.Count} {b.Count}"); }
+    void Turn(ref GemOfSwappedParameters a, GemOfSwappedParameters b) { (a, b) = (b, a); a.v++; b.v += 10; }
+    void Run()
+    {
+        gem = new GemOfSwappedParameters { v = 1 }; gem2 = new GemOfSwappedParameters { v = 2 }; all[0] = gem; all[1] = gem2;
+        Swap(gem, gem2); Say($"{gem.v} {gem2.v} {all[0].v} {all[1].v}"); Swap(all[0], all[1]); Say($"{gem.v} {gem2.v} {all[0].v} {all[1].v}"); SwapLists(nums, nums2); Say($"{nums.Count} {nums2.Count}");
+        Turn(ref gem, gem2); Say($"{gem.v} {gem2.v} {all[0].v} {all[1].v}"); Turn(ref all[0], all[1]); Say($"{gem.v} {gem2.v} {all[0].v} {all[1].v}");
+    }
+}
+
+### MadeOnce: refused PCS0534
+public class GemOfMadeOnce { public int v; public GemOfMadeOnce(int v) { this.v = v; } }
+public class RowOfMadeOnce { public GemOfMadeOnce spare; public List<GemOfMadeOnce> gems = new List<GemOfMadeOnce>(); }
+public class It
+{
+    RowOfMadeOnce row; GemOfMadeOnce gem = new GemOfMadeOnce(4); List<GemOfMadeOnce> gems; int made;
+    RowOfMadeOnce Made() { made++; var r = new RowOfMadeOnce(); r.gems.Add(gem); r.gems.Add(gem); return r; }
+    GemOfMadeOnce Gives() { return (row ?? new RowOfMadeOnce { spare = gem }).spare = new GemOfMadeOnce(6); }
+    void Run()
+    {
+        int n = 0; foreach (var g in (row ?? new RowOfMadeOnce()).gems) n++; Say($"{n}");
+        foreach (var g in (row ?? Made()).gems) { g.v++; n++; } Say($"{n} {gem.v} {made}");
+        Say($"{Gives().v}"); gem = (row ?? new RowOfMadeOnce()).spare = new GemOfMadeOnce(8); Say($"{gem.v}"); row = Made(); gem = (row ?? new RowOfMadeOnce()).spare = new GemOfMadeOnce(9); Say($"{gem.v} {(row.spare == gem ? 1 : 0)} {made}");
+        List<GemOfMadeOnce> more; gems = more = new List<GemOfMadeOnce>(); more.Add(gem); Say($"{gems.Count}"); row.gems = gems = new List<GemOfMadeOnce>(); gems.Add(gem); Say($"{row.gems.Count} {more.Count}");
+        row.gems = new List<GemOfMadeOnce> { gem, gem }; foreach (var g in new RowOfMadeOnce { gems = row.gems }.gems) { g.v += 10; } Say($"{gem.v}");
+    }
+}
+
+### SetAsValue: refused PCS0534
+public class GemOfSetAsValue { public int v; public GemOfSetAsValue(int v) { this.v = v; } }
+public class RowOfSetAsValue { public int n; public GemOfSetAsValue spare; public GemOfSetAsValue gem; }
+public class It
+{
+    RowOfSetAsValue row; RowOfSetAsValue row2; GemOfSetAsValue gem = new GemOfSetAsValue(4); int made; List<int> nums = new List<int> { 1, 2 }; List<int> nums2 = new List<int> { 5, 6 };
+    RowOfSetAsValue Made() { made++; return new RowOfSetAsValue { n = made }; }
+    RowOfSetAsValue Mine() { made++; return row; }
+    int Swap() { row = row2; nums = nums2; return 5; }
+    static int V(GemOfSetAsValue g) => g == null ? -1 : g.v;
+    GemOfSetAsValue Gives() { return ((row ?? new RowOfSetAsValue { spare = gem }).spare = new GemOfSetAsValue(6)); }
+    void Run()
+    {
+        Say($"{V(Gives())} {V(Made().spare = gem)} {made} {(Made().n = 7)} {made} {(Made().n += 7)} {made}");
+        row = new RowOfSetAsValue { n = 1, gem = new GemOfSetAsValue(10) }; row2 = new RowOfSetAsValue { n = 2, gem = new GemOfSetAsValue(20) }; var one = row;
+        Say($"{V(row.spare = (row = row2).gem)} {V(one.spare)} {V(row2.spare)}"); row = one; Say($"{(row.n = Swap())} {one.n} {row2.n}"); row = one; Say($"{(row.n += Swap())} {one.n} {row2.n}");
+        row = one; Say($"{(Mine().n = Swap())} {one.n} {row2.n} {made}"); row = one; row.spare = null; if ((Mine().spare = gem) != null) Say($"{V(one.spare)} {made}");
+        nums = new List<int> { 1, 2 }; var had = nums; Say($"{(nums[0] = Swap())} {had[0]} {nums[0]}"); nums = had; int n = 3 + (nums[1] += Swap()); Say($"{n} {had[1]} {nums[1]}");
+    }
+}

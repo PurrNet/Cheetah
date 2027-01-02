@@ -14,7 +14,7 @@
 // Whether the code being checked is of a language whose lists and structs are values, in a game that keeps objects
 static bool copies_objects(const checker *c)
 {
-    if (c->prog->objects == OBJECTS_VALUES || !c->unit || in_objects(c)) return false;
+    if (!c->prog->objects || !c->unit || in_objects(c)) return false;
     return !c->unit->src || strcmp(c->unit->src->path, OBJECTS_PRELUDE_PATH) != 0 || (c->generic && c->generic->generic_of == c->prog->object_parts);
 }
 
@@ -109,16 +109,43 @@ static str handed_name(const str name)
     return (str){text.data, (int)text.len};
 }
 
+// Whether an object of one type can be in a value of each
+static bool meet_in(const type one, const type other, type_walk *been)
+{
+    if (!one.decl || type_is_entity(one) || !copies_to_objects(one)) return false;
+    const decl *const d = is_kept(one) ? unkept(one).decl : one.decl;
+    if (!type_walk_new(been, d)) return false;
+    type_walk of = {0};
+    if (one.kind != TY_COMPONENT && one.kind != TY_SINGLETON && has_inside(other, d, &of)) return true;
+    for (int i = 0; i < d->fields.count; i++) if (meet_in(d->fields.items[i].type, other, been)) return true;
+    return false;
+}
+
+// Whether `m` can change something in a value of `t` that it's handed to read, while it runs: by a World, by code its caller
+// gives it, or by another parameter, which may have an object that's in this one too
+static bool may_reach(const decl *m, const type t)
+{
+    if (m->is_mut_method || m->is_async || m->sees_made) return true;
+    for (int i = 0; i < m->params.count; i++) {
+        const param *p = &m->params.items[i];
+        if (p->type.kind == TY_ACTION || (p->type.kind == TY_STRUCT && p->type.decl->callable)) return true;
+        if (p->mode != PARAM_MUT) continue;
+        type_walk been = {0};
+        if (p->type.kind == TY_WORLD || p->type.decl == t.decl || (copies_to_objects(p->type) && meet_in(p->type, t, &been))) return true;
+    }
+    return false;
+}
+
 // Before the code `m` is checked: each parameter it only reads, whose value has objects in it, is a local
 static void own_read(const checker *c, decl *m)
 {
     if (!copies_objects(c) || !m->body || m->body->kind != S_BLOCK || m->is_worker || m->generic_of == c->prog->object_parts) return;
     bool any = false;
-    for (int i = 0; i < m->params.count && !any; i++) any = m->params.items[i].mode == PARAM_READ && copies_to_objects(m->params.items[i].type);
+    for (int i = 0; i < m->params.count && !any; i++) any = m->params.items[i].mode == PARAM_READ && copies_to_objects(m->params.items[i].type) && may_reach(m, m->params.items[i].type);
     if (!any || !may_change(c, m->body)) return;
     for (int i = m->params.count - 1; i >= 0; i--) {
         param *p = &m->params.items[i];
-        if (p->mode != PARAM_READ || p->names_object || !copies_to_objects(p->type) || holds_grid(p->type)) continue; // (No local has a grid)
+        if (p->mode != PARAM_READ || p->names_object || !copies_to_objects(p->type) || holds_grid(p->type) || !may_reach(m, p->type)) continue; // (No local has a grid)
         const str name = p->name;
         p->outside_name = name;
         p->name = handed_name(name);
@@ -144,6 +171,14 @@ static void own_outs(const checker *c, const expr *e)
         expr *arg = e->args.items[i];
         if (arg && arg->is_out && !arg->out_other.kind && !(arg->out_local && arg->out_local->discard) && copies_to_objects(arg->type)) arg->out_other = arg->type;
     }
+}
+
+// A component as the tick started has the objects it had then, and those are read as they were then. What code of any
+// language keeps of one, hands on or gives back is a copy of it, as nothing can have an object of another time. The
+// checked argument `arg` of the call `e` whose `out` makes a local of one: that local names it, and isn't kept itself
+static void started_outs(const expr *e)
+{
+    for (int i = 0; e->world_previous && i < e->args.count; i++) if (e->args.items[i] && e->args.items[i]->out_local) e->args.items[i]->out_local->as_started = true;
 }
 
 // The code of PurrParts<T>: `mut var made = from; made.a = from.a; ... return made;`, each part that has objects in it, which
@@ -258,10 +293,11 @@ static bool only_reads(const expr *e)
 }
 
 // Goes through the checked expression `e`. `kept`: something keeps what it gives
-static void copy_in(checker *c, expr *e, const bool kept)
+static void copy_in(checker *c, expr *e, bool kept)
 {
     if (!e) return;
-    e->by_place = true;
+    const bool started = c->copies_started;
+    if (!started) e->by_place = true;
     switch (e->kind) {
     case E_CONDITIONAL:
         copy_in(c, e->cond, false);
@@ -281,8 +317,8 @@ static void copy_in(checker *c, expr *e, const bool kept)
         for (int i = 0; i < e->args.count; i++) copy_in(c, e->args.items[i], true);
         break;
     case E_CALL: case E_METHOD: {
-        copy_in(c, e->object, false);
-        if (e->kind == E_METHOD && e->object && (e->method ? e->method->is_mut_method || e->method->changes_object : !only_reads(e))) change_in(c, e->object, true);
+        copy_in(c, e->object, started && e->method);
+        if (!started && e->kind == E_METHOD && e->object && (e->method ? e->method->is_mut_method || e->method->changes_object : !only_reads(e))) change_in(c, e->object, true);
         copy_in(c, e->callable_receiver, false);
         int run = 0; // How many of the arguments run code: what's worked out before one is what it was then
         for (int i = 0; i < e->args.count; i++) run += element_runs(e->args.items[i]);
@@ -290,11 +326,12 @@ static void copy_in(checker *c, expr *e, const bool kept)
             expr *arg = e->args.items[i];
             if (!arg || e->compare[0]) continue; // (`items.Sort(a, b) { ... }`: the names its block has)
             const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
-            const bool place = arg->is_out || (p && (p->mode == PARAM_MUT || p->names_object)) || (!p && only_reads(e))
+            const bool place = arg->is_out || (p && (p->mode == PARAM_MUT || (p->names_object && !started))) || (!p && only_reads(e))
                 || (p && !objects_unit(c->prog, e->method->unit) && run - element_runs(arg) == 0); // (Its code copies it: own_read)
             copy_in(c, arg, !place);
-            if (p && (p->mode == PARAM_MUT || p->names_object)) change_in(c, arg, true);
+            if (!started && p && (p->mode == PARAM_MUT || p->names_object)) change_in(c, arg, true);
         }
+        started_outs(e);
         copy_in(c, e->priority_arg, false);
         break;
     }
@@ -310,7 +347,7 @@ static void copy_in(checker *c, expr *e, const bool kept)
     else if (e->inits.count) copy_in(c, e->inits.items[0].value, !is_kept(e->inits.items[0].value->type));
     copy_in(c, e->lambda_body, true);
     copy_in_stmt(c, e->block);
-    if (kept && copies_to_objects(e->type) && !is_new(c, e)) copy_whole(c, e);
+    if (kept && copies_to_objects(e->type) && (started ? as_started(e) : !is_new(c, e))) copy_whole(c, e);
 }
 
 static void copy_in_stmt(checker *c, stmt *s)
@@ -326,8 +363,10 @@ static void copy_in_stmt(checker *c, stmt *s)
         copy_in(c, s->property_set, false); // (Its value is its argument)
     } else {
         copy_in(c, s->target, false);
-        change_in(c, s->target, false);
-        copy_in(c, s->value, (s->kind == S_VAR && !s->names_same) || s->kind == S_RETURN || s->kind == S_FAIL || (s->kind == S_ASSIGN && s->op == T_ASSIGN));
+        if (!c->copies_started) change_in(c, s->target, false);
+        const bool named = s->names_same || (c->copies_started && s->ref);
+        if (s->kind == S_VAR && named && as_started(s->value)) s->as_started = true;
+        copy_in(c, s->value, (s->kind == S_VAR && !named) || s->kind == S_RETURN || s->kind == S_FAIL || (s->kind == S_ASSIGN && s->op == T_ASSIGN));
     }
     for (int i = 0; i < s->cases.count; i++) {
         for (int k = 0; k < s->cases.items[i].body.count; k++) copy_in_stmt(c, s->cases.items[i].body.items[k]);
@@ -340,8 +379,14 @@ static void copy_in_stmt(checker *c, stmt *s)
     c->loop_depth -= loops;
 }
 
-// The checked code `body`, with no error in it since there were `errors`
+// The checked code `body`, with no error in it since there were `errors`: all of what it keeps, where its language copies, or
+// else what it does of a component as the tick started
 static void copy_objects(checker *c, stmt *body, const int errors)
 {
-    if (copies_objects(c) && diag_error_count() == errors) copy_in_stmt(c, body);
+    const bool copies = copies_objects(c);
+    if (diag_error_count() != errors || (!copies && (!c->prog->objects || !c->prog->keeps_previous))) return;
+    const bool before = c->copies_started;
+    c->copies_started = !copies;
+    copy_in_stmt(c, body);
+    c->copies_started = before;
 }

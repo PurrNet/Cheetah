@@ -1,0 +1,67 @@
+One value from a new object or from what may be null: the two sides of `if else`, one inside another, a `null`. It's the object that was made or found.
+
+### new_or_found_sides
+class Gem:
+	var v := 1
+var gems: Array[Gem] = []
+var kept: Array[Gem] = []
+var on := true
+func over(v: int) -> Gem:
+	for g in gems:
+		if g.v > v:
+			return g
+	return null
+func go() -> void:
+	gems = [Gem.new(), Gem.new()]
+	gems[1].v = 2
+	var a := Gem.new() if on else over(1)
+	if a != null:
+		kept.append(a)
+	a.v += 10
+	var b := over(1) if not on else Gem.new()
+	if b != null:
+		kept.append(b)
+	b.v += 20
+	var c := Gem.new() if not on else over(1)
+	c.v += 5
+	var d := over(100) if on else Gem.new()
+	print("nofs ", kept[0].v, " ", kept[1].v, " ", gems[1].v, " ", d == null, " ", (Gem.new() if on else over(1)) == null)
+
+### new_or_found_nested
+class Gem:
+	var v := 1
+var gems: Array[Gem] = []
+var gem := Gem.new()
+var on := true
+func over(v: int) -> Gem:
+	for g in gems:
+		if g.v > v:
+			return g
+	return null
+func read(g: Gem) -> int:
+	return -1 if g == null else g.v
+func go() -> void:
+	gems = [Gem.new(), Gem.new()]
+	gems[1].v = 2
+	var a := (Gem.new() if not on else gem) if on else over(1)
+	a.v += 3
+	var b := Gem.new() if not on else (over(1) if on else Gem.new())
+	b.v += 4
+	var c := (Gem.new() if on else null) if on else gem
+	c.v += 7
+	print("nofn ", gem.v, " ", gems[1].v, " ", c.v, " ", read(Gem.new() if on else over(1)), " ", read(over(100) if on else Gem.new()))
+
+### new_or_found_first
+class Gem:
+	var v := 1
+var gems: Array[Gem] = []
+var on := true
+func go() -> void:
+	gems = [Gem.new(), Gem.new()]
+	gems[1].v = 2
+	var a: Gem = Gem.new() if not on else gems.front()
+	a.v += 3
+	var b: Gem = gems.back() if on else Gem.new()
+	b.v += 4
+	var c: Gem = null if on else Gem.new()
+	print("noff ", gems[0].v, " ", gems[1].v, " ", c == null)

@@ -1238,6 +1238,34 @@ PURR_TEST(unity_simulated_class_struct_saved_before_it_had_a_field)
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 
+// A class with two fields of its own kind (`Node { Node left, right; }`): its value has the objects Unity saved, as deep as
+// they go, and the walks by its shape end where nothing was saved.
+PURR_TEST(unity_simulated_class_object_with_its_own_kind_in_it)
+{
+    static const char node[] = FACTS("Thing", "Game.Thing", "Assets/Scripts/Thing.cs",
+        "{\"form\": \"struct\", \"type\": \"Node\", \"fields\": [{\"name\": \"hp\", \"key\": \"hp\", \"shape\": 1}, "
+        "{\"name\": \"left\", \"key\": \"left\", \"shape\": 0}, {\"name\": \"right\", \"key\": \"right\", \"shape\": 0}, "
+        "{\"name\": \"kids\", \"key\": \"kids\", \"shape\": 2}]}, " AN_INT ", "
+        "{\"form\": \"list\", \"type\": \"List<Node>\", \"element\": 0}");
+    static const struct { const char *saved, *read; } values[] = {
+        {"\n    hp: 7", "{ size = Node { hp = 7 } }"},
+        {"\n    hp: 1\n    left:\n      hp: 2\n      right:\n        hp: 3\n        right:\n          hp: 4\n          left:\n"
+         "            hp: 5\n            left:\n              kids:\n              - hp: 6\n    right:\n      hp: 8",
+         "{ size = Node { hp = 1, left = Node { hp = 2, right = Node { hp = 3, right = Node { hp = 4, left = Node { hp = 5, "
+         "left = Node { kids = [Node { hp = 6 }] } } } } }, right = Node { hp = 8 } } }"},
+    };
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        char expected[512];
+        valued_project("Thing", node, true, values[i].saved);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        snprintf(expected, sizeof expected, "    PurrGame.Thing.Type %s;\n", values[i].read);
+        PURR_CHECK(has(text_of(&s, "Assets/Thing.prefab"), expected));
+        unity_sources_free(&s);
+    }
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
 // A float or a double Unity saved as infinity is the largest float, and its negative the lowest, as `Mathf.Infinity` is in
 // the simulation's code: a field that starts at infinity is one value in an entity spawned by code and in one a prefab or
 // a scene has, so a search that starts from the field finds what it is given in both. What is no number is 0.

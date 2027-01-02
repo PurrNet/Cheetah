@@ -125,7 +125,7 @@ namespace PurrNet.Cheetah.CSharp
             if (args.Count == 1 && from?.SpecialType == SpecialType.System_Int32)
                 return WithRoom(creation, type, args[0].Expression, name + " { }");
             if (args.Count == 1 && (IsCollection(from, "List") || from is IArrayTypeSymbol))
-                return name + " { items = " + Copied(Expression(args[0].Expression)) + " }";
+                return name + " { items = " + CopiedOf(args[0].Expression) + " }";
             // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which
             // pushes what a foreach over the other gives, from its top: no one line of the simulation's is that
             if (args.Count == 1 && from is INamedTypeSymbol same && Same(same.OriginalDefinition, type.OriginalDefinition))
@@ -204,7 +204,9 @@ namespace PurrNet.Cheetah.CSharp
                     RoomAsked(argument.Expression, depth);
                 return Nothing(KeepsRoom);
             }
-            if (!IsPlace(receiver) || !Calm(receiver))
+            if (NeedsName(receiver) || LineMoves(receiver, args))
+                return Named(receiver, line => Line(depth, line), () => CollectionStatement(e, depth));
+            if (!HasName(receiver))
             {
                 RefuseAt(receiver, "PCS0551", $"`{method.Name}` can't run on `{Short(receiver)}` directly. Store it in a local first.");
                 return true;
@@ -276,8 +278,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             other = Strip(other);
             var type = model.GetTypeInfo(other).Type;
-            var grown = model.GetTypeInfo(receiver).Type;
-            bool Reads(SyntaxNode e) => MayRead(e, (read, m) => Same(m.GetTypeInfo(read).Type, grown), model);
+            var addsTo = model.GetTypeInfo(receiver).Type;
+            bool Reads(SyntaxNode e) => MayRead(e, (read, m) => Same(m.GetTypeInfo(read).Type, addsTo), model);
             bool Asks(SyntaxNode step) => EachTime(step).Any(Reads);
             // What reads the list a chain is added to reads it as C# does: with what is in it by then, and as it was where
             // the chain is worked out first, by its `.ToList()`, or by its sort for the steps up to that
@@ -294,8 +296,15 @@ namespace PurrNet.Cheetah.CSharp
                     return;
             }
             // A chain's rows go in as its loop finds them, with no list between (Lowerer.Linq.Many.cs)
-            if (!first && ChainEach(on, verb, other, depth))
-                return;
+            if (!first)
+            {
+                grown = SayCopies && made != null ? addsTo : null;
+                grownAnew = verb != "Add" || made != null && !made.Steps.All(step => StepName(step, model) is "Where" or "Skip" or "SkipWhile" or "Take" or "TakeWhile" or "Distinct" or "Concat" or "Union" or "Reverse");
+                bool written = ChainEach(on, verb, other, depth);
+                grown = null;
+                if (written)
+                    return;
+            }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)
@@ -323,7 +332,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(other, "PCS0551", $"`{call.Expression}` takes a List, an array, a HashSet or a LINQ chain, and `{Short(other)}` is {Described(type)}. Loop over it and `{verb}` each item.");
                 return;
             }
-            if (IsPlace(other) && Calm(other))
+            if (IsPlace(other) && Calm(other) && !SaysName(other))
             {
                 source = Expression(other);
             }
@@ -353,7 +362,18 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, on + ".Clear();");
                 return;
             }
-            Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
+            // (Two names can be of one list: Lowerer.Sharing.cs)
+            bool one = MayBeOne(type, addsTo, other);
+            if (one && verb == "Add" && !IsCollection(type, "HashSet"))
+            {
+                string count = ChainName("count", call), i = ChainName("i", call);
+                Line(depth, "int " + count + " = " + source + ".count;");
+                Line(depth, "for (int " + i + " = 0; " + i + " < " + count + "; " + i + "++) " + on + ".Add(" + source + "[" + i + "]);");
+                return;
+            }
+            if (one && verb != "Add")
+                Line(depth, "if (" + on + " == " + source + ") " + on + ".Clear();");
+            Line(depth, (one && verb != "Add" ? "else " : "") + "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
         }
 
         // What a chain's step works out for each item: its lambdas (the rest it's given is worked out once), or a query's clause.
@@ -387,6 +407,8 @@ namespace PurrNet.Cheetah.CSharp
         // with, which the simulation keeps in a local. False for any other loop. (One that changes its elements is DataLoop's)
         bool LoopOverOld(CommonForEachStatementSyntax fe, int depth)
         {
+            if (SayCopies && fe is ForEachStatementSyntax each && LoopHeld(each, Strip(fe.Expression), depth)) // (Lowerer.Sharing.cs)
+                return true;
             if (fe is ForEachStatementSyntax one && LoopCopied(one) is ExpressionSyntax copied)
             {
                 HeldLoop(fe, copied, ((MemberAccessExpressionSyntax)((InvocationExpressionSyntax)copied).Expression).Expression, depth);
@@ -408,7 +430,7 @@ namespace PurrNet.Cheetah.CSharp
                 bool changes(ILocalSymbol each) => fe is ForEachStatementSyntax loop
                     ? IsShared(each.Type) && RowChanged(loop, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each))
                     : (IsShared(each.Type) || IsDataClass(each.Type as INamedTypeSymbol)) && DataEvents(fe.Statement).Any(e => MayChangeValue(e, each.Type, each));
-                if (named.Any(each => changes(each) || property && (IsShared(each.Type) || IsDataClass(each.Type as INamedTypeSymbol))) || named.Count > 0 && !made && !property && OldChanged(fe, place, given))
+                if (!SayCopies && (named.Any(each => changes(each) || property && (IsShared(each.Type) || IsDataClass(each.Type as INamedTypeSymbol))) || named.Count > 0 && !made && !property && OldChanged(fe, place, given)))
                 {
                     var kind = model.GetTypeInfo(place).Type;
                     RefuseAt(given, named.Any(each => HoldsChanged(each.Type)) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(kind, "Dictionary") ? "dictionary" : kind is IArrayTypeSymbol ? "array" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");

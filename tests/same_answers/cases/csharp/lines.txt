@@ -71,7 +71,7 @@ public class It
     }
 }
 
-### ValueNamed
+### ValueByName
 public class It
 {
     public int? best;
@@ -233,6 +233,30 @@ public class It
         slots[^Slot(2)].count += 3;
         Say($"{slots[0].count} {slots[1].count} {slots[2].count} {slots[3].count}");
     }
+}
+
+### AddedToAnothersObject: refused PCS0528
+public class GemOfAnother { public int hp = 5; public List<int> marks = new List<int> { 1, 2 }; public GemWithin inner = new GemWithin(); }
+public class GemWithin { public int hp = 5; public List<int> marks = new List<int> { 1, 2 }; }
+public class ItBody { public GemOfAnother gem = new GemOfAnother { hp = 6 }; public List<GemOfAnother> gems = new List<GemOfAnother> { new GemOfAnother { hp = 7 } }; public int Hit(int by) { gem.hp += by; gems[0].hp += by; gem.marks[0] += by; return gem.hp; } }
+public class It
+{
+    int r, turn = 2; ItBody body;
+    ItBody Pick() { r += 100; return body; }
+    void Run()
+    {
+        body = GetComponent<ItBody>();
+        Pick().gem.hp += r = body.Hit(1); Tell();
+        Pick().gems[turn % 2].hp += r = body.Hit(1); Tell();
+        Pick().gem.marks[turn % 2] += r = body.Hit(1); Tell();
+        Pick().gem.inner.hp -= r = Pick().Hit(2); Tell();
+        r = Pick().gem.hp += body.Hit(1); Tell();
+        r = Pick().gem.inner.marks[1] += body.Hit(1); Tell();
+        Pick().gems[0].marks[1] += body.Hit(1); Tell();
+        Pick().gem.marks.Add(r = body.Hit(1)); Tell();
+        Pick().gem.inner.hp++; Pick().gems[0].hp--; Tell();
+    }
+    void Tell() { Say($"{body.gem.hp} {body.gem.inner.hp} {body.gems[0].hp} {body.gem.marks[0]} {body.gem.marks.Count} {body.gem.inner.marks[1]} {body.gems[0].marks[1]} {r}"); r = 0; }
 }
 
 ### AddedToWhatItWasBefore

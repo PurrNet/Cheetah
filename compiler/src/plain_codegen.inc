@@ -27,6 +27,68 @@ static void gen_plain_types(gen *g)
     }
 }
 
+// What the packer of a list or a map gives: its place in the packet, with what purr_packet_hold says beside it
+static const char *packed_ctype(const decl *list) { return list->holds_itself ? "uint64_t" : "uint32_t"; }
+
+// The packer of `list`, a list or a map, begun: what it does before it goes through what's in it, `counts` C that says how much
+// that is and `none` whether it gives nothing of it. One that can hold itself is gone through by a function of its own, which
+// purr_packet_hold calls after what holds it is done
+static void gen_hold(sb *o, const decl *list, const char *counts, const char *none)
+{
+    const bool map = list->kind == DECL_MAP;
+    const char *const kind = map ? "map" : "list", *const v = map ? "m" : "l";
+    if (list->holds_itself) {
+        sb_printf(o, "static void purr_embed_fill_%s%d(purr_packet *out, const uint32_t place, const void *what)\n{\n    purr_%s %s;\n    memcpy(&%s, what, sizeof %s);\n%s",
+                  kind, list->index, kind, v, v, v, counts);
+        return;
+    }
+    sb_printf(o, "PURR_HELPER uint32_t purr_embed_%s%d(purr_%s %s, purr_packet *out)\n{\n%s    if (%s) return 0u;\n", kind, list->index, kind, v, counts, none);
+    if (list->has_itself) sb_put(o, "    purr_packet_holds(out, false);\n");
+}
+
+// ...and ended, with `size` bytes at `bytes`, each C, whose place is its result
+static void gen_held(sb *o, const decl *list, const char *counts, const char *none, const char *bytes, const char *size)
+{
+    if (list->holds_itself) {
+        const bool map = list->kind == DECL_MAP;
+        const char *const kind = map ? "map" : "list", *const v = map ? "m" : "l";
+        sb_printf(o, "    purr_packet_held(out, place, %s, %s);\n}\n\nPURR_HELPER uint64_t purr_embed_%s%d(purr_%s %s, purr_packet *out)\n{\n%s    if (%s) return 0u;\n"
+                     "    return purr_packet_hold(out, %du, &%s, %s, purr_embed_fill_%s%d);\n}\n\n",
+                  bytes, size, kind, list->index, kind, v, counts, none, list->index * 2 + map, v, map ? "true" : "false", kind, list->index);
+    } else sb_printf(o, "%s    return purr_packet_text(out, %s, %s);\n}\n\n", list->has_itself ? "    purr_packet_holds(out, true);\n" : "", bytes, size);
+}
+
+// The class of the objects that a place of type `t` has one of, where that's given as a list of none or one (plain_one)...
+static const decl *one_class(const type t) { return t.decl->optional_of ? t.decl->fields.items[0].type.decl : t.decl; }
+
+// ...and the one it has, C: none where a T? has no value
+static const char *one_object(const type t, const char *v)
+{
+    if (!t.decl->optional_of) return v;
+    sb b = {0};
+    sb_printf(&b, "(%s.%s ? %s.%s : (%s){0})", v, field_cname(&t.decl->fields.items[1]), v, field_cname(&t.decl->fields.items[0]), type_cname(one_class(t)));
+    return b.data;
+}
+
+// The packer of such an object, whose number in its class' store is what purr_packet_hold knows it by: the class' number is past
+// every list's and map's
+static void gen_plain_one(sb *o, const decl *d)
+{
+    const char *const name = type_cname(d), *const plain = type_cname(plain_decl(d->value_of));
+    sb_printf(o, "static void purr_embed_fill_%s(purr_packet *out, const uint32_t place, const void *what)\n{\n"
+                 "    purr_list l;\n    memcpy(&l, what, sizeof l);\n    %s one;\n    purr_plain_show_%s((%s){(uint32_t)l.at}, &one, out);\n"
+                 "    purr_packet_held(out, place, &one, (uint32_t)sizeof one);\n}\n\n", name, plain, name, name);
+    sb_printf(o, "PURR_HELPER uint64_t purr_embed_one_%s(const %s v, purr_packet *out)\n{\n    const purr_list what = {", name, name);
+    if (plain_shown_beside) sb_printf(o, "purr_objects_shown(purr_objects_active(%du), v.id)", d->shared_index);
+    else sb_put(o, "v.id");
+    sb_printf(o, "};\n    return what.at ? purr_packet_hold(out, 0x80000000u | %du, &what, false, purr_embed_fill_%s) : 0u;\n}\n\n", d->shared_index, name);
+}
+
+static void gen_plain_one_head(sb *o, const decl *d)
+{
+    sb_printf(o, "PURR_HELPER uint64_t purr_embed_one_%s(%s v, purr_packet *out);\n", type_cname(d), type_cname(d));
+}
+
 // `to` (C, an lvalue of plain_type(t)) made what the value `from` of type `t` is: the objects in it as they are now, its
 // text and containers the packet's (embed_fix_value). `out` is the packet, and the stores those the objects are in
 // (purr_stores_use)
@@ -36,6 +98,10 @@ static void gen_plain_value(sb *o, const type t, const char *from, const char *t
         sb_printf(o, "%s%s = %s;\n", indent, to, from);
         embed_fix_value(o, t, to, indent);
         gen_glide_value(o, t, to, false, indent);
+        return;
+    }
+    if (plain_one(t)) {
+        sb_printf(o, "%s%s.at = purr_embed_one_%s(%s, out);\n", indent, to, type_cname(one_class(t)), one_object(t, from));
         return;
     }
     sb deeper = {0};
@@ -57,10 +123,10 @@ static void gen_plain_value(sb *o, const type t, const char *from, const char *t
     case TY_LIST:
         sb_printf(o, "%s%s.at = purr_embed_list%d(%s, out);\n", indent, to, t.decl->index, from);
         return;
-    case TY_MAP: case TY_SET: // The packet's handle is its first word, the rest zero (embed_fix_value)
-        sb_printf(o, "%s{\n%s    const uint32_t purr_at = purr_embed_map%d(%s, out);\n%s    memset(&%s, 0, sizeof %s);\n"
+    case TY_MAP: case TY_SET: // The packet's handle is its first word, the rest zero (embed_fix_value), or the first two (purr_packet_hold)
+        sb_printf(o, "%s{\n%s    const %s purr_at = purr_embed_map%d(%s, out);\n%s    memset(&%s, 0, sizeof %s);\n"
                      "%s    memcpy(&%s, &purr_at, sizeof purr_at);\n%s}\n",
-                  indent, indent, t.decl->index, from, indent, to, to, indent, to, indent);
+                  indent, indent, packed_ctype(t.decl), t.decl->index, from, indent, to, to, indent, to, indent);
         return;
     case TY_ARRAY: {
         sb one = {0}, into = {0};
@@ -105,6 +171,8 @@ static void gen_plain_show(gen *g, const decl *d)
     if (d->is_object) sb_printf(o, "    const purr_store *const purr_st = purr_objects_active(%du);\n    (void)purr_st;\n", d->shared_index);
     const char *const v = d->is_object && g->prog->local_objects ? "shown" : "v";
     if (v[0] == 's') sb_printf(o, "    const %s shown = {purr_objects_shown(purr_st, v.id)};\n    (void)shown;\n", type_cname(d));
+    const bool around = d->has_one && !d->is_object; // Two of its fields may have the same object
+    if (around) sb_put(o, "    purr_packet_holds(out, false);\n");
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (plain_leaves(d, i)) continue;
@@ -115,6 +183,7 @@ static void gen_plain_show(gen *g, const decl *d)
         sb_printf(&to, "to->%s", name);
         gen_plain_value(o, f->type, from.data, to.data, "    ", 0);
     }
+    if (around) sb_put(o, "    purr_packet_holds(out, true);\n");
     sb_put(o, "}\n\n");
 }
 
@@ -154,7 +223,7 @@ static void gen_plain_at(sb *o, const decl *d)
         const char *f = field_cname(&d->fields.items[i]);
         const bool differs = plain_differs(t);
         if (plain_leaves(d, i)) continue;
-        if (differs && (t.decl->is_box || t.kind != TY_STRUCT)) continue;
+        if (differs && (t.decl->is_box || t.kind != TY_STRUCT || plain_one(t))) continue;
         sb_printf(o, "    if (offset - (uint32_t)offsetof(%s, %s) < (uint32_t)sizeof(((%s *)0)->%s)) {\n        const uint32_t in = offset - (uint32_t)offsetof(%s, %s);\n",
                   pname, f, pname, f, pname, f);
         if (d->is_object) sb_printf(o, "        %s *const at = purr_smut_%s_%s(&stores[%du], v);\n", shared_column_type(t), name, f, d->shared_index);
@@ -181,11 +250,15 @@ static void gen_plain_heads(gen *g)
     for (int i = 0; i < all.count; i++) {
         gen_plain_show_head(&g->c, all.items[i]);
         sb_put(&g->c, ";\n");
+        if (all.items[i]->is_object && all.items[i]->value_of->plain_one) gen_plain_one_head(&g->c, all.items[i]);
     }
 }
 
 static void gen_plain_shows(gen *g)
 {
     const decl_list all = plain_shown(g->prog);
-    for (int i = 0; i < all.count; i++) gen_plain_show(g, all.items[i]);
+    for (int i = 0; i < all.count; i++) {
+        gen_plain_show(g, all.items[i]);
+        if (all.items[i]->is_object && all.items[i]->value_of->plain_one) gen_plain_one(&g->c, all.items[i]);
+    }
 }

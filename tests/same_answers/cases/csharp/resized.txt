@@ -1,0 +1,92 @@
+### ResizeLeavesAlias: refused PCS0536
+public class It
+{
+    public int[] a = { 1, 2, 3 };
+    void Run()
+    {
+        var alias = a;
+        Array.Resize(ref a, 4);
+        a[3] = 9;
+        a[0] = 8;
+        Say($"{a.Length} {alias.Length} {a[0]} {alias[0]}");
+    }
+}
+
+### ResizeToTheSameLength: refused PCS0536
+public class It
+{
+    public int[] a = { 1, 2, 3 };
+    void Run()
+    {
+        var alias = a;
+        Array.Resize(ref a, 3);
+        a[0] = 8;
+        Say($"{a.Length} {alias.Length} {a[0]} {alias[0]}");
+    }
+}
+
+### ResizeInForeach
+public struct ItBox { public int[] items; }
+public class It
+{
+    public int[] items = { 1, 2, 3 };
+    void Run()
+    {
+        foreach (var x in items)
+        {
+            Array.Resize(ref items, 1);
+            Say($"{x}");
+        }
+        var t = new ItBox { items = new int[] { 4, 5, 6 } };
+        foreach (var x in t.items)
+        {
+            Array.Resize(ref t.items, 2);
+            Say($"{x}");
+        }
+        Say($"{items.Length} {t.items.Length}");
+    }
+}
+
+### ResizeWhereAMethodIsHandedIt: refused PCS0536
+public class It
+{
+    public int[] a = { 1, 2, 3 };
+    void Longer(ref int[] of) { Array.Resize(ref of, of.Length + 1); of[of.Length - 1] = 7; }
+    void Run()
+    {
+        var alias = a;
+        Longer(ref a);
+        Longer(ref a);
+        Say($"{a.Length} {alias.Length} {a[4]}");
+    }
+}
+
+### ResizeInAList
+public class It
+{
+    public List<int[]> rows = new List<int[]> { new[] { 1 }, new[] { 2, 3 } };
+    int asked;
+    int Next() { asked++; return 1; }
+    void Run()
+    {
+        var row = rows[1];
+        var held = rows.ToArray();
+        Array.Resize(ref held[Next()], 3);
+        Say($"{held[1].Length} {row.Length} {rows[1].Length} {asked}");
+    }
+}
+
+### ResizeOfClasses: refused PCS0536
+public class ItU : object { public int hp; }
+public class It
+{
+    public ItU[] units = { new ItU { hp = 1 }, new ItU { hp = 2 } };
+    void Run()
+    {
+        var was = units;
+        var first = units[0];
+        Array.Resize(ref units, 1);
+        units[0].hp = 5;
+        Say($"{units.Length} {was.Length} {first.hp} {was[0].hp} {was[1].hp}");
+    }
+}

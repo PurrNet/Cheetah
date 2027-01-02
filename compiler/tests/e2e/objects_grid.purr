@@ -1,0 +1,103 @@
+// A grid whose cells are a struct with an object in it: the board of a game, an inventory. A cell has the object itself, as
+// any other place of it does, and lets go of it as the cell is written over, cleared, or goes with its grid
+
+struct Row { int n; List<int> tags; mut void Mark(int by) { n += by; tags.Add(by); } }
+struct Stat { int n; }
+struct Cell { Row? row; int kind; Stat? stat; } // A plain value that has objects
+
+struct Mark { int n; }
+struct Flag { Mark? mark; int kind; } // One whose object has no list, so bytes can say all of it
+
+singleton Flags { Grid2<Flag> cells = Grid2(70, 70); List<byte> saved; Mark first; string said; }
+singleton Board { Grid2<Cell> cells = Grid2(70, 70); Row? first; int ticks; string said; }
+singleton Space { Grid3<Cell> cells; }
+component Pack { Grid2<Cell> slots = Grid2(4, 2); int id; }
+component Carrier { Row? held; }
+
+scene Main { }
+
+int Of(Row? row) { if (row is Row one) return one.n * 10 + one.tags.count; return -1; }
+int Number(Mark? mark) { if (mark is Mark one) return one.n; return -1; }
+string Say(Cell cell) { return $"{Of(cell.row)}/{cell.kind}"; }
+
+// A grid code makes and hands back has the objects it was given
+Grid2<Cell> Filled(Row? row, int across)
+{
+    mut var made = Grid2<Cell>(across, across);
+    made[1, 1] = Cell { row = row, kind = 7 };
+    made[0, 1] = Cell { row = Row { n = 50 }, kind = 8 };
+    return made;
+}
+
+event(EarlySpawned) Setup(with Main, mut Board board, mut Space space)
+{
+    var row = Row { n = 1, tags = [1, 2] };
+    board.first = row;
+    board.cells[3, 3] = Cell { row = row, kind = 1, stat = Stat { n = 5 } };
+    board.cells[69, 69] = Cell { row = row, kind = 2 };
+    board.cells[4, 3] = Cell { row = Row { n = 9 }, kind = 3 };
+    space.cells[int3(-5, 40, 2)] = Cell { row = row, kind = 4 };
+    Spawn(Pack { id = 1 }, Carrier { });
+    Spawn(Pack { id = 2 }, Carrier { });
+}
+
+system Play(mut Board board, mut Space space)
+{
+    board.ticks += 1;
+    mut string said = "";
+    if (board.cells[3, 3].row is Row one) one.Mark(2); // By any name of it
+    said += $"{Of(board.first)} {Say(board.cells[69, 69])} {Say(space.cells[int3(-5, 40, 2)])} {Say(board.cells[0, 0])}; ";
+    if (board.ticks == 2) { // A cell is a value of its own, and what's in it isn't
+        mut var other = board.cells[3, 3];
+        other.kind = 20;
+        board.cells[5, 5] = other;
+        said += $"{board.cells[3, 3].kind} {board.cells[5, 5].kind}; ";
+    }
+    if (board.ticks == 4) { board.cells[4, 3] = default; board.cells[3, 3] = Cell { row = Row { n = 100 }, kind = 31 }; }
+    if (board.ticks == 5) board.first = null;
+    if (board.ticks == 6) board.cells[69, 69] = default;
+    if (board.ticks == 7) { board.first = board.cells[5, 5].row; board.cells.Clear(); board.cells[3, 3] = Cell { row = board.first }; }
+    if (board.ticks == 8) { board.cells = Filled(board.first, 64); board.cells[3, 3] = board.cells[1, 1]; }
+    if (board.ticks == 9) {
+        var copy = board.cells.Copy();
+        if (board.cells[1, 1].row is Row two) two.Mark(5);
+        said += $"{Say(copy[1, 1])} {Say(copy[0, 1])}; ";
+        board.cells = Filled(copy[0, 1].row, 64);
+        board.cells[3, 3] = copy[1, 1];
+    }
+    if (board.ticks == 11) space.cells.Clear();
+    mut int kinds = 0;
+    foreach (var at in board.cells) { if (board.cells[at].row is Row three) kinds += board.cells[at].kind * 100 + Of(three); }
+    board.said = said + $"{kinds}";
+}
+
+// What bytes say has plain values, so each cell has an object of its own again
+system Save(Board board, mut Flags flags)
+{
+    if (board.ticks == 2)
+    {
+        flags.first = Mark { n = 4 };
+        flags.cells[1, 1] = Flag { mark = flags.first, kind = 1 };
+        flags.cells[2, 1] = Flag { kind = 2 };
+        flags.cells[69, 0] = Flag { mark = flags.first, kind = 3 };
+        flags.saved = flags.cells.ToBytes();
+    }
+    if (board.ticks == 4) flags.cells = Grid2<Flag>.FromBytes(flags.saved)!;
+    flags.first.n += 10;
+    if (flags.cells[1, 1].mark is Mark one) one.n += 100;
+    mut string said = $"{flags.first.n} {flags.cells.size.x}:";
+    foreach (var at in flags.cells) if (flags.cells[at].kind > 0) said += $" {at.x} {at.y} {Number(flags.cells[at].mark)} {flags.cells[at].kind},";
+    flags.said = said;
+}
+
+// Cells of an entity's own grid, which go with it, and steps that each write their own cell
+system Carry(mut Pack pack, mut Carrier by)
+{
+    var row = Row { n = pack.id, tags = [pack.id] };
+    parallel (var at in pack.slots) { if (at.x > 0) pack.slots[at] = Cell { row = pack.slots[at].row ?? row, kind = at.x }; }
+    pack.slots[0, 0] = Cell { row = row, kind = pack.slots[0, 0].kind + 1 };
+    by.held = pack.slots[0, 0].row;
+    if (pack.slots[0, 0].kind == 6 && pack.id == 2) this.Destroy();
+}
+
+// plain values: Cell,Flag

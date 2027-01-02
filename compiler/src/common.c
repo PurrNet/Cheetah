@@ -346,6 +346,7 @@ static int said_count, said_room;
 static int said_earlier; // How many of them the compile before this one of the same program said, and this one hasn't
 static bool muted;
 static bool silent; // diag_silent
+static bool held;   // diag_hold
 static int noted_file = -1; // The file of the diagnostic its notes are of (host_names_in)
 
 // With PURRC_TIMES set in the environment, says on stderr how long each phase
@@ -480,7 +481,7 @@ void diag_reset(void)
     error_count = 0;
     rule_broken = false;
     said_count = said_earlier = 0;
-    muted = silent = false;
+    muted = silent = held = false;
 }
 
 void diag_reset_again(void)
@@ -493,6 +494,14 @@ void diag_reset_again(void)
 void diag_silent(const bool on)
 {
     silent = on;
+}
+
+bool diag_hold(const bool hold)
+{
+    const bool was = held && silent;
+    if (was) silent = false;
+    held = hold;
+    return was;
 }
 
 // Whether this diagnostic was said already; remembers it if not. `earlier`: by the compile before this one, and it's the
@@ -981,6 +990,7 @@ static said_when diagnose(const diag_severity severity, const loc at, const char
 // error only echoes it (a game's own WebRequest)
 static bool unsaid(const loc at)
 {
+    silent |= held;
     const source *src = error_count > 0 && !silent ? diag_source(at.file) : NULL;
     const bool echoes = src && src->path && strncmp(src->path, "<purr", 5) == 0;
     if (!silent && !echoes) return false;

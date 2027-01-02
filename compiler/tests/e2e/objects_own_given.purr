@@ -1,0 +1,85 @@
+// Objects with a field of their own kind, as another program is given them (purr_packet_hold): each object is in the packet
+// once, as a list of one, and a place that has none has no list
+
+// As C# has it: what it's one of, and none where that's nothing
+struct Node
+{
+    [Kind("Node", "Leaf")] int kind;
+    int value;
+    Node next;
+    Node[2] ends;
+    List<Node> near;
+    Map<int, Node> named;
+}
+
+// As TypeScript has it, and two kinds that hold each other
+struct Link { int value; Link? next; }
+struct Sea { int depth; Land? shore; }
+struct Land { string name; Sea? sea; }
+
+// Holds such, and can't hold itself
+struct Road
+{
+    Node from;
+    Node to;
+    Link? sign;
+}
+
+// Text that comes and goes, so what holds them isn't in the same places of two packets
+singleton Words { string text; }
+
+singleton Graph
+{
+    Node head;           // Three, the last of them
+    Node tail;
+    Node ring;           // Three, each with the next, the last with the first
+    Node none;
+    Road road;           // From the first to the first
+    List<Node> all;      // Those of the ring, and none
+    Link? maybe;         // None, every other tick
+    Link far;            // ...and as many as there are
+    Sea sea;
+    int ticks;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Graph graph)
+{
+    graph.tail = Node { kind = 2, value = 3 };
+    graph.head = Node { kind = 1, value = 1, next = Node { kind = 1, value = 2, next = graph.tail } };
+    for (mut int i = 0; i < 3; i++) graph.all.Add(Node { kind = 1, value = 10 + i });
+    for (mut int i = 0; i < 3; i++)
+    {
+        mut var node = graph.all[i];
+        node.next = graph.all[(i + 1) % 3];
+        node.ends[1] = node;
+        foreach (var other in graph.all) node.near.Add(other);
+        node.named[i] = node;
+    }
+    graph.ring = graph.all[0];
+    graph.all.Add(default);
+    graph.road = Road { from = graph.ring, to = graph.ring };
+    graph.far = Link { };
+    mut var at = graph.far;
+    for (mut int i = 1; i <= 100000; i++)
+    {
+        mut var then = Link { value = i };
+        at.next = then;
+        at = then;
+    }
+    graph.sea = Sea { depth = 5, shore = Land { name = "Port" } };
+    if (graph.sea.shore != null) graph.sea.shore!.sea = graph.sea;
+}
+
+system Count(mut Graph graph, mut Words words)
+{
+    graph.ticks++;
+    words.text = graph.ticks % 2 == 0 ? "" : "some";
+    graph.maybe = graph.ticks % 2 == 0 ? null : Link { value = 50 };
+    if (graph.ticks % 4 == 0) graph.all[2].value++;
+    if (graph.ticks % 6 == 0) graph.tail.value++;
+}
+
+// plain code:
+// plain values: Words,Graph,Main,Road

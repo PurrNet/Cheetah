@@ -93,8 +93,11 @@ system Fill(mut Bag bag)
     Spawn(Unit { hp = 5, row = first });
 }
 
+void Cut(mut List<Row> of) { of.Clear(); }
+
 view Look(mut Seen seen, mut Found found, Bag bag)
 {
+    if (found.kept == 1) Cut(seen.kept); // (Never: so that the list is an object with a number, as the one of two places is)
     if (!seen.ready)
     {
         seen.ready = true;

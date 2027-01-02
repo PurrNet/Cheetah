@@ -308,6 +308,7 @@ static purr_heap *runs_make(purr_heap *base)
 {
     purr_heap *runs = __atomic_load_n(&base->runs, __ATOMIC_ACQUIRE);
     if (runs) return runs;
+    purr_heap_use(base);
     purr_heap *made = purr_alloc_zeroed(PURR_HEAP_RUNS - 1u, sizeof *made);
     for (uint32_t i = 0; i < PURR_HEAP_RUNS - 1u; i++) {
         made[i].base = base;
@@ -425,6 +426,7 @@ static uint32_t in_use(const purr_heap *h, const purr_page *p)
 static void make_room(purr_heap *h, const uint32_t count)
 {
     if (count <= h->room) return;
+    purr_heap_use(h);
     uint32_t room = h->room ? h->room : 4u;
     while (room < count) room = room > UINT32_MAX / 2u ? UINT32_MAX : room * 2u;
     purr_page **base = purr_alloc_zeroed((size_t)room + 1u, sizeof *base);
@@ -831,6 +833,7 @@ void purr_heap_runs_join(purr_heap *base)
 void purr_heap_copy(purr_heap *to, const purr_heap *from)
 {
     if (to == from) return;
+    purr_heap_use(to);
     if (to->origins != from->origins) {
         purr_asset_origins_retain(from->origins);
         purr_asset_origins_release(to->origins);
@@ -937,9 +940,12 @@ void purr_heap_free(purr_heap *h)
     free(h->runs);
     purr_heap *base = h->base;
     const uint32_t run = h->run;
+    uint8_t *const used = h->used;
     memset(h, 0, sizeof *h);
     h->base = base;
     h->run = run;
+    h->used = used;
+    if (used) *used = 0u;
 }
 
 // Packed: its blocks waiting to be freed and its places, what's at each, and
@@ -1275,7 +1281,11 @@ purr_heap *purr_heaps_make(purr_heaps *hs)
 {
     purr_heap *all = __atomic_load_n(&hs->all, __ATOMIC_ACQUIRE);
     if (all) return all;
-    purr_heap *made = purr_alloc_zeroed(purr_heap_count, sizeof *made);
+    // (After them, a byte for each: whether it was ever used. Most owners never have text or lists, and looking at each
+    // heap to see that was a third of what a copy of a world's heaps cost)
+    const size_t count = purr_heap_count, used = (count + 7u) / 8u;
+    purr_heap *made = purr_alloc_zeroed(1u, count * sizeof *made + used * sizeof(uint64_t));
+    for (size_t i = 0; i < count; i++) made[i].used = (uint8_t *)(made + count) + i;
     if (__atomic_compare_exchange_n(&hs->all, &all, made, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return made;
     free(made); // Another thread's are the world's
     return all;
@@ -1288,6 +1298,25 @@ static purr_heap *slot_heap(const purr_heaps *hs, const uint32_t slot)
 {
     purr_heap *all = hs ? __atomic_load_n(&hs->all, __ATOMIC_ACQUIRE) : NULL;
     return all ? all + slot : NULL;
+}
+
+// The first slot from `slot` on whose heap was ever used in either of two worlds' heaps (NULL: none of its own)
+static uint32_t next_used(const purr_heap *a, const purr_heap *b, uint32_t slot)
+{
+    const uint8_t *const ours = a ? a->used : NULL, *const theirs = b ? b->used : NULL;
+    while (slot < purr_heap_count) {
+        uint64_t x = 0, y = 0; // Eight at once, from where the eight start
+        const uint32_t from = slot & ~7u;
+        if (ours) memcpy(&x, ours + from, sizeof x);
+        if (theirs) memcpy(&y, theirs + from, sizeof y);
+        if (!(x | y)) {
+            slot = from + 8u;
+            continue;
+        }
+        if ((ours && ours[slot]) || (theirs && theirs[slot])) return slot;
+        slot++;
+    }
+    return purr_heap_count;
 }
 
 // ...to read: an empty one for a world whose heaps aren't made.
@@ -1356,7 +1385,14 @@ void purr_heaps_copy_all(purr_heaps *to, const purr_heaps *from)
     purr_heap *ours = slot_heap(to, 0);
     if (!theirs && !ours) return;
     if (!ours) ours = purr_heaps_make(to);
+#ifdef PURR_HEAP_CHECKS
     for (uint32_t i = 0; i < purr_heap_count; i++) {
+        if ((*ours[i].used || (empty(&ours[i]) && !ours[i].runs)) && (!theirs || *theirs[i].used || (empty(&theirs[i]) && !theirs[i].runs))) continue;
+        fprintf(stderr, "purr: the heap with id %d has something, and its world says it was never used (PURR_HEAP_CHECKS)\n", purr_heap_ids[i]);
+        abort();
+    }
+#endif
+    for (uint32_t i = next_used(ours, theirs, 0u); i < purr_heap_count; i = next_used(ours, theirs, i + 1u)) {
         if (theirs) {
             if (!theirs[i].pages && !ours[i].pages && !theirs[i].origins && !ours[i].origins
                 && !theirs[i].assets && !ours[i].assets && !theirs[i].pending && !ours[i].pending
@@ -1397,13 +1433,13 @@ void purr_heaps_free(purr_heaps *hs)
 void purr_heaps_flush_all(purr_heaps *hs)
 {
     purr_heap *all = slot_heap(hs, 0);
-    for (uint32_t i = 0; all && i < purr_heap_count; i++) purr_heap_flush(&all[i]);
+    for (uint32_t i = next_used(all, NULL, 0u); all && i < purr_heap_count; i = next_used(all, NULL, i + 1u)) purr_heap_flush(&all[i]);
 }
 
 void purr_heaps_settle_all(purr_heaps *hs)
 {
     purr_heap *all = slot_heap(hs, 0);
-    for (uint32_t i = 0; all && i < purr_heap_count; i++) {
+    for (uint32_t i = next_used(all, NULL, 0u); all && i < purr_heap_count; i = next_used(all, NULL, i + 1u)) {
         purr_heap_settle(&all[i]);
         for (uint32_t run = 1; all[i].runs && run < PURR_HEAP_RUNS; run++) purr_heap_settle(&all[i].runs[run - 1u]);
     }

@@ -122,6 +122,7 @@ static purr_asset_pool *changed(const purr_asset_pool *was, purr_asset_data *dat
 
 static void replace(purr_heap *heap, purr_asset_pool *pool)
 {
+    purr_heap_use(heap);
     purr_asset_pool *was = __atomic_load_n(&heap->assets, __ATOMIC_ACQUIRE);
     if (was) {
         // Retirement belongs to this heap, not the shared immutable pool.
@@ -440,6 +441,7 @@ static purr_asset_origins *own_origins(purr_heap *heap, const uint32_t page)
         memcpy(made->pages, was->pages, (size_t)was->room * sizeof *was->pages);
         for (uint32_t i = 0; i < was->room; i++) purr_asset_retain(was->pages[i].data);
     }
+    purr_heap_use(heap);
     heap->origins = made;
     purr_asset_origins_release(was);
     return made;

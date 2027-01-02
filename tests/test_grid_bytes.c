@@ -14,11 +14,11 @@
 #include "purr_test.h"
 
 // A byte's cells: 16 by 16 by 16 a chunk, as purrc gives them
-static const purr_grid_shape bytes3 = {1u, 3u, {4u, 4u, 4u}};
+static const purr_grid_shape bytes3 = {1u, 3u, {4u, 4u, 4u}, NULL};
 // An int's, in 2D: 64 by 64
-static const purr_grid_shape ints2 = {4u, 2u, {6u, 6u, 0u}};
+static const purr_grid_shape ints2 = {4u, 2u, {6u, 6u, 0u}, NULL};
 // A struct of 20 bytes: a float, an enum of 0 to 4 as a byte, a bool, padding, a char and an int? (8 by 8 by 8)
-static const purr_grid_shape tiles3 = {20u, 3u, {3u, 3u, 3u}};
+static const purr_grid_shape tiles3 = {20u, 3u, {3u, 3u, 3u}, NULL};
 
 static void repair_tiles(uint8_t *cells, const uint32_t count)
 {

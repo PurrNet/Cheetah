@@ -75,6 +75,9 @@ namespace PurrNet.Cheetah.CSharp
             var type = model.GetTypeInfo(e.Type).Type;
             if (ZeroNumber(type) is string number)
                 return number;
+            // (`test ? n : default` is 0 where an `int?` goes, in C# as in Purr, and `test ? n : default(int?)` is none)
+            if (IsNullable(type))
+                return "null";
             // (`default(Foo).Sum()`, `a + default(Foo)`, `-default(Foo)`: nothing but the expression says the type of what the member is read from, or added)
             ExpressionSyntax whole = e;
             while (whole.Parent is ParenthesizedExpressionSyntax around)
@@ -127,7 +130,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The line that keeps `e`, written as `text`, in `name`. A `default` says its type, which no var can take from it
         string KeptIn(string name, ExpressionSyntax e, string text) =>
-            (text == "default" && model.GetTypeInfo(e).Type is ITypeSymbol type ? TypeName(type, e) : "var") + " " + name + " = " + text + ";";
+            (text == "default" && (model.GetTypeInfo(e).Type ?? model.GetTypeInfo(e).ConvertedType) is ITypeSymbol type ? TypeName(type, e) : "var") + " " + name + " = " + text + ";";
 
         // Whether a name is part of a longer expression, and not all that a field is set to or a method is handed
         static bool StandsInMore(ExpressionSyntax name)

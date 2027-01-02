@@ -53,6 +53,18 @@
 //                      then each chunk: i32 chunk position[3], 0,
 //                      then its cells (purr_grid_place's order, to 8 bytes).
 //                      Each holds the packet's handles of what it holds in turn.
+//                      One that can come to hold itself (the class Node, with
+//                      a list of Nodes) is said once in each value: where
+//                      it's there again, its field holds the same place with
+//                      PURR_PACKET_AGAIN, and in the word after it which of
+//                      the value's it is, from 1, as no two packets' places
+//                      are to be compared. Without that looked for, it's an
+//                      entry the packet hasn't got: one with nothing in it.
+//                      An object whose class has its own kind in it with no
+//                      list between (Node next) is a list of it alone, and
+//                      none is an empty list: the schema's shape of it is a
+//                      list whose `count` is 1. A component that has such in
+//                      it is one value, all its fields together.
 //     EVENTS:          count records, in the order they were heard (stride
 //                      0): the match's events this machine heard since the
 //                      last packet the other program took (purr_packet_heard),
@@ -197,6 +209,10 @@ typedef struct purr_packet {
     uint32_t *live, live_count, live_capacity; // ...how many of them each table gave
     uint64_t parents_from;           // ...and the parents their rows say, by the hierarchy's number
     uint32_t *children, child_count, child_capacity; // The rows that say one
+    struct purr_packet_hold *holds;  // What the value being written has in it already, of what can hold itself (purr_packet_hold)
+    uint32_t hold_count, hold_capacity, hold_stamp, holding;
+    struct purr_packet_fill *fills;  // ...and those of them that are still to be written, each after what holds it
+    uint32_t fill_count, fill_capacity;
 } purr_packet;
 
 // Whether the packet carries the schema's type `type`
@@ -236,6 +252,17 @@ uint8_t *purr_packet_section(purr_packet *p, purr_packet_kind kind, uint32_t typ
 uint32_t purr_packet_text(purr_packet *p, const void *bytes, uint32_t size);
 // A list's elements of `element` bytes each, side by side, kept in STRINGS: what its field holds (0 for none).
 uint32_t purr_packet_list(purr_packet *p, purr_list list, uint32_t element);
+// The place among STRINGS of a list (`what` a purr_list) or a map, where it can come to hold itself: with PURR_PACKET_AGAIN
+// for one that's there already, and else for `fill` to fill (purr_packet_held) with what it holds, which may say it. That
+// runs before the outermost of such calls returns, each after the one that holds it, so they go as deep as they like.
+// `type`: which of the game's types of them it's of. An object that's given as a list of none or one is known by its
+// number, in `what`, and by its class', with the top bit. Around what such can be in, in another list or map, or in a
+// component, purr_packet_holds: once the outermost is done, each is said anew
+#define PURR_PACKET_AGAIN 0x80000000u
+typedef void (*purr_packet_fill_fn)(purr_packet *p, uint32_t place, const void *what);
+uint64_t purr_packet_hold(purr_packet *p, uint32_t type, const void *what, bool map, purr_packet_fill_fn fill);
+void purr_packet_held(purr_packet *p, uint32_t place, const void *bytes, uint32_t size);
+void purr_packet_holds(purr_packet *p, bool done);
 // Room for `count` entities' rows at the end, not zeroed: where they go, each to be written whole. Rows of them
 // that aren't written (a table's holes) are given back by taking their bytes off `size`.
 uint8_t *purr_packet_entity_rows(purr_packet *p, uint32_t count);

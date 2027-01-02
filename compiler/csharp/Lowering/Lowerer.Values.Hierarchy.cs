@@ -514,7 +514,7 @@ namespace PurrNet.Cheetah.CSharp
                         && (call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (Strip(on.Expression) is ThisExpressionSyntax || Strip(on.Expression) is BaseExpressionSyntax))
                         && FamilyMethodWrites(family, m, call.Expression is MemberAccessExpressionSyntax through && Strip(through.Expression) is BaseExpressionSyntax)
                         // What a field holds, changed by a method of its own: `Items.Enqueue(item)`, `clock.Step()`
-                        || call.Expression is MemberAccessExpressionSyntax held && (Field(held.Expression) || Root(held.Expression) is ThisExpressionSyntax && Strip(held.Expression) is not ThisExpressionSyntax) && Changes(m, held.Expression)));
+                        || CalledWithin(call) is ExpressionSyntax held && (Field(held) || Root(held) is ThisExpressionSyntax && Strip(held) is not ThisExpressionSyntax) && Changes(m, held)));
         }
 
         // ---- The struct ----
@@ -898,10 +898,10 @@ namespace PurrNet.Cheetah.CSharp
                 case LiteralExpressionSyntax literal when (literal.IsKind(SyntaxKind.NullLiteralExpression) || literal.IsKind(SyntaxKind.DefaultLiteralExpression))
                     && KeptFamily(model.GetTypeInfo(e).ConvertedType) is Family none:
                     Reach(none.Root);
-                    return Reference(none.Root) + " { }";
+                    return NoneOf(none);
                 case DefaultExpressionSyntax _ when KeptFamily(model.GetTypeInfo(e).Type) is Family none:
                     Reach(none.Root);
-                    return Reference(none.Root) + " { }";
+                    return NoneOf(none);
                 case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) && (IsNull(b.Left) || IsNull(b.Right)):
                 {
                     var tested = IsNull(b.Left) ? b.Right : b.Left;
@@ -917,17 +917,22 @@ namespace PurrNet.Cheetah.CSharp
                     var from = model.GetTypeInfo(b.Left).Type;
                     if (model.GetTypeInfo(b.Right).Type is INamedTypeSymbol to && KindUnder(from as INamedTypeSymbol, to))
                         return Expression(b.Left);
+                    if (SayCopies && model.GetTypeInfo(b.Right).Type is INamedTypeSymbol wanted)
+                    {
+                        string whose = FormLocal(b, "as");
+                        return ValueOf(new List<string> { "mut " + TypeName(family.Root, b) + " " + whose + " = " + Expression(b.Left) + ";", "if (!" + KindTest(b.Left, wanted, family, b, whose) + ") " + whose + " = " + NoneOf(family) + ";" }, whose);
+                    }
                     return RefuseAt(b, "PCS0130", $"`as` isn't supported on `{family.Root.Name}` in simulated code. Use `if ({b.Left} is {b.Right})` and read `(({b.Right}){b.Left}).field`.");
                 }
-                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && KeptFamily(model.GetTypeInfo(b.Left).Type) is Family family:
+                case BinaryExpressionSyntax b when !SayCopies && b.IsKind(SyntaxKind.CoalesceExpression) && KeptFamily(model.GetTypeInfo(b.Left).Type) is Family family:
                     return RefuseAt(b, "PCS0535", $"`??` isn't supported on `{family.Root.Name}` in simulated code. Use `{b.Left} != null ? {b.Left} : {b.Right}`.");
-                case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.CoalesceAssignmentExpression) && KeptFamily(model.GetTypeInfo(a.Left).Type) is Family family:
+                case AssignmentExpressionSyntax a when !SayCopies && a.IsKind(SyntaxKind.CoalesceAssignmentExpression) && KeptFamily(model.GetTypeInfo(a.Left).Type) is Family family:
                     return RefuseAt(a, "PCS0535", $"`??=` isn't supported on `{family.Root.Name}` in simulated code. Use `if ({a.Left} == null) {a.Left} = {a.Right};`.");
                 case IsPatternExpressionSyntax pattern when KeptFamily(model.GetTypeInfo(pattern.Expression).Type) is Family family:
                     return PatternTest(pattern.Expression, pattern.Pattern, family, pattern);
                 case CastExpressionSyntax cast when KeptFamily(model.GetTypeInfo(cast.Expression).Type) is Family family && family.Has(model.GetTypeInfo(cast).Type):
                     return Expression(cast.Expression);
-                case ConditionalAccessExpressionSyntax asked when KeptFamily(model.GetTypeInfo(asked.Expression).Type) is Family family:
+                case ConditionalAccessExpressionSyntax asked when !SayCopies && KeptFamily(model.GetTypeInfo(asked.Expression).Type) is Family family:
                 {
                     // `effect?.Apply(...)` where what it gives is not used: a call on kind 0 does nothing
                     if (asked.WhenNotNull is InvocationExpressionSyntax call && call.Expression is MemberBindingExpressionSyntax
@@ -938,6 +943,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             return null;
         }
+
+        // `null`: a value of kind 0. Where two names are one object, no object, as a place nothing was put in has
+        string NoneOf(Family family) => SayCopies ? "default" : Reference(family.Root) + " { }";
 
         static bool KindUnder(INamedTypeSymbol type, INamedTypeSymbol above)
         {
@@ -951,16 +959,16 @@ namespace PurrNet.Cheetah.CSharp
 
         // `x is Haul`: whether its kind is one of the classes under `Haul`. What is tested is written more than once, so
         // it is a name or a field, never a call.
-        string KindTest(ExpressionSyntax tested, INamedTypeSymbol asked, Family family, SyntaxNode at)
+        string KindTest(ExpressionSyntax tested, INamedTypeSymbol asked, Family family, SyntaxNode at, string named = null)
         {
             var kinds = Enumerable.Range(0, family.Kinds.Count).Where(i => KindUnder(family.Kinds[i], asked)).Select(i => i + 1).ToList();
             if (kinds.Count == family.Kinds.Count)
-                return "(" + Expression(tested) + "." + family.Tag + " != 0)";
+                return "(" + (named ?? Expression(tested)) + "." + family.Tag + " != 0)";
             if (kinds.Count == 0)
                 return "false";
-            if (kinds.Count > 1 && !TestedPlace(Strip(tested)))
+            if (kinds.Count > 1 && named == null && !TestedPlace(Strip(tested)))
                 return RefuseAt(at, "PCS0130", $"Store `{tested}` in a local before testing it: `var value = {tested};`");
-            string text = Expression(tested);
+            string text = named ?? Expression(tested);
             return "(" + string.Join(" || ", kinds.Select(k => text + "." + family.Tag + " == " + k.ToString(System.Globalization.CultureInfo.InvariantCulture))) + ")";
         }
 
@@ -996,6 +1004,11 @@ namespace PurrNet.Cheetah.CSharp
                     return "((" + PatternTest(tested, two.Left, family, at) + (two.IsKind(SyntaxKind.AndPattern) ? ") && (" : ") || (") + PatternTest(tested, two.Right, family, at) + "))";
                 case UnaryPatternSyntax not when not.OperatorToken.IsKind(SyntaxKind.NotKeyword) && not.Pattern is ParenthesizedPatternSyntax or ConstantPatternSyntax:
                     return "!(" + PatternTest(tested, not.Pattern, family, at) + ")";
+                // (Where two names are one object, `d` is that object, given to it as it's tested: Lowerer.Sharing.cs)
+                case DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax one } declared when SayCopies && ahead != null && model.GetTypeInfo(declared.Type).Type is INamedTypeSymbol asked && model.GetDeclaredSymbol(one) is ILocalSymbol local:
+                    if (aheadMade.Add(declared.Type))
+                        ahead.Add("mut " + TypeName(family.Root, at) + " " + local.Name + " = " + NoneOf(family) + ";");
+                    return ValueOf(new List<string> { local.Name + " = " + Expression(tested) + ";" }, KindTest(tested, asked, family, at, local.Name));
                 case DeclarationPatternSyntax declared:
                     return RefuseAt(at, "PCS0130", $"`{Brief(at)}` would make a copy. Use `is {declared.Type}` and read `(({declared.Type}){tested}).field`.");
             }
@@ -1008,7 +1021,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (method.IsStatic || method.MethodKind != MethodKind.Ordinary && method.MethodKind != MethodKind.ExplicitInterfaceImplementation || !(KeptFamily(method.ContainingType) is Family family))
                 return null;
-            var receiver = (call.Expression as MemberAccessExpressionSyntax)?.Expression;
+            var receiver = CalledOn(call);
             string on = receiver == null || Strip(receiver) is ThisExpressionSyntax || Strip(receiver) is BaseExpressionSyntax ? "" : Expression(receiver) + ".";
             return FamilyCallText(call, method, on, family);
         }
@@ -1128,11 +1141,12 @@ namespace PurrNet.Cheetah.CSharp
         {
             bool property = filled.Member is IPropertySymbol;
             string reference = property ? "[field: SerializeReference]" : "[SerializeReference]";
-            if (filled.Family == null)
+            // (an object with its own kind in it would be saved again in itself, ten deep)
+            if (filled.Family == null && !HoldsOwnKind(filled.Class, filled.Class, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)))
                 return $"Remove {reference}{(property ? " and mark it [field: SerializeField]" : IsPublic(filled.Member) ? "" : " and mark it [SerializeField]")}: Unity saves a `{filled.Class.Name}` without it.";
             string kept = property ? $"Remove {(filled.Referenced ? reference : "[field: SerializeField]")}"
                 : filled.Referenced ? $"Mark it [System.NonSerialized] instead of {reference}" : "Mark it [System.NonSerialized]";
-            string made = $"new {ExampleKind(filled)}(...)";
+            string made = $"new {(filled.Family == null ? filled.Class.Name : ExampleKind(filled))}(...)";
             string value = filled.Type is IArrayTypeSymbol ? $"new {filled.Class.Name}[] {{ {made} }}"
                 : IsCollection(filled.Type, "List") ? $"new List<{filled.Class.Name}> {{ {made} }}" : made;
             return $"{kept} and create it in `[On<Events.EarlySpawned>] void OnEarlySpawned()`: `{filled.Path} = {value};`";

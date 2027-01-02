@@ -134,8 +134,8 @@ static bool holds_grid(const type t)
     return holds_grid_in(t, &been);
 }
 
-// Whether a value of `t` has an object of the match's store in it, which code can be told off for reading at another time
-// (refuse_other_times): kept whole in a local, all of it would be read
+// Whether a value of `t` has an object of the match's store in it, which the tick keeps where code reads it as it was
+// when the tick started (collect_previous_objects): kept whole in a local, all of it would be read
 static bool holds_object_in(const type t, type_walk *been)
 {
     if (!t.decl) return false;

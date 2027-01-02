@@ -63,6 +63,7 @@ static void referenced_form(const project *p, const owned *o, const map_shape *s
     if (strcmp(s->form, "entity") == 0) {
         referenced_set(listeners_reference(o, get_flat(o, path)), turned);
     } else if (strcmp(s->form, "struct") == 0) {
+        if (!worth_a_look(o, s, path)) return;
         for (int i = 0; i < s->field_count; i++) {
             snprintf(inner, sizeof inner, "%s.%s", path, s->fields[i].key);
             referenced_form(p, o, shape_of(p, s->fields[i].shape), inner, turned);

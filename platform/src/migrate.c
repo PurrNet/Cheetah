@@ -1547,7 +1547,7 @@ static bool holds_blocks(const purr_layout *l, const purr_layout_type *t, const 
 
 static purr_grid_shape cells_of(const purr_layout_field *f, const purr_layout_type *cell)
 {
-    return (purr_grid_shape){cell->size, f->dim & 0xFFu, {f->dim >> 8 & 0xFFu, f->dim >> 16 & 0xFFu, f->dim >> 24}};
+    return (purr_grid_shape){cell->size, f->dim & 0xFFu, {f->dim >> 8 & 0xFFu, f->dim >> 16 & 0xFFu, f->dim >> 24}, NULL};
 }
 
 // What makes the old world's text, lists, maps and grids again; NULL where one of the worlds has no heap

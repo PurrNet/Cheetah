@@ -2,7 +2,8 @@
 // that list, and what the component adds to it the constant has as well, as in the language the game is written in.
 //
 // The build's value of one is a plain value, as every constant's is, and it's what an array's length or another constant
-// reads. The match has objects of its own of them: they are in the one object there is of PurrConstantObjects
+// reads. The match has objects of its own of them, but for those the game only reads (constant_reads.h): they are in the one
+// object there is of PurrConstantObjects
 // (OBJECTS_PRELUDE_PATH), a field for each such constant, and one for each such data field with a list of what every row has
 // there, by the row's number. A match makes it as it starts, before any other object, so its number is 1, and it's never let
 // go of (gen_constant_objects). A game that has no such constant has none of this.
@@ -93,6 +94,9 @@ static void constants_kept(checker *c)
             if (!holds_objects(f->type)) continue;
             const type t = f->type, plain = valued(c, t, f->at);
             f->type = plain;
+            sb name = {0};
+            sb_printf(&name, STR_FMT "." STR_FMT, STR_ARG(d->qualified), STR_ARG(f->name));
+            if (constant_only_read(prog, (str){name.data, (int)name.len})) continue;
             const type inner = is_stored_optional(t) ? t.decl->fields.items[0].type : T_ERR;
             decl *const maybe = inner.decl ? struct_instance(c, prog->object_maybe, &inner, f->at, false, NULL, NULL) : NULL;
             expr *rows = lb_expr(E_LIST, f->at);
@@ -114,8 +118,6 @@ static void constants_kept(checker *c)
                 built_value(value, read_type(plain));
                 vec_push(rows->args, maybe ? row_maybe(maybe, value, f->at) : value);
             }
-            sb name = {0};
-            sb_printf(&name, STR_FMT "." STR_FMT, STR_ARG(d->qualified), STR_ARG(f->name));
             f->kept_as = constants_add(c, list_of(prog, maybe ? (type){TY_STRUCT, maybe} : t), rows, name.data, f->at);
         }
     }
@@ -129,7 +131,7 @@ static void constants_kept(checker *c)
         c->keeps_constant = true;
         const type t = resolve_type(c, r, PLACE_CONST, at);
         c->keeps_constant = false;
-        if (t.kind == TY_ERROR || !holds_objects(t)) continue;
+        if (t.kind == TY_ERROR || !holds_objects(t) || constant_only_read(prog, k->qualified)) continue;
         check_constant(c, k);
         if (k->return_type.kind == TY_ERROR) continue;
         expr *value = lb_expr(E_NAME, k->at);
@@ -145,19 +147,22 @@ static void constants_kept(checker *c)
     int left = 0;
     for (int i = 0; i < prog->decls.count; i++) if (prog->decls.items[i] != all) prog->decls.items[left++] = prog->decls.items[i];
     prog->decls.count = left;
+    prog->by_name = prog->by_c_name = prog->in_folders = (decl_index){0}; // (Each goes by how many declarations there are)
 }
 
 // Whether the code being checked has the build's value of a constant the match keeps objects of: what the build itself reads,
-// and code that has no match to read. That one would have another object than the match, which is said where the two could
-// differ
-static bool reads_built(const checker *c, const int kept, const type t, const str name, const loc at)
+// and code that has no match to read. That one would have another object than the match, which is said once it's known that the
+// game does more than read it (constant_reads.h)
+static bool reads_built(const checker *c, const int kept, const str name, const loc at)
 {
     if (kept && c->fills_constants) return false;
     if (!kept || (c->constants_only && !c->assets_constant) || (c->declaring && c->declaring->data_shape)) return true;
+    if (c->in_case && !c->prog->constants_read) return c->prog->constants_asked = true; // (A case that an object is in is none)
     const decl *m = c->method ? c->method : c->system;
     const char *code = c->in_input ? "an input's code" : m && m->is_worker ? "a worker" : m && m->listens ? "local code that hears an event" : NULL;
     if (!code) return false;
-    if (!must_store_in(c, t)) return true;
+    if (!c->prog->objects_said) return true;
+    if (!c->prog->constants_read) return c->prog->constants_asked = true;
     diag_error_rule(at, "%s can't read the constant '" STR_FMT "', because the match can change it", code, STR_ARG(name));
     diag_note(c->in_input ? "read it in a system"
               : m->is_worker ? "hand it to the worker" : "send what you need of it in the event");
@@ -173,9 +178,11 @@ static void constant_note_read(const checker *c, const int kept)
 // A constant's value: the match's object, or objects, where it has them
 static type kept_constant(const checker *c, expr *e, const decl *k)
 {
-    if (reads_built(c, k->kept_as, k->return_type, k->name, e->at)) return k->return_type;
+    if ((k->kept_as || c->in_value) && !c->prog->constants_read) constant_mentioned(c->prog, k->qualified, e->at); // (Another's value can name it before it's looked at)
+    if (reads_built(c, k->kept_as, k->name, e->at)) return k->return_type;
     constant_note_read(c, k->kept_as);
     expr *const read = constants_field(c, k->kept_as, e->at);
+    read->constant = (decl *)k;
     read->end = e->end;
     *e = *read;
     return e->type;
@@ -184,7 +191,8 @@ static type kept_constant(const checker *c, expr *e, const decl *k)
 // `item.drops`, of the row `e->object`
 static type kept_row(checker *c, expr *e, const field *f)
 {
-    if (reads_built(c, f->kept_as, f->type, f->name, e->at)) return f->type;
+    if (f->kept_as && !c->prog->constants_read) constant_mentioned(c->prog, c->prog->object_constants->fields.items[f->kept_as - 1].kept_name, e->at);
+    if (reads_built(c, f->kept_as, f->name, e->at)) return f->type;
     constant_note_read(c, f->kept_as);
     expr *const number = lb_expr(E_CALL, e->at);
     number->name = str_from("int");

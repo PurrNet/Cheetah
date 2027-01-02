@@ -679,7 +679,7 @@ namespace PurrNet.Cheetah.CSharp
             string owner = type.Name;
             string field = char.ToLowerInvariant(coroutine[0]) + coroutine.Substring(1) + "Stops";
             string count = $"Count {(all ? "each coroutine's stops" : "the stops")} in `{owner}` instead: add `public int {field};` and do `{(who == null ? "" : who + ".")}{field} += 1;` here. In `{coroutine}`, start with `int stops = {field};` and write `if ({field} != stops) yield break;` after each `yield return`.";
-            if (Shards())
+            if (Shards(compilation))
                 return RefuseAt(call, "PCS0508", $"`{written}` isn't supported in a sharded game yet. {count}");
             if (code != null && code.Local)
                 return RefuseAt(call, "PCS0508", $"`{written}` changes the match, and this code runs on this machine only. Call it from a `[Command]` method and send that command here.");
@@ -723,9 +723,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether the game is sharded: `[assembly: Settings(shards = true)]`.
-        bool Shards()
+        static bool Shards(Compilation compilation) => Shards(compilation.Assembly);
+
+        static bool Shards(IAssemblySymbol game)
         {
-            foreach (var attribute in compilation.Assembly.GetAttributes().Where(a => a.AttributeClass?.Name == "SettingsAttribute" && IsApiSpace(a.AttributeClass.ContainingNamespace)))
+            foreach (var attribute in game.GetAttributes().Where(a => a.AttributeClass?.Name == "SettingsAttribute" && IsApiSpace(a.AttributeClass.ContainingNamespace)))
                 foreach (var named in attribute.NamedArguments)
                     if (named.Key == "shards" && named.Value.Value is bool shards)
                         return shards;
@@ -1018,7 +1020,7 @@ namespace PurrNet.Cheetah.CSharp
         // sharded game, which keeps no handle of a match task.
         bool KeepsStarted()
         {
-            if (code?.Identity == null || code.Local || Shards())
+            if (code?.Identity == null || code.Local || Shards(compilation))
                 return false;
             var s = StoppingOf(code.Identity);
             OthersAsk();

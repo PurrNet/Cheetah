@@ -25,7 +25,6 @@ static uint64_t hash_of_the_rest(const purr_world *from)
     for (int i = 0; i < 4; i++) {
         purr_heap *heap = purr_heaps_of(&copy.heap, NATIVE[i] >> PURR_WHERE_HEAP_SHIFT);
         purr_heap_free(heap);
-        memset(heap, 0, sizeof *heap);
     }
     return purr_world_hash(&copy);
 }
@@ -41,7 +40,6 @@ static void bare_now(purr_world *of)
     for (int i = 0; i < 4; i++) {
         purr_heap *heap = purr_heaps_of(&of->heap, NATIVE[i] >> PURR_WHERE_HEAP_SHIFT);
         purr_heap_free(heap);
-        memset(heap, 0, sizeof *heap);
     }
 }
 

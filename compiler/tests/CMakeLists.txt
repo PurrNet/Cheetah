@@ -67,16 +67,16 @@ add_test(NAME purrc_archetype_tables_codegen
         "-DLOOP_KINDS_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_kinds/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/archetype_tables_codegen.cmake")
 if(TARGET purrc) # (A build with a purrc made elsewhere has none)
-    add_test(NAME purrc_mentions # Which types of objects are in the store (compiler/src/mentions.h)
-        COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/mentions.purr"
-            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/mentions" -P "${CMAKE_CURRENT_SOURCE_DIR}/mentions.cmake")
     add_test(NAME purrc_nested_calls
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=$<TARGET_FILE:purrc>" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nested_calls"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/nested_calls.cmake")
     if(PURR_NODE)
-        add_test(NAME purrc_mentions_visits # Its check goes to every expression that C is written from, in over 700 programs
-            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/mentions_visits.mjs" --purrc "$<TARGET_FILE:purrc>")
-        set_tests_properties(purrc_mentions_visits PROPERTIES PROCESSORS 4 TIMEOUT 300)
+        add_test(NAME purrc_constant_reads # Which constants a game only reads (compiler/src/constant_reads.h), and that none is named unseen
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constant_reads.mjs" --purrc "$<TARGET_FILE:purrc>")
+        set_tests_properties(purrc_constant_reads PROPERTIES PROCESSORS 4 TIMEOUT 300)
+        add_test(NAME purrc_stays # Which lists never leave the code that made them (compiler/src/stays.h), and that no name of one is unseen
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/stays.mjs" --purrc "$<TARGET_FILE:purrc>")
+        set_tests_properties(purrc_stays PROPERTIES PROCESSORS 4 TIMEOUT 300)
     endif()
 endif()
 purr_e2e_test(changes_reached) # An Add, a Remove and a SetParent in a function, by what its calls hand it: the kinds of entity it can make
@@ -2782,24 +2782,15 @@ if(PURR_NODE)
     target_sources(purrc_e2e_kept_values_random PRIVATE "${PROJECT_SOURCE_DIR}/tests/memory_limit.c")
     target_compile_definitions(purrc_e2e_kept_values_random PRIVATE RANDOM_SEED=${PURR_DIFFERENTIAL_SEED})
     set_tests_properties(purrc_e2e_kept_values_random PROPERTIES TIMEOUT 20)
-    # Random programs that keep objects in several places, held to what JavaScript says of them, with the objects that
-    # have to be in the store there and with all of them
+    # Random programs that keep objects in several places, held to what JavaScript says of them
     set(random_objects "${CMAKE_CURRENT_BINARY_DIR}/random_objects/game.purr")
     add_custom_command(OUTPUT "${random_objects}"
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_random.mjs" "${random_objects}" "${PURR_DIFFERENTIAL_SEED}"
         DEPENDS objects_random.mjs VERBATIM)
-    add_custom_target(purrc_random_objects_game DEPENDS "${random_objects}") # One target makes it for both builds
-    foreach(build IN ITEMS objects_random objects_random_stored)
-        set(stored)
-        if(build MATCHES "stored")
-            set(stored OBJECTS_STORED)
-        endif()
-        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${random_objects}" NAME game
-            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_random_test.c")
-        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-        add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
-        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
-    endforeach()
+    purr_add_game(purrc_e2e_objects_random SOURCES "${random_objects}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_random_test.c")
+    target_include_directories(purrc_e2e_objects_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_objects_random COMMAND purrc_e2e_objects_random)
     # Random loops over lists that their bodies change, or leave as they are, each against one that asks for every item
     set(random_loops "${CMAKE_CURRENT_BINARY_DIR}/random_loops/game.purr")
     add_custom_command(OUTPUT "${random_loops}"
@@ -2819,39 +2810,20 @@ if(PURR_NODE)
     add_custom_command(OUTPUT "${own_objects}"
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" "${own_objects}" "${PURR_DIFFERENTIAL_SEED}"
         DEPENDS objects_own_random.mjs VERBATIM)
-    add_custom_target(purrc_own_objects_game DEPENDS "${own_objects}")
-    foreach(build IN ITEMS objects_own_random objects_own_random_stored)
-        set(stored)
-        if(build MATCHES "stored")
-            set(stored OBJECTS_STORED)
-        endif()
-        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${own_objects}" NAME game
-            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_random_test.c")
-        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-        add_dependencies(purrc_e2e_${build} purrc_own_objects_game)
-        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
-    endforeach()
-    add_test(NAME purrc_objects_own_plain # Those that give no list a second name have all of them plain
-        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" --plain "${PURRC_PATH}" "${own_objects}"
-            "${CMAKE_CURRENT_BINARY_DIR}/own_objects/plain")
+    purr_add_game(purrc_e2e_objects_own_random SOURCES "${own_objects}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_random_test.c")
+    target_include_directories(purrc_e2e_objects_own_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_objects_own_random COMMAND purrc_e2e_objects_own_random)
     # Random programs of a match that hides things, with calls that make hidden objects wherever an expression can stand:
     # nothing a player is told differs by how many were made
     set(hidden_objects "${CMAKE_CURRENT_BINARY_DIR}/hidden_objects/game.purr")
     add_custom_command(OUTPUT "${hidden_objects}"
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_hidden_random.mjs" "${hidden_objects}" "${PURR_DIFFERENTIAL_SEED}"
         DEPENDS objects_hidden_random.mjs VERBATIM)
-    add_custom_target(purrc_hidden_objects_game DEPENDS "${hidden_objects}")
-    foreach(build IN ITEMS objects_hidden_random objects_hidden_random_stored)
-        set(stored)
-        if(build MATCHES "stored")
-            set(stored OBJECTS_STORED)
-        endif()
-        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${hidden_objects}" NAME game
-            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
-        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-        add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
-        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
-    endforeach()
+    purr_add_game(purrc_e2e_objects_hidden_random SOURCES "${hidden_objects}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
+    target_include_directories(purrc_e2e_objects_hidden_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_objects_hidden_random COMMAND purrc_e2e_objects_hidden_random)
     # Random programs whose entities each have lists and objects of their own, which every row changes: the same match on one
     # thread and on several, and what JavaScript says
     set(threads_objects "${CMAKE_CURRENT_BINARY_DIR}/threads_objects/game.purr")
@@ -3302,12 +3274,14 @@ purr_e2e_test(objects_local)   # ...which this machine's own code reads as they 
 purr_e2e_test(objects_keys)    # ...and keeps as the keys of its maps, however they get there
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies
+purr_e2e_test(objects_grid)    # Objects in the cells of a grid: who has each, as cells are written over, cleared and go with their grid
 purr_e2e_test(objects_order)   # Which object a line writes to, where what it runs puts another in its place
 purr_e2e_test(objects_overrides SOURCES e2e/objects_overrides/game.purr PACKAGES Base e2e/objects_overrides/Base/base.purr) # A package's class whose methods the game overrides, held in two places
 purr_e2e_test(objects_loops) # A loop goes over an array itself, as over a list, whoever changes it
 purr_e2e_test(objects_looked) # ...and over an object's, where the code comes to it through another entity or a function
 purr_e2e_test(objects_waits) # What a task that waits keeps of the objects it had
 purr_e2e_test(objects_functions) # A class with a function in a field, which two places of this machine have
+purr_e2e_test(objects_plain_code) # What code of plain values is handed, and changes, by one name and by two
 purr_e2e_test(objects_rings SOURCES e2e/objects_rings.purr e2e/objects_rings_values.purr) # Objects that hold each other, copied and said as values
 purr_e2e_test(objects_kinds) # Rings of one kind of object that hold rings of another
 purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
@@ -3326,6 +3300,7 @@ purr_e2e_test(made_objects) # What a [Made] function makes where a look runs it
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
+purr_e2e_test(objects_picked_changed SOURCES e2e/objects_picked_changed.purr e2e/objects_picked_changed_said.purr) # An object that a call gives or a line picks, changed by that line
 purr_e2e_test(objects_loop_writes) # ...and what one changes in an object is what it reads after that, whoever has a copy of the world
 purr_e2e_test(objects_made_by_kind) # ...and systems that make objects in runs, over kinds of entity of which some have objects and some don't
 purr_test_object_runs(purrc_e2e_objects_made_by_kind 1u)
@@ -3335,11 +3310,12 @@ purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its wor
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_new_same) # ...and that a new one is none of them
+purr_e2e_test(objects_renewed) # A list that gets to be one nobody else has is copied only where another has it
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
 purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
-purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
+purr_e2e_test(objects_glide_alike) # ...as of a struct, which is a plain value, whatever becomes of the fields
 purr_e2e_test(objects_shards)  # ...in a split world, of the other shards' worlds it draws
 purr_add_game(purrc_e2e_objects_glide_embed EMBED SOURCES e2e/objects_glide.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_glide_embed_test.c") # ...and is given of them
@@ -3379,10 +3355,14 @@ target_compile_definitions(purrc_e2e_objects_hidden_checked PRIVATE PURR_CLIENT_
 purr_test_parallel_work(purrc_e2e_objects_hidden_checked 1u)
 add_test(NAME purrc_e2e_objects_hidden_checked COMMAND purrc_e2e_objects_hidden_checked)
 purr_e2e_test(objects_hidden_places) # ...nor of how many a call beside each one made, wherever that call stands
-purr_add_game(purrc_e2e_objects_hidden_places_stored OBJECTS_STORED SOURCES e2e/objects_hidden_places.purr NAME game
-    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
-target_include_directories(purrc_e2e_objects_hidden_places_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_hidden_places_stored)
+purr_e2e_test(objects_row_fields) # The lists that a look at another entity's local fields makes, which can move the others
+purr_add_game(purrc_e2e_objects_row_fields_stored OBJECTS_STORED SOURCES e2e/objects_row_fields.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_row_fields_test.c")
+target_include_directories(purrc_e2e_objects_row_fields_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_row_fields_stored COMMAND purrc_e2e_objects_row_fields_stored)
+purr_e2e_test(objects_plain_names) # A plain value and a class of one name, in two namespaces
+purr_e2e_test(objects_ref_places) # A front end's `ref`, the place whatever object comes to be there, and lists a line makes compared
+purr_e2e_test(objects_each_new) # Two calls written alike, each given a new object: each has its own
 purr_e2e_test(objects_index) # A place in an object by an index that makes another, which can move the first
 purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves its `out`s with
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
@@ -3399,6 +3379,14 @@ purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME 
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_given_test.c")
 target_include_directories(purrc_e2e_objects_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_given COMMAND purrc_e2e_objects_given)
+purr_add_game(purrc_e2e_objects_ring_given EMBED OBJECTS_STORED SOURCES e2e/objects_ring_given.purr NAME game # ...those that hold themselves
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_ring_given_test.c")
+target_include_directories(purrc_e2e_objects_ring_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_ring_given COMMAND purrc_e2e_objects_ring_given)
+purr_add_game(purrc_e2e_objects_own_given EMBED SOURCES e2e/objects_own_given.purr NAME game # ...with no list between
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_own_given_test.c")
+target_include_directories(purrc_e2e_objects_own_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_own_given COMMAND purrc_e2e_objects_own_given)
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
 purr_test_parallel_work(purrc_e2e_objects_parallel 20000000u) # What a desktop takes: the web's is three times that, and its loops would stay on one thread
 purr_add_game(purrc_e2e_objects_parallel_hiding SOURCES e2e/objects_parallel.purr NAME game DEFINES HIDES
@@ -3408,6 +3396,7 @@ purr_test_parallel_work(purrc_e2e_objects_parallel_hiding 20000000u)
 add_test(NAME purrc_e2e_objects_parallel_hiding COMMAND purrc_e2e_objects_parallel_hiding)
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 purr_e2e_test(objects_sides)   # ...and one made where code runs only at times or more than once: `?:`, `&&`, `||`, `??`, a loop's condition
+purr_e2e_test(objects_maybe_sides) # One value of a new object or of what may be nothing: the sides of `?:`, a switch's arms, before `??`
 purr_e2e_test(objects_named)   # Components named as the store's own functions are
 purr_e2e_test(objects_operators) # A class's own operators, which are handed the objects
 purr_e2e_test(objects_operators_change)
@@ -3438,6 +3427,12 @@ endif()
 purr_e2e_test(objects_put) # An object put in place of an element, of a variable's list or the match's
 purr_e2e_test(objects_rows) # What a row makes, kept, let go of, and carried out of the system
 # A view's loop on threads, which reads fields that have another object than the tick before
+purr_e2e_test(objects_previous) # What a component had as the tick started, whatever became of its objects since
+purr_test_parallel_work(purrc_e2e_objects_previous 10000u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_objects_previous PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_objects_previous PRIVATE PURR_PREVIOUS_THREADS=1)
+endif()
 purr_e2e_test(objects_glide_threads)
 purr_test_parallel_work(purrc_e2e_objects_glide_threads 100000u)
 if(PURR_PLATFORM)
@@ -3535,6 +3530,7 @@ add_test(NAME purrc_text_order_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_text_order/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/text_order_codegen.cmake")
 purr_e2e_test(lists)
+purr_e2e_test(foreach_locals) # Loops over lists that stay as they are, which are found once
 purr_e2e_test(lists_held) # Lists in structs, and what stands in for lists inside lists
 purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in chunks, and C reading them
 purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
@@ -4052,8 +4048,8 @@ foreach(mode IN ITEMS RANGE OWNED)
     endif()
     add_test(NAME ${draw_shapes} COMMAND ${draw_shapes})
     # Objects that several things have, in random worlds, as frames and packets show them: by rows alone, by what else
-    # asks for a far one's, and as this machine hears that it comes and goes
-    foreach(asks IN ITEMS rows queries looks)
+    # asks for a far one's, and as this machine hears that it comes and goes; and with every list an object too, as C# has them
+    foreach(asks IN ITEMS rows queries looks stored)
         set(draw_objects purrc_e2e_predict_draw_objects_${mode}_${asks})
         set(defines)
         if(asks STREQUAL "rows")
@@ -4061,7 +4057,11 @@ foreach(mode IN ITEMS RANGE OWNED)
         elseif(asks STREQUAL "looks")
             set(defines LOOKS HEARS)
         endif()
-        purr_add_game(${draw_objects} EMBED SOURCES e2e/predict_draw_objects.purr NAME game DEFINES ${mode} ${defines}
+        set(stored)
+        if(asks STREQUAL "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(${draw_objects} ${stored} EMBED SOURCES e2e/predict_draw_objects.purr NAME game DEFINES ${mode} ${defines}
             HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_objects_test.c)
         target_include_directories(${draw_objects} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
         target_compile_definitions(${draw_objects} PRIVATE purr_schema_json=drawn_schema_json ${mode} ${defines})
@@ -4334,9 +4334,9 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps mints hunts carried broods chores pauses ties
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps mints stored hunts carried broods chores pauses ties
     crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters mints_filters carried_filters
-    chores_filters pauses_filters ties_filters)
+    chores_filters pauses_filters ties_filters stored_filters)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4372,6 +4372,11 @@ foreach(name IN LISTS kept_kinds)
         set(game chores)
         list(APPEND defines PAUSES)
     endif()
+    set(stored)
+    if(kind STREQUAL "stored") # ...and with every list and map an object that several things can have, as C#'s are
+        set(game bags)
+        set(stored OBJECTS_STORED)
+    endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
         list(APPEND defines SHARDS)
@@ -4396,7 +4401,7 @@ foreach(name IN LISTS kept_kinds)
         if(PURR_WEB) # Node gives it the folder it's run in (cmake/run_wasi.mjs)
             set(kept_c "purr/${target}/game.c")
         endif()
-        purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
+        purr_add_game(${target} ${stored} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
             ${package} HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
         if(bridge)
             target_link_libraries(${target} PRIVATE purr_box3d)
@@ -5353,7 +5358,7 @@ foreach(name IN ITEMS identity_messages identity_clock identity_coroutines ident
         identity_small identity_small_unity identity_coroutine_reach identity_found_waits identity_meets
         identity_other_coroutines identity_inherit_messages identity_other_stops identity_active identity_active_messages
         identity_active_enabled identity_active_helpers identity_active_fields identity_object_uses identity_events identity_events_turned identity_events_unity identity_events_lambdas identity_events_inspector identity_code_fields identity_code_lists identity_late identity_reach_others identity_reach_inline identity_given
-        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_struct_asks identity_loop_edits identity_effects
+        identity_collection_properties identity_reach_properties identity_overridden_properties identity_handed_entity identity_handed_itself identity_previous_lists identity_struct_asks identity_loop_edits identity_effects
         identity_effects_invoked identity_time_scale data_states data_states_list)
     string(REPLACE "_" "-" folder "${name}")
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${folder}/${folder}.purr.expected"
@@ -5410,13 +5415,16 @@ if(PURR_DOTNET AND NOT PURR_WEB)
             COMMAND ${PURR_CSHARP_TEST} -DSTEP=tests -DSHARD=${part}/8 -P "${CMAKE_CURRENT_SOURCE_DIR}/csharp_test.cmake")
         set_tests_properties(purr_csharp_${part} PROPERTIES FIXTURES_REQUIRED purr_csharp)
     endforeach()
-    add_test(NAME purr_csharp_mentions # Which types of a C# game are objects in the store (compiler/src/mentions.h)
-        COMMAND "${CMAKE_COMMAND}" "-DDOTNET=${PURR_DOTNET}" "-DPURR_CS=${CMAKE_CURRENT_BINARY_DIR}/csharp/purr-cs.dll" "-DPURRC=${PURRC_PATH}"
-            "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/mentions_csharp/Keeper.cs" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/mentions_csharp"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/mentions_csharp.cmake")
-    set_tests_properties(purr_csharp_mentions PROPERTIES FIXTURES_REQUIRED purr_csharp)
     # ...and the C each folder's Purr becomes, which the parts leave at purrc: that it compiles, with no warning
     if(PURR_NODE)
+        add_test(NAME purr_csharp_constant_reads # Which of a C# game's tables it only reads (compiler/src/constant_reads.h)
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constant_reads.mjs" --purrc "${PURRC_PATH}"
+                --csharp "${PURR_DOTNET}" "${CMAKE_CURRENT_BINARY_DIR}/csharp/purr-cs.dll")
+        set_tests_properties(purr_csharp_constant_reads PROPERTIES FIXTURES_REQUIRED purr_csharp)
+        add_test(NAME purr_csharp_shards # A game with `shards` keeps the form it has, by that setting alone
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/csharp_shards.mjs" "${PURR_DOTNET}" "${CMAKE_CURRENT_BINARY_DIR}/csharp/purr-cs.dll"
+                "${CMAKE_CURRENT_BINARY_DIR}/csharp_shards")
+        set_tests_properties(purr_csharp_shards PROPERTIES FIXTURES_REQUIRED purr_csharp PROCESSORS 4 TIMEOUT 300)
         add_test(NAME purr_csharp_c COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/csharp_c.mjs" --purrc "${PURRC_PATH}" --clang "${PURR_CLANG}")
         set_tests_properties(purr_csharp_c PROPERTIES PROCESSORS 8 TIMEOUT 600)
         # A line the lowering loses is said at its place: with a lowering that is broken on purpose, which is built once, and the

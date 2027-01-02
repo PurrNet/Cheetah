@@ -13,5 +13,6 @@ PURR_TEST(objects_compared)
     PURR_CHECK(world.Hand.taken == 435);
     PURR_CHECK(world.Hand.added == 787899);
     PURR_CHECK(world.Hand.sum == 3);
+    PURR_CHECK(world.Hand.alike == 300111);
     purr_world_free(&world);
 }

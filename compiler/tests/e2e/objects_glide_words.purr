@@ -1,5 +1,5 @@
-// A value that makes text and a list on its way between two ticks (objects_glide_words_values.purr), in a class that's a plain
-// value and in one the match has in a store: a view gets the same of both, on whichever thread it asks
+// A value that makes text and a list on its way between two ticks (objects_glide_words_values.purr), in a struct, which is a plain
+// value, and in a class, which the match has in a store: a view gets the same of both, on whichever thread it asks
 struct PlainHolder { Mark mark; float y; }
 struct StoredHolder { Mark mark; float y; }
 
@@ -87,4 +87,4 @@ view Sure(verified Rider rider, mut Seen seen)
     if (rider.stored.mark.label == rider.plain.mark.label) seen.same += 1000;
 }
 
-// plain values:
+// plain values: PlainHolder

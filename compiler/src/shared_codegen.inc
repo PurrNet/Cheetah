@@ -15,7 +15,7 @@ static const char *same_objects(const gen *g, const decl *d)
 {
     sb b = {0};
     if (d->lent) sb_printf(&b, "purr_objects_alike(purr_objects_active(%du), &purr_objects_desc_%s, ", d->shared_index, type_cname(d));
-    else if (confirms_objects(g) || d->leads_to_gliding) sb_put(&b, "purr_objects_same(");
+    else if (confirms_objects(g) || previous_objects(g) || d->leads_to_gliding) sb_put(&b, "purr_objects_same(");
     return b.data;
 }
 
@@ -170,6 +170,29 @@ static void gen_objects_land(gen *g, const decl *sys, const char *stores)
     for (int s = 0; s < g->prog->shared_structs.count; s++) if (mask_has(sys->row_objects, s)) sb_printf(&rows, "%s%du", count++ ? ", " : "", s);
     sb_printf(o, "    static const uint16_t rows[] = {%s};\n    if (purr_objects_rows_kept) purr_stores_land(%s, purr_objects_cycles, rows, %du, %s);\n", rows.data,
               stores, count, stores);
+    for (int s = 0; g->prog->renews && s < g->prog->shared_structs.count; s++) {
+        if (mask_has(sys->row_objects, s)) sb_printf(o, "    %s[%du].row_made = 0u;\n", stores, s);
+    }
+}
+
+// Whether anything else has the object `e->lhs` names (copy_if_shared). What its row made so far has places that aren't
+// counted, which is asked of any object that could have one of its type: purr_land_objects_<Name> starts that again.
+static void gen_others(gen *g, sb *o, const expr *e)
+{
+    const decl *const d = e->lhs->type.decl;
+    sb_put(o, "(purr_objects_others(");
+    gen_store_ptr(g, o, d->shared_index);
+    sb_printf(o, ", &purr_objects_desc_%s, (", type_cname(d));
+    gen_expr(g, o, e->lhs);
+    sb_printf(o, ").id, %du)", e->others - 1);
+    for (int i = 0; i < g->prog->shared_structs.count; i++) {
+        const decl *const has = g->prog->shared_structs.items[i];
+        if (!rows_own_met(g, has) || !mask_has(shared_decl_fields_mask(has), d->shared_index)) continue;
+        sb_put(o, " || (");
+        gen_store_ptr(g, o, i);
+        sb_put(o, ")->row_made != 0u");
+    }
+    sb_put(o, ")");
 }
 
 // What system `sys`, which makes objects, goes in runs with (purr/store.h, A system's runs on threads): which stores it does
@@ -436,7 +459,7 @@ static bool type_has_scc_of(const type t, const int scc, type_walk *been)
         return t.decl->can_cycle && t.decl->cycle_scc == scc;
     }
     switch (t.kind) {
-    case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP:
+    case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP: case TY_GRID:
     case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_EVENT: break;
     case TY_FAILABLE: if (scc == SCC_KEPT) break; return false; // (A task's frame has some)
     default: return false;
@@ -542,6 +565,18 @@ static void gen_visit_scc_type(sb *o, const type t, const char *val, const int s
         sb_printf(o, "%s}\n", pad);
         return;
     }
+    if (t.kind == TY_GRID) {
+        const type cell = t.decl->fields.items[0].type;
+        sb_printf(o, "%sfor (uint32_t purr_vc%d = 0; purr_vc%d < purr_grid_chunks(%s); purr_vc%d++) {\n"
+                     "%s    const %s *const purr_vg%d = purr_grid_chunk_cells(%s, purr_vc%d);\n"
+                     "%s    for (uint32_t purr_vi%d = 0; purr_vi%d < %uu; purr_vi%d++) {\n",
+                  pad, depth, depth, val, depth, pad, c_type(cell), depth, val, depth, pad, depth, depth, grid_chunk_cells(t.decl), depth);
+        sb_printf(&inner, "(purr_vg%d[purr_vi%d])", depth, depth);
+        sb_put(&deeper, "    ");
+        gen_visit_scc_type(o, cell, inner.data, scc, local, deeper.data, depth + 1);
+        sb_printf(o, "%s    }\n%s}\n", pad, pad);
+        return;
+    }
     if (t.kind == TY_STRUCT && t.decl->optional_of) {
         const field *vf = &t.decl->fields.items[0];
         sb_printf(o, "%sif ((%s).%s) {\n", pad, val, field_cname(&t.decl->fields.items[1]));
@@ -595,7 +630,7 @@ static bool confirms_objects(const gen *g)
 // state keeps those that say so, too
 static bool far_objects(const gen *g)
 {
-    return confirms_objects(g) || g->prog->objects_glide || g->prog->local_objects;
+    return confirms_objects(g) || previous_objects(g) || g->prog->objects_glide || g->prog->local_objects;
 }
 
 // The stores a frame's code reads objects in: the shown world's, for the functions it calls (purr_stores), and the confirmed
@@ -896,13 +931,13 @@ static void gen_glide_value(sb *o, const type t, const char *place, const bool g
 }
 
 // purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
-// world's (PURR_STORE_CONFIRMED), one that glides (PURR_STORE_GLIDES), or none. What the field has in that world's heap or
+// world's, or of the tick's start (PURR_STORE_CONFIRMED, previous_codegen.inc), one that glides (PURR_STORE_GLIDES), or none. What the field has in that world's heap or
 // stores says it's that world's too, and what glides along says so, where the frame's own (purr_between_<Type>) doesn't yet
 static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
 {
     const field *f = &d->fields.items[fi];
     const char *name = type_cname(d), *fn = field_cname(f), *ct = shared_column_type(f->type);
-    const bool confirms = confirms_objects(g) && type_needs_own(f->type), glides = !f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type);
+    const bool confirms = (confirms_objects(g) || previous_objects(g)) && type_needs_own(f->type), glides = !f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type);
     const bool made = d->leads_to_gliding && field_between(f) && text_between(d, f);
     sb_printf(o, "PURR_STORE_COLD static __attribute__((unused)) const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
     if (confirms || glides || made) sb_put(o, "    const uint32_t said = h.id;\n");
@@ -1296,6 +1331,18 @@ static void gen_rebuild_refs_type(sb *o, const type t, const char *val, const bo
         sb_printf(o, "%s}\n", pad);
         return;
     }
+    if (t.kind == TY_GRID) {
+        const type cell = t.decl->fields.items[0].type;
+        sb_printf(o, "%sfor (uint32_t purr_rc%d = 0; purr_rc%d < purr_grid_chunks(%s); purr_rc%d++) {\n"
+                     "%s    const %s *const purr_rg%d = purr_grid_chunk_cells(%s, purr_rc%d);\n"
+                     "%s    for (uint32_t purr_ri%d = 0; purr_ri%d < %uu; purr_ri%d++) {\n",
+                  pad, depth, depth, val, depth, pad, c_type(cell), depth, val, depth, pad, depth, depth, grid_chunk_cells(t.decl), depth);
+        sb_printf(&inner, "(purr_rg%d[purr_ri%d])", depth, depth);
+        sb_put(&deeper, "    ");
+        gen_rebuild_refs_type(o, cell, inner.data, local, deeper.data, depth + 1);
+        sb_printf(o, "%s    }\n%s}\n", pad, pad);
+        return;
+    }
     if (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE || (t.kind == TY_STRUCT && t.decl->optional_of)) {
         const field *vf = &t.decl->fields.items[0];
         const bool plain = t.kind != TY_STRUCT;
@@ -1357,6 +1404,20 @@ static void gen_let_go_type(sb *o, const type t, const char *val, const char *an
         sb_printf(&inner, "(%s).at[purr_ri%d]", val, depth);
         gen_let_go_type(o, t.decl->fields.items[0].type, inner.data, any, deeper.data, depth + 1);
         sb_printf(o, "%s}\n", pad);
+        return;
+    }
+    if (t.kind == TY_GRID) { // Its cells as values, put back where one changed, as a list's
+        const type cell = t.decl->fields.items[0].type;
+        const char *cc = c_type(cell);
+        sb_printf(o, "%sfor (uint32_t purr_rc%d = 0; purr_rc%d < purr_grid_chunks(%s); purr_rc%d++) {\n"
+                     "%s    for (uint32_t purr_ri%d = 0; purr_ri%d < %uu; purr_ri%d++) {\n"
+                     "%s        %s purr_re%d = ((const %s *)purr_grid_chunk_cells(%s, purr_rc%d))[purr_ri%d];\n%s        bool %s = false;\n",
+                  pad, depth, depth, val, depth, pad, depth, depth, grid_chunk_cells(t.decl), depth, pad, cc, depth, cc, val, depth, depth, pad, changed.data);
+        sb_printf(&inner, "purr_re%d", depth);
+        sb_put(&deeper, "    ");
+        gen_let_go_type(o, cell, inner.data, changed.data, deeper.data, depth + 1);
+        sb_printf(o, "%s        if (%s) {\n%s            ((%s *)purr_grid_chunk_cells_mut(%s, purr_rc%d))[purr_ri%d] = purr_re%d;\n%s            %s = true;\n%s        }\n%s    }\n%s}\n",
+                  pad, changed.data, pad, cc, val, depth, depth, depth, pad, any, pad, pad, pad);
         return;
     }
     if (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE || (t.kind == TY_STRUCT && t.decl->optional_of)) {

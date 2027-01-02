@@ -20,9 +20,10 @@ typedef struct plain_puts {
     decl_list structs, lists, maps;
 } plain_puts;
 
-static void plain_puts_of(plain_puts *puts, const type t)
+static void plain_puts_of(plain_puts *puts, type t)
 {
     if (!plain_differs(t)) return;
+    if (plain_one(t)) t.decl = (decl *)(uintptr_t)one_class(t);
     if (t.kind != TY_ARRAY) {
         decl_list *const into = t.kind == TY_LIST ? &puts->lists : t.kind == TY_MAP || t.kind == TY_SET ? &puts->maps : &puts->structs;
         if (embed_reached(into, t.decl)) return;
@@ -116,7 +117,9 @@ static void gen_plain_same(sb *o, const type t, const char *v, const char *made,
         return;
     }
     if (plain_differs(t)) {
-        if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) {
+        if (plain_one(t)) {
+            sb_printf(o, "%sif (!purr_embed_same_one_%s(%s, &%s, %s)) return false;\n", indent, type_cname(one_class(t)), one_object(t, v), made, plain_said(said, guard));
+        } else if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) {
             sb_printf(o, "%sif (%s!purr_embed_same_%s%d(%s, %s)) return false;\n", indent, leaves, t.kind == TY_LIST ? "list" : "map", t.decl->index, v, made);
         } else {
             sb_printf(o, "%sif (!purr_embed_same_%s(%s%s, &%s, %s)) return false;\n", indent, type_cname(t.decl), t.decl->is_object ? "" : "&", v, made,
@@ -229,6 +232,10 @@ static void gen_plain_into(sb *o, const type t, const char *to, const char *v, c
         gen_plain_into(o, t.decl->fields.items[0].type, plain_part(to, at), plain_part(v, at), plain_part(made, at), plain_part(said, at), guard,
                        plain_by_each(by, depth), deeper, depth + 1);
         sb_printf(o, "%s}\n", indent);
+    } else if (plain_one(t)) {
+        const char *const into = t.decl->optional_of ? plain_field(to, &t.decl->fields.items[0]) : to;
+        sb_printf(o, "%s%s = purr_embed_into_one_%s(%s, &%s, %s%s%s);\n", indent, into, type_cname(one_class(t)), one_object(t, v), made, plain_said(said, guard), makes, maker);
+        if (t.decl->optional_of) sb_printf(o, "%s%s = %s.id != 0u;\n", indent, plain_field(to, &t.decl->fields.items[1]), into);
     } else if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) {
         sb_printf(o, "%s%s = ", indent, to);
         if (kept) sb_printf(o, "%s ? %s : ", kept, v);
@@ -259,7 +266,7 @@ static void gen_plain_put(sb *o, const type t, const char *cell, const char *mad
         sb_printf(o, "%s}\n", indent);
         return;
     }
-    if (t.kind == TY_STRUCT && !t.decl->is_object) {
+    if (t.kind == TY_STRUCT && !t.decl->is_object && !plain_one(t)) {
         const field *const has = t.decl->optional_of ? &t.decl->fields.items[1] : NULL; // A T?: its value, then whether it has one
         if (has) {
             sb none = {0};
@@ -305,12 +312,22 @@ static void gen_plain_puts(sb *o, const decl *d, const char *where, const char *
     gen_plain_put_end(o, true, indent);
 }
 
+// What another program says one of `d` is, C
+static const char *plain_struct(const decl *d)
+{
+    return d->is_object && !d->is_box ? type_cname(plain_decl(d->value_of)) : elem_ctype(plain_type((type){TY_STRUCT, (decl *)(uintptr_t)d}));
+}
+
+static bool plain_puts_one(const decl *d) { return d->is_object && !d->is_box && d->value_of->plain_one; }
+
 static void gen_plain_put_heads(sb *o, const plain_puts *puts, const bool ends)
 {
     const char *const end = ends ? ";\n" : "";
     for (int i = 0; i < puts->structs.count; i++) {
         const decl *d = puts->structs.items[i];
-        const char *name = type_cname(d), *said = elem_ctype(plain_type((type){TY_STRUCT, (decl *)d})), *p = d->is_object ? "" : "*";
+        const char *name = type_cname(d), *said = plain_struct(d), *p = d->is_object ? "" : "*";
+        if (plain_puts_one(d)) sb_printf(o, "PURR_HELPER bool purr_embed_same_one_%s(%s v, const purr_list *made, const purr_list *said)%sPURR_HELPER %s purr_embed_into_one_%s(%s v, const purr_list *made, const purr_list *said%s)%s",
+                                         name, name, end, name, name, name, by_param(true), end);
         sb_printf(o, "PURR_HELPER bool purr_embed_same_%s(%s%s %sv, const %s *made, const %s *said)%s", name, d->is_object ? "" : "const ", name, p, said, said, end);
         if (d->is_object) sb_printf(o, "PURR_HELPER %s purr_embed_into_%s(%s v, const %s *made, const %s *said%s)%s", name, name, name, said, said, by_param(true), end);
         else sb_printf(o, "PURR_HELPER void purr_embed_into_%s(%s *to, const %s *v, const %s *made, const %s *said%s)%s", name, name, name, said, said, by_param(true), end);
@@ -354,7 +371,7 @@ static void gen_plain_laters(sb *o)
 static void gen_plain_object_puts(gen *g, const decl *d)
 {
     sb *o = &g->c;
-    const char *name = type_cname(d), *said = elem_ctype(plain_type((type){TY_STRUCT, (decl *)d}));
+    const char *name = type_cname(d), *said = plain_struct(d);
     const int s = d->shared_index;
     // A place that has one of the match's that isn't there any more has an empty one
     sb id = {0};
@@ -406,6 +423,17 @@ static void gen_plain_object_puts(gen *g, const decl *d)
                                 "    purr_shared_data_%s init;\n    memset(&init, 0, sizeof init);\n", name, name);
     }
     sb_printf(o, "    return purr_snew_%s(st, init%s);\n}\n\n", name, causal_keyed ? ", purr_by" : "");
+    if (!plain_puts_one(d)) return;
+    // ...and where what's said of a place is a list of none or one
+    const char *const one = "    const %s *const one = purr_list_count(*made) > 0 ? purr_list_at(*made, 0, sizeof(%s)) : NULL;\n";
+    sb_printf(o, "PURR_HELPER bool purr_embed_same_one_%s(const %s v, const purr_list *made, const purr_list *said)\n{\n"
+                 "    if (said && (uint32_t)said->at == PURR_EMBED_KEEP) return true;\n", name, name);
+    sb_printf(o, one, said, said);
+    sb_printf(o, "    const bool has = %s != 0u;\n    return one && has ? purr_embed_same_%s(v, one, NULL) : !one && !has;\n}\n\n", id.data, name);
+    sb_printf(o, "PURR_HELPER %s purr_embed_into_one_%s(const %s v, const purr_list *made, const purr_list *said%s)\n{\n"
+                 "    if (said && (uint32_t)said->at == PURR_EMBED_KEEP) return v;\n", name, name, name, by_param(true));
+    sb_printf(o, one, said, said);
+    sb_printf(o, "    return one ? purr_embed_into_%s(v, one, NULL%s) : (%s){0};\n}\n\n", name, causal_keyed ? ", purr_by" : "", name);
 }
 
 static void gen_plain_struct_puts(gen *g, const decl *d)

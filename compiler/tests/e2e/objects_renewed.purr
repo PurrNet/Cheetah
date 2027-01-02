@@ -1,0 +1,140 @@
+// `x = x.Copy()`, of a list that's an object: a language's `tags += [1]`, and what has a packed array of its own. It's one
+// nobody else has from there on. So where nobody had it before, nothing is done: each `...Kept` below is the list it was.
+// Whoever else does has the old one, by whatever name: a place, a local, a caller's, what a loop goes over, an object made
+// in this row whose places aren't counted yet.
+struct Row { int n; List<int> tags; }
+
+singleton Bag
+{
+    List<Row> rows;
+    List<int> tags;
+    List<int> other;
+    List<int> solo;
+    List<List<int>> lists;
+    Map<int, List<int>> byId;
+    int runs;
+    int alone;  // Nobody has it: what's added is seen, and the list is the one it was
+    int place;
+    int local;
+    int caller;
+    int handed;
+    int loop;
+    int fresh;
+    int inside;
+    int named;
+    int key;
+    int late;
+}
+
+// How many numbers each of two lists has, as 10 * a + b
+int Both(List<int> a, List<int> b) { return 10 * a.count + b.count; }
+
+void AddOwn(mut Bag bag) { bag.tags = bag.tags.Copy(); bag.tags.Add(5); }
+
+void AddTo(mut List<int> list) { list = list.Copy(); list.Add(6); }
+
+int AddLate(mut Bag bag, List<int> held) { AddOwn(bag); return held.count; }
+
+[Tick]
+system Go(mut Bag bag)
+{
+    bag.runs += 1;
+
+    // Nobody else: once it's the match's, and as soon as it's made
+    if (bag.runs == 1) bag.lists = [[1], [2]];
+    bag.lists[1] = bag.lists[1].Copy();
+    bag.lists[1].Add(3);
+    bag.alone = Both(bag.lists[0], bag.lists[1]);
+
+    bag.solo = bag.solo.Copy();
+    bag.solo.Add(bag.runs);
+
+    // Another place has it
+    bag.tags = [1, 2];
+    bag.other = bag.tags;
+    bag.tags = bag.tags.Copy();
+    bag.tags.Add(3);
+    bag.place = Both(bag.tags, bag.other);
+
+    // ...no longer
+    bag.other = [];
+    bag.tags = bag.tags.Copy();
+    bag.tags.Add(4);
+
+    // A local has it, and a caller's
+    mut var held = bag.tags;
+    bag.tags = bag.tags.Copy();
+    bag.tags.Add(5);
+    bag.local = Both(bag.tags, held);
+    held = bag.tags;
+    AddOwn(bag);
+    bag.caller = Both(bag.tags, held);
+    bag.late = 10 * AddLate(bag, bag.tags) + bag.tags.count;
+
+    // A local of its own, whose list a place has too, and then none has
+    mut var mine = bag.other;
+    AddTo(mine);
+    bag.handed = Both(mine, bag.other);
+    mine = mine.Copy();
+    mine.Add(7);
+    bag.named = Both(mine, bag.other);
+
+    // What a loop goes over
+    bag.loop = 0;
+    bag.other = [1, 2, 3];
+    foreach (var n in bag.other) {
+        bag.other = bag.other.Copy();
+        bag.other.Add(n);
+        bag.loop += 1;
+    }
+    bag.loop = 10 * bag.loop + bag.other.count;
+
+    // An object of this row's has it too, which something keeps, and one that only a local has
+    bag.rows = [];
+    bag.rows.Add(Row { tags = bag.tags });
+    bag.tags = bag.tags.Copy();
+    bag.tags.Add(8);
+    bag.fresh = Both(bag.tags, bag.rows[0].tags);
+    var row = Row { tags = bag.tags };
+    row.tags = row.tags.Copy();
+    row.tags.Add(9);
+    bag.inside = Both(row.tags, bag.tags);
+
+    // A map's
+    bag.byId[1] = [1];
+    bag.byId[2] = bag.byId[1];
+    bag.byId[1] = bag.byId[1].Copy();
+    bag.byId[1].Add(2);
+    bag.key = Both(bag.byId[1], bag.byId[2]);
+}
+
+// The same a system later, when all of it is counted
+singleton After { int place; int alone; int own; int many; List<int> keeps; List<int> given; List<List<int>> many_; }
+
+[Tick, After(Go)]
+system Then(mut Bag bag, mut After after)
+{
+    bag.rows[0].tags = bag.rows[0].tags.Copy();
+    bag.rows[0].tags.Add(1);
+    after.alone = bag.rows[0].tags.count;
+    after.keeps = bag.rows[0].tags;
+    bag.rows[0].tags = bag.rows[0].tags.Copy();
+    bag.rows[0].tags.Add(2);
+    after.place = Both(bag.rows[0].tags, after.keeps);
+
+    if (after.many_.count == 0) for (mut int i = 0; i < 3; i++) after.many_.Add([]);
+    for (mut int i = 0; i < after.many_.count; i++) {
+        for (mut int k = 0; k < 4; k++) {
+            after.many_[i] = after.many_[i].Copy();
+            after.many_[i].Add(k);
+        }
+    }
+    after.own = after.many_[0].count;
+    after.given = after.many_[2];
+    after.many_[2] = after.many_[2].Copy();
+    after.many_[2].Clear();
+    after.many = Both(after.many_[2], after.given);
+}
+
+scene Main { }
+// plain values:

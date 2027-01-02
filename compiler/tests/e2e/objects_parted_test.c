@@ -11,6 +11,6 @@ PURR_TEST(objects_parted)
     PURR_CHECK(world.Table.mapped == 12);
     PURR_CHECK(world.Table.seated == 10);
     PURR_CHECK(world.Table.plain == 23);
-    PURR_CHECK(world.Table.places == 111);
+    PURR_CHECK(world.Table.places == 110);
     purr_world_free(&world);
 }

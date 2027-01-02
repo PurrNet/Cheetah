@@ -521,6 +521,7 @@ namespace PurrNet.Cheetah.Unity
         public const uint Event = 40;
         public const uint EventAgain = 4;
         public const uint None = 4294967295u;
+        public const uint Again = 2147483648;
         public const uint Bytes = 512;
         public const uint Types = 32;
         public const uint Sent = 0;

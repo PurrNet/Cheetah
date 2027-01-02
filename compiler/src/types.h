@@ -158,6 +158,10 @@ static inline bool type_walk_new(type_walk *w, const decl *d)
     return true;
 }
 
+// Whether a place of the class `d` that has no T? always has an object, a new one where nothing is said. One whose [Kind] says
+// which of some classes it is has none then: its kind is 0
+bool always_object(const decl *d);
+
 // Whether a value of type `t` made with nothing said of it makes objects: a class's own, or those its fields start with
 bool default_makes(type t);
 // ...and one that is all zeros but for the objects that its places always have, as the elements that Resize adds are
