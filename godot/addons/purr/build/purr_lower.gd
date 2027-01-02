@@ -303,6 +303,7 @@ var angles := PurrLowerAngles.new()   # which nodes keep the angles code sets on
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
+var _inherits := {}               # ...and what _inherited says of the scripts
 
 
 ## The physics package's namespace: Box2D for a 2D game, Box3D for a 3D one
@@ -351,7 +352,8 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
 	# same int (index + 1, 0 for none). Owner decision.
-	for again in 8:
+	# Each pass finds one step of a player handed on from place to place, so they end: it may take many
+	for again in 64:
 		var next := _player_types.duplicate()
 		var keeps := _keeping
 		var late := _late
@@ -364,20 +366,23 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			if merged != "" and merged != next.get(k, ""):
 				next[k] = merged
 				changed = true
-		if not changed:
+		if not changed or again >= 8 and next == _player_types:   # (which nodes keep their angles may go back and forth)
 			break
 		var tokens := _tokens
+		var inherits := _inherits
 		for name in given:
 			set(name, _kept(given[name]))
 		_tokens = tokens
+		_inherits = inherits
 		_player_types = next
 		angles.kept = keeps
 		angles.late = late
 		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
-		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
+		if again == 63 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
 			_stopped(doing, "which fields hold a player didn't settle")
 	_tokens = {}
+	_inherits = {}
 	return ok
 
 
@@ -589,7 +594,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
-	var inherited := _inherited(scripts, _tokens)
+	if _inherits.is_empty():
+		_inherits = _inherited(scripts, _tokens)
+	var inherited := _inherits
 	for s in scripts:
 		_file = s.path
 		var parser := PurrGDParser.new()
@@ -4254,28 +4261,30 @@ func _helper_lines(info: Dictionary, f: Dictionary, fn_name := "") -> RefCounted
 func _scene_changes_in(node, out: Array) -> void:
 	if node is Array:
 		for item in node:
-			_scene_changes_in(item, out)
+			if item is Dictionary or item is Array:
+				_scene_changes_in(item, out)
 	elif node is Dictionary:
-		if node.get("k", "") == "call" and _ctx_script.scene_change_of(node) != "":
+		var k: String = node.get("k", "")
+		if k == "call" and _ctx_script.scene_change_of(node) != "":
 			out.append(node)
-		elif node.get("k", "") == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) in ["current_scene", "owner"]:
+		elif k == "call" and node.callee.k == "attr" and node.callee.name in PurrLowerMade.ADDS and PurrLowerMade.tree_of(node.callee.obj) in ["current_scene", "owner"]:
 			keeps_any = keeps_any or node.callee.name == "add_sibling"   # (beside the scene's root is under the tree's)
 			if PurrLowerMade.tree_of(node.callee.obj) == "current_scene":
 				_scene_changes_in(node.args, out)   # (it reads nothing of the scene)
 				return
-		elif node.get("k", "") == "call" and PurrLowerNode.path_of(node).get("from", "") == "scene":   # (the scene's fill says which)
+		elif k == "call" and PurrLowerNode.path_of(node).get("from", "") == "scene":   # (the scene's fill says which)
 			_scene_changes_in(node.args, out)
 			return
 		# `get_tree().current_scene`, read: the match's scene, which SceneLoads keeps (PurrLowerCtx._scene_read)
-		elif node.get("k", "") == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
+		elif k == "attr" and node.name == "current_scene" and _ctx_script.is_get_tree(node.obj):
 			levels_used = true
-		elif node.has("k") and PurrLowerMade.tree_of(node) == "root":
+		elif k != "" and PurrLowerMade.tree_of(node) == "root":
 			keeps_any = true
 		# `Match.time_since_level_load`: the match's time since it last changed scene, which SceneLoads keeps
-		elif node.get("k", "") == "attr" and node.name == "time_since_level_load" and node.obj.get("k", "") == "name" and node.obj.id == "Match":
+		elif k == "attr" and node.name == "time_since_level_load" and node.obj.get("k", "") == "name" and node.obj.id == "Match":
 			levels_used = true
 		for key in node:
-			if key != "toks":
+			if key != "toks" and (node[key] is Dictionary or node[key] is Array):
 				_scene_changes_in(node[key], out)
 		# ...and in a view's lambda (`Simulated.view(func(): ...)`), whose body is kept as its tokens
 		var toks = node.get("toks")
