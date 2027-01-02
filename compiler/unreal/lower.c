@@ -4995,6 +4995,8 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
         return (value){.s = text("%s %s %s", in_small(a), sign, in_small(b)), .type = &t_bool, .compound = true};
     } else if (orders && x->kind == K_STRING && y->kind == K_STRING) {
         return (value){.s = text("%s.CompareTo(%s) %s 0", in_small(a), in_small(b), sign), .type = &t_bool, .compound = true};
+    } else if (compares && x->kind == K_QUAT && y->kind == K_QUAT) { // Purr has no == of quaternions: by their four numbers, as Unreal does
+        return (value){.s = text("%s.value %s %s.value", wrap(a), sign, wrap(b)), .type = &t_bool, .compound = true};
     } else if (orders && x->kind == K_ENUM && same(x, y)) t = x;
     else if (compares && x->kind != K_MAP && x->kind != K_SET && (same(x, y) || (x->kind == K_OBJECT && y->kind == K_OBJECT))) t = &t_bool;
     else if (compares && x->kind == K_ASSET && y->kind == K_ASSET && (is_a(x->of, y->of) || is_a(y->of, x->of))) t = &t_bool;
