@@ -3,7 +3,18 @@
 // is near always has the ties that pull at it, and they're as they should be. They come and go, hold another from time to
 // time, near and far, and one holds a tie
 
-component Bob { [Position] float2 at; float2 way; int number; int pulls; int left; [Native] long tainted; [Native] long touched; }
+// (A [Native] field stays behind in its shard, and a tick may hand on what it has just touched. Servers touch what clients
+// do, so in a split world `touched` goes along as any field. The checker has the other marks go along: marks_after)
+component Bob
+{
+    [Position] float2 at; float2 way; int number; int pulls; int left;
+    [Native] long tainted;
+#if SHARDS
+    long touched;
+#else
+    [Native] long touched;
+#endif
+}
 component Tie
 {
     int number;
@@ -13,7 +24,11 @@ component Tie
     int held; // Of what it holds, how many were there
     float length; // By where what it holds is, of a few: ticks where that's far can't be kept. Nothing else goes by it
     [Native] long tainted;
+#if SHARDS
+    long touched;
+#else
     [Native] long touched;
+#endif
     [Native] long unsure; // It was far until a predicted tick, and is as old as it was then, or got what's far
 }
 component Knot { int turns; [Together] Entity of; } // A tie gets one and loses it again: a third it holds
