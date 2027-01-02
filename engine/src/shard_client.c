@@ -345,6 +345,9 @@ typedef struct rows_read { bool as[4]; } rows_read;
 
 static bool *rows_of(rows_read *reads, const purr_heard *r) { return &reads->as[r->as & 3u]; }
 
+// How long what a shard said waits for the home's word of it, in ticks
+#define HELD_TICKS 1024u
+
 // A record goes on to the host, as any other
 static void pass(purr_event_log *to, const purr_event_log *from, const purr_heard *r, const uint8_t as)
 {
@@ -374,7 +377,7 @@ static void pass_held(purr_shard_client *c, const uint32_t shard)
         const bool reads = (r->wants & PURR_HEARD_READS_ROWS) != 0u;
         const fate f = guessed_wrong(c, shard, r) ? DROPPED : fate_of(c, shard, r);
         // One the home never says, its world having come with that done: long past, it isn't news any more
-        if (f == HELD && tick_of(c, shard, r) + PURR_HEARD_TICKS >= now) {
+        if (f == HELD && tick_of(c, shard, r) + HELD_TICKS >= now) {
             purr_event_log_copy(&keep, &was, r, r->as);
             *rows_of(&held, r) |= reads;
         } else if (f >= HEARD) {

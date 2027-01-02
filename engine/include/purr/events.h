@@ -87,7 +87,7 @@ typedef struct purr_event_log {
     uint32_t size;       // Bytes of events in it
     uint32_t capacity;
     uint32_t count;      // Events in it
-    uint32_t first_tick; // The tick of the first one
+    uint32_t waited;     // Updates begun since its host last took what's in it (purr_event_log_waits)
     // Whose events they are: a build of a game lays out what follows a
     // purr_heard its own way, so another build's are of no use to it.
     uint32_t build;
@@ -155,6 +155,15 @@ void purr_event_log_add(purr_event_log *to, const purr_event_log *from);
 
 // Empties it, keeping its memory.
 void purr_event_log_clear(purr_event_log *log);
+
+// Updates whose events a log keeps for a host that stopped taking them (a
+// session's): past that, it's emptied and nothing more is recorded until the
+// host asks again. However many ticks one update catches up on, a host that
+// takes what each brings hears them all.
+#define PURR_HEARD_UPDATES 1024u
+
+// An update begins whose events go in `log`.
+void purr_event_log_waits(purr_event_log *log);
 void purr_event_log_free(purr_event_log *log);
 
 // ---------------------------------------------------------------------------
@@ -188,11 +197,6 @@ typedef struct purr_hearing {
     purr_event_log fresh;   // The run being recorded
     purr_event_log *out;    // What its host takes, or NULL: nobody listens
 } purr_hearing;
-
-// Ticks whose events a log keeps for a host that stopped taking them (a
-// session's `out`): past that, it's emptied and nothing more is recorded
-// until the host asks again.
-#define PURR_HEARD_TICKS 1024u
 
 // `ring`: at least the ticks it can be ahead of the last confirmed one, plus one.
 void purr_hearing_init(purr_hearing *h, uint32_t ring, purr_event_log *out);

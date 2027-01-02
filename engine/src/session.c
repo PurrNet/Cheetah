@@ -11588,7 +11588,6 @@ static void suppress_guessed_lifecycle(purr_client *c, const uint32_t tick)
         }
         run->run.size = kept;
         run->run.count = count;
-        if (!kept) run->run.first_tick = 0;
     }
 }
 
@@ -14878,6 +14877,7 @@ bool purr_session_update_first(purr_session *s, const double now)
 void purr_session_update(purr_session *s, const double now)
 {
     if (!s->client) return;
+    purr_event_log_waits(&s->heard);
     hear_packets_at_home(s);
     s->client->sharing = s->sharing && !s->server;
     if (s->server) s->server->sharing = s->sharing;

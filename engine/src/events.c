@@ -9,7 +9,14 @@ void purr_event_log_clear(purr_event_log *log)
 {
     log->size = 0;
     log->count = 0;
-    log->first_tick = 0;
+    log->waited = 0;
+}
+
+void purr_event_log_waits(purr_event_log *log)
+{
+    if (!log->count || ++log->waited <= PURR_HEARD_UPDATES) return;
+    purr_event_log_clear(log);
+    log->taken = false;
 }
 
 void purr_event_log_free(purr_event_log *log)
@@ -59,12 +66,6 @@ void purr_event_log_trim(purr_event_log *log, purr_heard *heard, uint32_t size)
     heard->size = size;
 }
 
-// What the log's first event says of when it was sent, once the event is whole.
-static void note_first(purr_event_log *log, const purr_heard *heard)
-{
-    if (log->count == 1u) log->first_tick = heard->tick;
-}
-
 void purr_event_log_copy(purr_event_log *to, const purr_event_log *from, const purr_heard *heard, const uint8_t as)
 {
     if (to->build != from->build) {
@@ -77,7 +78,6 @@ void purr_event_log_copy(purr_event_log *to, const purr_event_log *from, const p
     copy->as = as;
     to->size += size;
     to->count++;
-    note_first(to, copy);
 }
 
 void purr_event_log_add(purr_event_log *to, const purr_event_log *from)
@@ -88,7 +88,6 @@ void purr_event_log_add(purr_event_log *to, const purr_event_log *from)
         to->build = from->build;
     }
     memcpy(room_for(to, from->size), from->bytes, from->size);
-    if (to->count == 0u) to->first_tick = from->first_tick;
     to->size += from->size;
     to->count += from->count;
 }
@@ -146,12 +145,6 @@ purr_event_log *purr_hearing_begin(purr_hearing *h, const uint32_t tick)
 {
     purr_event_log *out = h->out;
     if (!out || !out->taken || !h->ticks) return NULL;
-    // A host that stopped taking them hears nothing more until it asks again
-    if (out->count && tick > out->first_tick && tick - out->first_tick > PURR_HEARD_TICKS) {
-        purr_event_log_clear(out);
-        out->taken = false;
-        return NULL;
-    }
     purr_heard_tick *t = tick_of(h, tick);
     for (uint32_t i = 0; i < t->count; i++) t->marks[i].met = false;
     purr_event_log_clear(&h->fresh);

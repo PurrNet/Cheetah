@@ -40,7 +40,6 @@ PURR_TEST(events_a_tick_run_again_says_nothing_twice)
     sent(run, 2, 0, 0xB, BOTH);
     purr_hearing_end(&h, 5);
     PURR_CHECK(out.count == 2 && count(&out, PURR_HEARD_PREDICTED, 0) == 2);
-    PURR_CHECK(out.first_tick == 5);
     purr_event_log_clear(&out);
 
     run = purr_hearing_begin(&h, 5);
@@ -131,11 +130,26 @@ PURR_TEST(events_nobody_takes_are_not_recorded)
     purr_hearing_skip_to(&h, 4);
     purr_hearing_confirm(&h, 1);
     PURR_CHECK(out.count == 1);
-    PURR_CHECK(purr_hearing_begin(&h, 1 + PURR_HEARD_TICKS) != NULL);
-    purr_hearing_end(&h, 1 + PURR_HEARD_TICKS);
-    PURR_CHECK(purr_hearing_begin(&h, 2 + PURR_HEARD_TICKS) == NULL);
+    // However far the ticks of one update go: a host that takes each update's hears them all
+    PURR_CHECK(purr_hearing_begin(&h, 100000) != NULL);
+    purr_hearing_end(&h, 100000);
+    PURR_CHECK(out.count == 1 && out.taken);
+    for (uint32_t i = 0; i < PURR_HEARD_UPDATES; i++) purr_event_log_waits(&out);
+    PURR_CHECK(out.count == 1 && purr_hearing_begin(&h, 100001) != NULL);
+    purr_hearing_end(&h, 100001);
+    purr_event_log_waits(&out); // One more: nobody takes them
     PURR_CHECK(out.count == 0 && !out.taken);
-    PURR_CHECK(purr_hearing_begin(&h, 3 + PURR_HEARD_TICKS) == NULL);
+    PURR_CHECK(purr_hearing_begin(&h, 100002) == NULL);
+    // ...until it's asked for again, and one that takes them as they come never waits
+    out.taken = true;
+    for (uint32_t i = 0; i < 3u * PURR_HEARD_UPDATES; i++) {
+        purr_event_log_waits(&out);
+        PURR_REQUIRE((run = purr_hearing_begin(&h, 100003 + i)) != NULL);
+        sent(run, 1, 0, 0xA, BOTH);
+        purr_hearing_end(&h, 100003 + i);
+        PURR_CHECK(out.count == 1);
+        purr_event_log_clear(&out);
+    }
     purr_hearing_free(&h);
     purr_event_log_free(&out);
 }
