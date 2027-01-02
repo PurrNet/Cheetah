@@ -19,7 +19,8 @@ typedef struct finder {
     address_set fine;  // The expressions that are on the list
     address_set alone; // The calls that are all that runs in their statement
     address_set shut;  // The names of a local list that are in a block which may change it, or keep it
-    bool waits;        // This code is async: it goes on while other code runs
+    const decl *code;  // The function, handler, system or method the code is of
+    bool waits;        // It's async: it goes on while other code runs
 } finder;
 
 static size_t slot_of(const address_set *in, const void *one)
@@ -216,6 +217,88 @@ static bool runs(const expr *e, const void *whole)
     return true;
 }
 
+// 6. Whether a value of the type is an object, or has one in it
+static bool has_object(const finder *f, const type of)
+{
+    const type t = unwrapped(of);
+    if (!t.decl) return false;
+    if (is_object(f, t)) return true;
+    for (int i = 0; (t.kind == TY_STRUCT || is_component(t)) && i < t.decl->fields.count; i++) if (has_object(f, t.decl->fields.items[i].type)) return true;
+    return false;
+}
+
+static bool is_class(const finder *f, const type t) { return t.kind == TY_STRUCT && is_object(f, t); }
+
+// Whether a local is a variable of its own, and not one more name of a place: a query's row is the entity's
+static bool is_variable(const stmt *s) { return s && !s->ref && !s->ref_at && !s->names_same && !s->lent && !s->out_decl && !s->query; }
+
+// What a foreach goes over, by a path: `c.units`, `c.bags[i].items`, and `items` in a component's or a class's own code
+static bool goes_by_path(const stmt *s)
+{
+    for (const expr *e = s->value; e && !is_component(e->type); e = e->object) if (e->kind == E_DEFAULTED || (e->kind == E_MEMBER && e->property)) return false;
+    return !s->query && !s->ref_at && is_list(s->value->type) && is_path(s->value);
+}
+
+typedef struct leaving {
+    const finder *f;
+    const expr *over; // The path
+    bool through;     // ...which goes through another object
+    bool changes;
+} leaving;
+
+// Whether a change of this local list is of nothing on the path: another name can have what's in the store, `rows = c.rows;`
+static bool is_apart(const leaving *l, const expr *list)
+{
+    if (!is_own(l->f, list)) return false;
+    for (const expr *e = l->over->object; e && !is_component(e->type); e = e->object) if (e->type.decl == list->type.decl) return false;
+    return true;
+}
+
+// Whether what an assignment gives a value to is no list that something has, nothing in one and no object that one is in: a
+// variable, an item of a local's own list, or a number, a text or the like in a component or an object. (Which item a path
+// goes through is worked out before the loop: `c.bags[c.at]` is the same bag when its body changes `c.at`)
+static bool is_beside(const leaving *l, const expr *to)
+{
+    const finder *const f = l->f;
+    if (to->kind == E_NAME && to->bind == BIND_LOCAL) return is_variable(to->local);
+    if (to->kind == E_INDEX && is_apart(l, to->object)) return true;
+    if (has_object(f, to->type)) return false;
+    for (; to->kind == E_MEMBER && !to->property && !is_component(to->type); to = to->object) if (is_component(to->object->type) || is_class(f, to->object->type)) return true;
+    if (to->kind == E_INDEX) return is_apart(l, to->object);
+    if (to->kind != E_NAME) return false;
+    if (to->bind == BIND_LOCAL) return is_variable(to->local);
+    const decl *const of = to->bind == BIND_FIELD ? f->code->owner : NULL;
+    return of && (of->kind == DECL_COMPONENT || of->kind == DECL_SINGLETON || is_class(f, (type){TY_STRUCT, (decl *)of}));
+}
+
+static void leave_in_expr(const expr *e, void *with)
+{
+    leaving *const l = with;
+    for (int i = 0; i < e->args.count; i++) if (changes_arg(e, i) && !e->args.items[i]->out_local) l->changes = true;
+    if (e->kind == E_STEP || e->kind == E_BLOCK || e->kind == E_IS || e->kind == E_SWITCH) return; // (What a step or a block does is a statement in it)
+    if (e->call == CALL_LIST || e->call == CALL_MAP) l->changes |= !only_looks(e) && !((is_named(e) || is_sort(e)) && is_apart(l, e->object));
+    else if (e->call == CALL_WORLD) l->changes |= !pure_look(e);
+    // (A pure function takes nothing to change, and every other object it can come to is a plain value to what said so)
+    else l->changes |= e->method && !e->made ? l->through || !e->method->pure : runs(e, NULL);
+}
+
+static void leave_in_stmt(const stmt *s, void *with)
+{
+    leaving *const l = with;
+    if (s->kind == S_PARALLEL || s->property_set || s->operator_decl || s->ref || (s->kind == S_ASSIGN && !is_beside(l, s->target))) l->changes = true;
+}
+
+// Whether what a foreach does leaves the list that a path leads to as it is, and the path leading to it
+static bool leaves_list(const finder *f, const stmt *s)
+{
+    if (f->waits || !goes_by_path(s)) return false;
+    leaving l = {.f = f, .over = s->value};
+    for (const expr *e = s->value->object; e && !is_component(e->type); e = e->object) l.through |= is_object(f, unwrapped(e->type));
+    l.through |= f->code->owner && is_class(f, (type){TY_STRUCT, f->code->owner}); // (`items` in a class's own code is this object's)
+    each_in_stmt(s->then_stmt, &(each_in){leave_in_expr, leave_in_stmt, &l});
+    return !l.changes;
+}
+
 static void run_over(const expr *e, void *with)
 {
     if (!is_made(e) && !is_component(e->type) && !is_given(with, e) && !is_own(with, e)) store(with, e->type, M_CALL, e->at); // (No other code can change a local's own)
@@ -356,6 +439,7 @@ static void see_stmt(const stmt *s, void *with)
     if (s->kind == S_ASSIGN && is_own(f, s->target)) say_fine(f, s->target);
     if (s->kind == S_RETURN && is_own(f, s->value)) say_fine(f, s->value);
     if (s->kind == S_FOREACH && is_own(f, s->value) && !s->is_mut && !changes_in(s->then_stmt, s->value->local)) say_fine(f, s->value);
+    if (s->kind == S_FOREACH && leaves_list(f, s)) say_fine(f, s->value);
     if (whole && (is_named(whole) || is_sort(whole)) && is_own(f, whole->object)) say_fine(f, whole->object);
 }
 
@@ -368,6 +452,7 @@ static void see(finder *f, const expr *value, const stmt *body)
 
 static void see_code(finder *f, const decl *d, const stmt *body)
 {
+    f->code = d;
     f->waits = d->is_async;
     if (of_objects(f, d)) see(f, NULL, body);
     f->waits = false;

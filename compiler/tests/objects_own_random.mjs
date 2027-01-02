@@ -29,7 +29,10 @@ if (!out || !(first > 0)) throw Error("needs the file to write and a seed: see t
 
 // What may give a list a second name: where the other comes from, and where it goes
 const FROM = ["name", "place", "gives", "either", "back", "copy", "row"], TO = ["var", "set", "field", "add"];
-const WAYS = [...FROM.flatMap(from => TO.map(to => [to, from])), ...["look", "block", "loop", "sort", "call", "touch", "fill", "renew", "bump", "count", "kept", "keep", "each"].map(way => [way])];
+const WAYS = [...FROM.flatMap(from => TO.map(to => [to, from])), ...["look", "block", "loop", "sort", "call", "touch", "fill", "renew", "bump", "count", "kept", "keep"].map(way => [way])];
+// ...and what a loop over what a component has does to that, or calls
+const EACH = ["add", "set", "other", "rows", "touch", "next", "gives", "keep", "put"];
+WAYS.push(...EACH.map(from => ["each", from]));
 
 // Each part of a program is written twice: { p: in Purr, j: in JavaScript }. `#` stands for the program's number. `mood`: it
 // shares nothing (0), does so in this one way (1), or in all (2)
@@ -95,6 +98,7 @@ function make(seed, id, mood, [way, from]) {
         if (r < 13 && x) return rnd(3) ? both(`if (${x.p}.count > 0) ${x.p}[0].v += 3;\n`, `if (${x.j}.count > 0) ${x.j}.at(0).v += 3;\n`) : both(`${x.p}.Clear();\n`, `${x.j}.clear();\n`);
         if (r < 14 && x) { const v = N(int(env)); return both(`if (${x.p}.count > 0) ${x.p}[0] = ${v.p};\n`, `if (${x.j}.count > 0) ${x.j}.set(0, ${v.j});\n`); }
         if (r < 15 && x) { const v = made(env); return both(`${x.p} = ${v.p};\n`, `${x.j} = ${v.j};\n`); }
+        if (r < 17 && f && depth < 2 && rnd(3) === 0) return through(env, depth, false);
         if (r < 17 && any && depth < 2) { // A loop over it, which may change another list; and with luck this one, and then it stops
             const [q, head] = over(any), own = { ...env, has: env.has.filter(v => mood > 1 || v.id !== any.p), makes: null }, body = [];
             const around = own.has.length;
@@ -136,6 +140,26 @@ function make(seed, id, mood, [way, from]) {
         }
         return any && rnd(3) ? set(int(env)) : null;
     }
+    // A loop over what the component has, which leaves that as it is: it changes the locals, their lists and numbers. Or it
+    // changes the list, gives the component another one, or calls what may, and goes on over the one it began with
+    function through(env, depth, far) {
+        const on = pick([both("c.f"), both("c.g"), both("c.rows[0]", "c.rows.at(0)")]), [q, head] = over(on), row = /rows/.test(on.p);
+        const own = { ...env, has: [...env.has], c: false, makes: null }, around = own.has.length, body = [], n = rnd(9), other = list(own);
+        for (let k = rnd(3); k > 0; k--) body.push(stmt(own, depth + 1));
+        body.push(read(own, around));
+        if (other && rnd(2)) body.push(both(`${other.p}.Add(${q});\n`, `${other.j}.add({ ...${q} });\n`));
+        if (rnd(2)) body.push(both(`c.n += ${q}.v;\n`));
+        const fill = [1, 2].map(k => both(`${on.p}.Add(N_# { v = ${n + k} });\n`, `${on.j}.add({ v: ${n + k} });\n`)), set = both(`${on.p} = [${q}];\n`, `${row ? "c.rows.set(0, " : on.j + " = "}new L([{ ...${q} }])${row ? ")" : ""};\n`);
+        const does = {
+            add: both(`${on.p}.Add(${q});\nbreak;\n`, `${on.j}.add({ ...${q} });\nbreak;\n`), set, other: both(`c.g.Add(${q});\n`, `c.g.add({ ...${q} });\n`),
+            rows: both(`c.rows.Insert(0, [N_# { v = ${n} }]);\n`, `c.rows.insert(0, new L([{ v: ${n} }]));\n`), touch: both(`Touch_#(${on.p}, ${n});\nbreak;\n`, `Touch(${on.j}, ${n});\nbreak;\n`),
+            next: env.next ? both("t += Next_#(c);\n", "t += Next(c);\n") : set, gives: env.next ? both("t = (t * 3 + Next_#(c)) % 997;\n", "t = (t * 3 + Next(c)) % 997;\n") : set,
+            keep: other ? both(`Keep_#(c, ${other.p});\n`, `c.g = same(${other.j});\n`) : set, put: other ? both(`c.f = ${other.p};\n`, `c.f = same(${other.j});\n`) : set,
+        };
+        if (far) body.push(does[mood === 1 ? from : pick(EACH)]);
+        const text = k => `${far || n > 4 ? fill.map(one => one[k]).join("") : ""}${head[k]}${k === "p" ? "\n{" : " {"}\nt = (t * 3 + ${q}.v) % 997;\n${body.map(b => b?.[k] ?? "").join("")}}\n`;
+        return row ? both(`if (c.rows.count > 0)\n{\n${text("p")}}\n`, `if (c.rows.count > 0) {\n${text("j")}}\n`) : both(text("p"), text("j"));
+    }
     // ...and then what may have two names is changed by one of them, and by the other
     function changed(env, s, ...of) {
         const all = [...of, list(env), field(env), env.c && both("c.rows[0]", "c.rows.at(0)")].filter(Boolean), p = [s.p], j = [s.j];
@@ -158,7 +182,7 @@ function make(seed, id, mood, [way, from]) {
         if (x && env.c) Object.assign(ways, { kept: both(`FillKept_#(c, out ${x.p}, ${n});\n`, `${x.j} = same(FillKept(c, ${n}));\n`), keep: both(`Keep_#(c, ${x.p});\n`, `c.g = same(${x.j});\n`) });
         if (x && v) ways.set = both(`${x.p} = ${v.p};\n`, `${x.j} = ${v.j};\n`);
         if (f && v) Object.assign(ways, { field: both(`${f.p} = ${v.p};\n`, `${f.j} = ${v.j};\n`), add: both(`c.rows.Add(${v.p});\n`, `c.rows.add(${v.j});\n`) });
-        if (f) { const [q, head] = over(f); ways.each = both(`${head.p} t = (t * 3 + ${q}.v) % 997;\n`, `${head.j} t = (t * 3 + ${q}.v) % 997;\n`); }
+        if (f) ways.each = through(env, 1, true);
         const kind = mood === 1 ? way : pick(Object.keys(ways));
         return ways[kind] && risky(kind) ? ways[kind] : null;
     }
