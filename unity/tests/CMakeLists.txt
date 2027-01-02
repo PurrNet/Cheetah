@@ -197,7 +197,7 @@ foreach(editor IN LISTS PURR_UNITY_EDITORS)
             list(APPEND player_names purr_unity_player_${version}_webgl)
         endif()
         # An Android player is built and its APK looked into, where the installation has Android's platform layer
-        # (purr finds an NDK by ANDROID_NDK_HOME or an Android SDK's, and says so where there is none); an iOS
+        # (with the NDK ANDROID_NDK_HOME names, or else Unity's own); an iOS
         # player's Xcode project is written and looked into. Neither is run: a phone, and a Mac, do that.
         if(EXISTS "${engines}/AndroidPlayer" AND EXISTS "${PURR_TEST_INSTALLATION}/lib/android")
             add_test(NAME purr_unity_player_${version}_android

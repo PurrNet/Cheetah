@@ -27,7 +27,7 @@
 //             an Edge (--browser, PURR_BROWSER, or where they install), served to it headless and muted by the
 //             repository's runner of served web tests (cmake/run_web_served_test.mjs), and compared
 //   android   built, and the game's library is checked to be in the APK for the CPU built (not run here). purr needs
-//             an NDK for it (ANDROID_NDK_HOME, or an Android SDK's) and its installation the Android platform layer
+//             an NDK for it (ANDROID_NDK_HOME's, or else Unity's own) and its installation the Android platform layer
 //   ios       the Xcode project is written, which any system's editor does, and what a Mac then compiles is checked
 //             to be in it: the game's sources as a target of their own with their flags, and its pack (not compiled
 //             or run here: that is Xcode's, on a Mac)
