@@ -19,7 +19,7 @@ public class Yard : SimulatedIdentity
             return;
         wider = false;
         Navigation.SetGround(this, Floor(), radius: widest);
-        Navigation.SetGround(entity, Floor(), 0.4f);
+        Navigation.SetGround(entity, Floor(), 0.4f, 0.35f);
     }
 
     // Nine meters a room, and two for the doorway
