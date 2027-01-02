@@ -105,6 +105,9 @@ typedef struct purr_transport {
     // turns out missing, as after a connection that was lost and made again. What keeps lost datagrams from costing
     // time would only wait in line there, before what's new. NULL where datagrams can be lost.
     bool (*reliable)(void *self, purr_address to);
+    // What was sent so far goes out now, not with the rest of the frame's: a machine whose ticks take long sends its
+    // inputs before it runs them. NULL where nothing waits for the frame's end.
+    void (*flush)(void *self);
 } purr_transport;
 
 static inline bool purr_transport_reliable(const purr_transport *t, const purr_address to)

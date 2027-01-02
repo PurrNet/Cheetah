@@ -42,6 +42,11 @@ namespace PurrNet.Cheetah.Unity
             if (!packetsWritten) return;
             packetsWritten = false;
             if (stepping || embed == IntPtr.Zero) return; // (A step on its way has them until it ends)
+            FlushNetwork();
+        }
+
+        void FlushNetwork()
+        {
             if (networkNow is IPurrNetworkFlushes flushes && !(networkNow is UnityEngine.Object gone && gone == null)) flushes.Flush(this);
         }
 

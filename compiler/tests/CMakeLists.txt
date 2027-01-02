@@ -2785,6 +2785,20 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random loops over lists that their bodies change, or leave as they are, each against one that asks for every item
+    set(random_loops "${CMAKE_CURRENT_BINARY_DIR}/random_loops/game.purr")
+    add_custom_command(OUTPUT "${random_loops}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" "${random_loops}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS foreach_random.mjs VERBATIM)
+    add_custom_target(purrc_random_loops_game DEPENDS "${random_loops}")
+    purr_add_game(purrc_e2e_foreach_random SOURCES "${random_loops}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/foreach_random_test.c")
+    target_include_directories(purrc_e2e_foreach_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_dependencies(purrc_e2e_foreach_random purrc_random_loops_game)
+    add_test(NAME purrc_e2e_foreach_random COMMAND purrc_e2e_foreach_random)
+    add_test(NAME purrc_foreach_once # Most of those whose body leaves the list as it is find its items once
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" --once "${PURRC_PATH}" "${random_loops}"
+            "${CMAKE_CURRENT_BINARY_DIR}/random_loops/once")
     # ...and programs with lists that only a local has, which stay plain, and with each way one can be given a second name
     set(own_objects "${CMAKE_CURRENT_BINARY_DIR}/own_objects/game.purr")
     add_custom_command(OUTPUT "${own_objects}"
@@ -3357,6 +3371,13 @@ add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_h
 purr_e2e_test(objects_index) # A place in an object by an index that makes another, which can move the first
 purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves its `out`s with
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
+purr_e2e_test(objects_hidden_waits) # ...nor what a task that waits keeps of them, and that one a player's machine guessed wrong lets go of its own
+target_compile_definitions(purrc_e2e_objects_hidden_waits PRIVATE PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+purr_add_game(purrc_e2e_objects_hidden_waits_stored OBJECTS_STORED SOURCES e2e/objects_hidden_waits.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_waits_test.c")
+target_include_directories(purrc_e2e_objects_hidden_waits_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_objects_hidden_waits_stored PRIVATE HIDDEN_WAITS_STORED PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+add_test(NAME purrc_e2e_objects_hidden_waits_stored COMMAND purrc_e2e_objects_hidden_waits_stored)
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
 purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game
@@ -3480,7 +3501,7 @@ purr_e2e_test(tasks_flow)
 # where that freed something.
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
     foreach(name tasks tasks_flow task_handles function_tasks task_owner task_told_to_end task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
-            task_for_entity task_query_own intake_fields)
+            objects_hidden_waits task_for_entity task_query_own intake_fields)
         add_test(NAME purrc_e2e_${name}_checked COMMAND purrc_e2e_${name})
         set_tests_properties(purrc_e2e_${name}_checked PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1")
     endforeach()

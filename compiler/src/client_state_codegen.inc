@@ -2517,6 +2517,7 @@ static void gen_client_state(gen *g)
     sb_put(o, "    const uint32_t waits_from = out.size;\n");
     if (waits) sb_put(o, "    purr_client_put_every_wait(&out, w, recipient);\n");
     if (handles) sb_put(o, "    purr_client_noting = NULL;\n    purr_client_put_ended(&out, w, recipient, &noted, NULL);\n    purr_client_handles_free(&noted);\n");
+    if (waits_ask_objects(g, NULL)) sb_put(o, "    purr_client_had_end();\n");
     sb_put(o, "    purr_write_u32(&out, out.size - waits_from);\n");
     if (objects_keyed(prog)) sb_put(o, "    purr_value_by = values_by;\n");
     sb_put(o, "    if (out.overflow) purr_out_of_memory();\n    *size = out.size;\n    return out.data;\n}\n\n");

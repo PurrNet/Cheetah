@@ -11486,7 +11486,17 @@ static bool foreach_in_place(const stmt *s)
     return !s->value->kept && (is_place(s->value) || in_store(s->value) || foreach_got(s));
 }
 
-// `view`: where a list that stays as it is for the whole loop is, found once (purr_list_loop); left as it was for any other
+// Where the items of the list `from` are, found before a loop that leaves it as it is (purr_list_loop)
+static const char *foreach_view(gen *g, const expr *list, const char *from)
+{
+    const char *const name = made_up(g, "lv"), *const ec = elem_ctype(list_elem(list->type.decl));
+    line(g, &g->c, "purr_list_loop %s;", name);
+    line(g, &g->c, "purr_list_loop_find(&%s, %s, sizeof(%s));", name, from, ec);
+    line(g, &g->c, "const %s *const %s_f = (const %s *)(const void *)%s.flat;", ec, name, ec, name);
+    return name;
+}
+
+// `view`: where a list that stays as it is for the whole loop is, found once; left as it was for any other
 static const char *foreach_value(gen *g, const stmt *s, const char **view)
 {
     expr *e = s->value;
@@ -11501,12 +11511,7 @@ static const char *foreach_value(gen *g, const stmt *s, const char **view)
         sb_put(&g->c, ";\n");
         sb through = {0};
         sb_printf(&through, "(*%s)", at);
-        if (view && !s->ref_at && loop_viewed(list_elem(e->type.decl))) {
-            const char *const name = *view = made_up(g, "lv"), *const ec = elem_ctype(list_elem(e->type.decl));
-            line(g, &g->c, "purr_list_loop %s;", name);
-            line(g, &g->c, "purr_list_loop_find(&%s, %s, sizeof(%s));", name, through.data, ec);
-            line(g, &g->c, "const %s *const %s_f = (const %s *)(const void *)%s.flat;", ec, name, ec, name);
-        }
+        if (view && !s->ref_at && loop_viewed(list_elem(e->type.decl))) *view = foreach_view(g, e, through.data);
         return through.data;
     }
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
@@ -11709,6 +11714,15 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
     const expr *src = foreach_in_place(s) ? s->value : NULL;
     if (src && (!is_place(src) || !borrow_followed(g, src))) return false;
     return !borrow_disturbed_stmt(s->then_stmt, src);
+}
+
+// Whether a foreach over a list can find its items once, before its first round: nothing in its body changes the list or
+// what's in it. (A list that no place has is the loop's own, and so is a copy, `units.Copy()`. A task's loop goes on after a wait, in another call)
+static bool foreach_stays(const gen *g, const stmt *s)
+{
+    if (g->task || g->frame || s->ref_at || foreach_got(s) || !loop_viewed(list_elem(s->value->type.decl))) return false;
+    if (!foreach_in_place(s) || s->value->copied) return true;
+    return is_place(s->value) && borrow_followed(g, s->value) && !borrow_disturbed_stmt(s->then_stmt, s->value);
 }
 
 // foreach over an array where it is, as one over a list goes: each round has what's in the array then
@@ -13122,6 +13136,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         g->indent++;
         const char *view = NULL;
         const char *list = foreach_value(g, s, &view);
+        if (!view && foreach_stays(g, s)) view = foreach_view(g, s->value, list);
         const int once_before = g->once.count;
         (void)once_open(g, s, false);
         once_say(g, s, "purr_list_count", foreach_got(s) ? NULL : list);
@@ -13140,7 +13155,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
         const bool copy = type_has_list(s->type) && !borrows;
         if (view) {
-            line(g, o, "const %s %s = purr_list%d_lget(&%s, %s_f, %s.count, %s, %s);", elem_vtype(s->type), local_cname(g, s->name), k, view, view, view, list, index);
+            line(g, o, "%s%s %s = purr_list%d_lget(&%s, %s_f, %s.count, %s, %s);", s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name), k, view, view, view, list, index);
             line(g, o, "(void)%s;", local_cname(g, s->name));
             task_declare_local(g, local_cname(g, s->name), s->type, s);
         } else if (!s->ref_at) { // (Its steps read the list: refs.h)
@@ -13159,6 +13174,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         line(g, o, "}");
         if (done.end_used) line(g, o, "%s:;", done.end);
         once_close(g, once_before, false);
+        if (view) line_directive(g, s->at); // A sanitizer clears the view here: not at the body's last line, where a breakpoint would have two places
         g->indent--;
         line(g, o, "}");
         task_pop(g, mark);

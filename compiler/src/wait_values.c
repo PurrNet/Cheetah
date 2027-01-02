@@ -307,11 +307,13 @@ static value_from of_param(code_ctx *c, const param *p)
     return unknown_value; // A player's input, their ViewTime, Devices
 }
 
-// The name at the root of a place, or NULL for one in the match's own storage a row's component is
+static bool of_object(const expr *e) { return e && e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared; }
+
+// The name at the root of a place, or NULL for one in the match's own storage, as a row's component is and an object
 static const expr *root_of(const expr *e)
 {
     while (e && (e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_DEFAULTED)) {
-        if (e->kind == E_MEMBER && e->type.kind == TY_COMPONENT) return NULL;
+        if (e->kind == E_MEMBER && (e->type.kind == TY_COMPONENT || of_object(e->object))) return NULL;
         e = e->kind == E_DEFAULTED ? e->lhs : e->object;
     }
     return e && e->kind == E_NAME ? e : NULL;
@@ -543,6 +545,27 @@ static value_from ev_call(code_ctx *c, const expr *e)
     return v;
 }
 
+// Whether an object is read straight out of the match's state: whoever may have that place then has all that's in it. Not
+// one that a variable has, or a function gave: every such place can have let go of it, and hidden ones have it since
+static bool read_in_place(const code_ctx *c, const expr *e)
+{
+    for (; e; e = e->object) {
+        if (e->kind == E_NAME) break;
+        if ((e->kind != E_MEMBER && e->kind != E_INDEX) || e->property || e->payload_value) return false;
+        if (e->type.kind == TY_COMPONENT) { // A row's, in code that goes through the rows at once
+            return e->object && e->object->type.decl && e->object->type.decl->query_row && !c->code->is_async;
+        }
+    }
+    if (!e) return false;
+    if (e->bind == BIND_FIELD) { // A component's own, in its method
+        const var *moved = known_var(c->w, this_moved(c->code));
+        return c->plain && !e->stored && c->code->owner && c->code->owner->kind == DECL_COMPONENT && !(moved && moved->not_this);
+    }
+    if (e->bind != BIND_PARAM || !e->param) return false;
+    if (e->type.kind == TY_COMPONENT && c->plain) return names_this(c, e);
+    return (e->type.kind == TY_COMPONENT || e->type.kind == TY_SINGLETON) && !is_variable(c, e->param);
+}
+
 static value_from ev_member(code_ctx *c, const expr *e)
 {
     if (e->payload_value) return c->code->event ? held(c->w, c->code->event) : unknown_value;
@@ -554,7 +577,7 @@ static value_from ev_member(code_ctx *c, const expr *e)
         return public_value;
     }
     value_from v = ev(c, e->object);
-    if (e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) return unknown_value; // Any place can have it
+    if (of_object(e->object) && !read_in_place(c, e->object)) return unknown_value; // Any place can have it
     if (e->type.kind == TY_COMPONENT) v = join(v, of_component(c->w, e->type.decl, false)); // A row's
     return e->property && e->property->get ? result_of_call(c, e->property->get, v) : v;
 }

@@ -71,7 +71,8 @@
 #   purr_godot_physics: a rig of Godot's physics nodes (physics/) as the main scene: a scaled crate, a body of two
 #     spheres a ray finds, bobs on a PinJoint3D and a HingeJoint3D
 #   purr_godot_aim: simulated code's camera rays (aim/): two machines with no window, each pointing at a pixel of its
-#     own, each player's Aimer holding its owner's camera ray on both
+#     own, each player's Aimer holding its owner's camera ray on both. Then a player whose ticks take most of their time
+#     (slow/): its taps are at the host before the frame they're of is over, and in the match
 #   purr_godot_scenes: simulated code's scene changes (scenes/): two machines with no window, the level again and then
 #     the next level, each player's body made again in each fresh copy, the client's hashes the host's.
 #     Then one machine: a level's old nodes are gone before the next one's wake, and a saved match takes a menu's place
@@ -311,7 +312,7 @@ if(PURR_TEST_INSTALLATION)
     add_test(NAME purr_godot_aim
         COMMAND ${purr_godot_run} -DMODE=aim "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/aim" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
-    set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 400 LABELS godot)
+    set_tests_properties(purr_godot_aim PROPERTIES TIMEOUT 600 LABELS godot)
     add_test(NAME purr_godot_attributes
         COMMAND ${purr_godot_run} -DMODE=attributes "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/attributes" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

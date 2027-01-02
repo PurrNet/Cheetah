@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 73
+const EMBED_ABI := 74
 # </embed_api>
 const TEXT_MAX := 32
 

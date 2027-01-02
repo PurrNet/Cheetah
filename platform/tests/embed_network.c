@@ -81,11 +81,13 @@ void Seeded(const int seed)
     seeded = seed;
 }
 
-// What each tick costs, embed_network.purr's Costly
+// What each tick costs the embed, embed_network.purr's Costly, and how many ran
 static uint64_t burn_ns;
+static uint32_t burned;
 
 void Burn(void)
 {
+    burned++;
     if (!burn_ns) return;
     for (const uint64_t until = purr_time_now_ns() + burn_ns; purr_time_now_ns() < until;) {
     }
@@ -233,6 +235,8 @@ static struct {
     const uint8_t *out_last;     // Where the last batch taken was...
     uint32_t out_moved, batches; // ...and how often one was somewhere else
     uint32_t agreed, differed;   // A player's confirmed world against the host's at the same tick
+    bool beside;                 // Frames run on a thread beside the program's
+    bool first;                  // The last frame's first half had inputs to send (purr_embed_frame_first)
     uint8_t batch[1u << 20];
 } bench;
 
@@ -311,9 +315,24 @@ static void step(void)
         const uint32_t took = purr_embed_network_in(bench.e, bench.state.serial, bench.batch, size);
         PURR_CHECK(took == (bench.state.ask == PURR_EMBED_NETWORK_IDLE ? 0u : count));
     }
-    purr_embed_frame(bench.e, 1.0f / 60.0f, &bench.input, 800.0f, 600.0f);
+    const uint32_t ran = burned;
+    if (bench.beside) PURR_CHECK(purr_embed_frame_begin(bench.e, 1.0f / 60.0f, &bench.input, 800.0f, 600.0f));
+    bench.first = purr_embed_frame_first(bench.e, 1.0f / 60.0f, &bench.input, 800.0f, 600.0f);
+    if (bench.beside) {
+        PURR_CHECK(!bench.first && purr_embed_frame_ready(bench.e, true));
+        PURR_CHECK(!purr_embed_frame_first(bench.e, 1.0f / 60.0f, &bench.input, 800.0f, 600.0f));
+    } else {
+        if (bench.first) {
+            const uint32_t sent = carrier.sent;
+            take();
+            PURR_CHECK(carrier.sent > sent && burned == ran); // They go before any tick of the frame
+        }
+        purr_embed_frame(bench.e, 1.0f / 60.0f, &bench.input, 800.0f, 600.0f);
+    }
     take();
     purr_embed_network_of(bench.e, &bench.state);
+    const uint64_t burns = burn_ns; // The ends are another machine's, and quick
+    burn_ns = 0u;
     for (uint32_t i = 0; i < ENDS; i++) {
         purr_client *c = bench.clients[i];
         if (!c) continue;
@@ -339,6 +358,7 @@ static void step(void)
                                             3000, true};
         }
     }
+    burn_ns = burns;
 }
 
 // Frames until `condition`, for `seconds` of them at the most
@@ -729,6 +749,80 @@ PURR_TEST(embed_network_a_slow_machine_delays_its_input)
     purr_server_destroy(bench.server);
     bench.server = NULL;
     purr_loopback_destroy(beside);
+    bench_end();
+}
+
+// Space went down and up again between two frames, as the other program reads it
+static void tap_space(const bool tapped)
+{
+    if (tapped) bench.input.keys_pressed[36 / 8] |= (uint8_t)(1u << 36 % 8);
+    else bench.input.keys_pressed[36 / 8] &= (uint8_t)~(1u << 36 % 8);
+}
+
+// Where a frame's ticks take longer than they last, this machine's inputs are there to send before they run
+// (purr_embed_frame_first). Both halves are one frame: a key that went down is down once, an event is heard once, and the
+// match's clock goes on by the frame's time
+PURR_TEST(embed_network_a_slow_machine_sends_its_inputs_first)
+{
+    char network[] = "--network", bytes[] = "0";
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.02, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    said_nothing_yet();
+    bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
+                                                          .transports = {end_transport(SERVER_END, 0u)}},
+                                      carrier.now);
+    PURR_REQUIRE(bench.server != NULL);
+    purr_embed_travel_keep(bench.e, 5.0f);
+    PURR_CHECK(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "there", 0u));
+    purr_embed_network_of(bench.e, &bench.state);
+    PURR_CHECK(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+    RUN_UNTIL(2.0, status().state == PURR_SESSION_CONNECTED);
+    run(0.5);
+    burn_ns = 40000000u;
+    RUN_UNTIL(3.0, bench.first);
+    PURR_CHECK(bench.first);
+
+    const uint32_t tick = status().predicted_tick + status().delay_ticks;
+    const double began = carrier.now;
+    uint32_t taps = 0, first = 0;
+    for (uint32_t i = 0; i < 48u; i++) {
+        tap_space(i % 4u == 0u);
+        if (i % 16u == 0u) {
+            const Bump bump = {.by = 7};
+            PURR_CHECK(purr_embed_command(bench.e, purr_game_layout.type_count, 0, 0, &bump, sizeof bump));
+        }
+        step();
+        if (i % 4u) continue;
+        taps++;
+        first += bench.first;
+    }
+    tap_space(false);
+    const double ticks = (carrier.now - began) * 60.0, went = (double)(status().predicted_tick + status().delay_ticks - tick);
+    PURR_CHECK(first * 4u >= taps * 3u && went > ticks - 3.0 && went < ticks + 3.0);
+
+    // Beside the program nothing goes first, however long its ticks take (step checks it), nor while the frames show an
+    // earlier tick
+    bench.beside = true;
+    for (uint32_t i = 0; i < 6u; i++) step();
+    bench.beside = false;
+    PURR_CHECK(purr_embed_pause(bench.e, true));
+    for (uint32_t i = 0; i < 6u; i++) {
+        step();
+        PURR_CHECK(!bench.first);
+    }
+    PURR_CHECK(purr_embed_pause(bench.e, false));
+    RUN_UNTIL(1.0, bench.first);
+    PURR_CHECK(bench.first);
+    burn_ns = 0u;
+    run(0.5);
+    const purr_world *host = purr_server_world(bench.server);
+    PURR_CHECK(host->Tally.taps == (int)taps && host->Tally.bumps == 21);
+    uint32_t heard_bumps = 0;
+    PURR_CHECK(said("game: bumped 7\n"));
+    for (const char *at = heard; (at = strstr(at, "game: bumped 7\n")) != NULL; at++) heard_bumps++;
+    PURR_CHECK(heard_bumps == 3u);
+    PURR_CHECK(status().state == PURR_SESSION_CONNECTED && status().world_resends == 0u && status().resyncs == 0u);
     bench_end();
 }
 

@@ -305,6 +305,8 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
 #define ROLLBACK_FRAMES 1.0    // Frames (the time between its updates) one rollback may take, and never less than the budget
 #define LOAD_SECONDS 1.0       // Over how long what running ticks again costs an update is averaged
 #define EASE_MOST 0.075        // The longest half-life an error views ease out has, in seconds (purr_client_ease_seconds)
+#define LONG_TICKS 1.5         // Ticks' time that a client's ticks take a frame, on the whole, for it to send its inputs before them (inputs_first)
+#define LONG_SECONDS 0.5       // ...over about this long
 #define LEAD_SECONDS 0.5       // How long the most a client was ahead of what's confirmed counts for what a rollback would run again
 #define ROOM_SHARE 0.9         // The share of what it may take that a rollback, and the whole, must stay within for the delay to come back
 #define ROOM_SECONDS 0.5       // How long a predicting client has to have had that room before it takes a tick of input delay back
@@ -8383,6 +8385,10 @@ struct purr_client {
     void *taken_world;
     uint8_t *taken_bytes;
     uint32_t taken_size;
+    double ticks_took, ticks_mean; // Seconds its ticks took in this moment's updates, and a moment's on the whole (inputs_first)
+    bool sampled_first; // Whether this update sampled its inputs before it ran ticks
+    uint32_t sampled_last; // ...and up to where it had as the update began
+    bool begun;         // The update for `now` got to where its ticks run already (purr_session_update_first)
     double tick_cost;      // Seconds one of its predicted ticks takes, a moving mean (purr_client_desc.now_ns)
     // What running ticks again costs, measured as it happens (note_tick_cost):
     // the first tick of a rollback, which has to find or make what C keeps
@@ -9582,6 +9588,7 @@ static void note_early(purr_client *c, const uint32_t server_tick, int32_t wait)
     if (server_tick - 1u >= c->stood_from && server_tick - 1u < c->stood_to) return;
     const int32_t tick = (int32_t)(WAITS / (double)c->tick_rate + 0.5);
     const bool sampled = c->input_tick[(server_tick - 1u) % c->w.inputs] == server_tick - 1u;
+    if (c->catching_up && !sampled) return; // It was left out, as it couldn't be in time (skip_old_inputs)
     if (wait < 0) {
         const int32_t last = ++c->early_missed > 3u ? tick : tick / 4;
         wait = sampled && wait < -tick ? wait + tick - last : -last - 1;
@@ -11377,8 +11384,8 @@ static void skip_old_inputs(purr_client *c)
 //
 // What it had predicted goes. No input is sampled for a tick that can't be in time: its clock keeps its inputs `lead` ticks
 // early, so the first that can is that far before the clock's, and never one the server said it ran. From there its inputs go
-// by its clock, so the server has them in time while it catches up; what the server says of their wait meanwhile doesn't
-// count (keep_early).
+// by its clock, so the server has them in time while it catches up; what the server says of their wait meanwhile only
+// counts where its ticks take long (inputs_first).
 static void fall_behind(purr_client *c)
 {
     anew_drop(c);
@@ -12208,18 +12215,14 @@ static void mirror_play(purr_client *c)
     early_settled(c, due_in);
 }
 
-// A late consensus admission must apply the first live frame before any
-// views or normal live sampling, even when playing with input delay.
-static void play_through(purr_client *c, const uint32_t minimum)
+static void send_client(purr_client *c, uint32_t fresh);
+static void consensus_send_inputs(purr_client *c);
+static void consensus_leave_out(purr_client *c);
+
+// A moment begins: what its ticks may take of it, and whether it's behind what the server ran
+static void begin_moment(purr_client *c)
 {
-    if (c->mirror) {
-        mirror_play(c);
-        return;
-    }
-    if (settled_finish(c)) return;
     catch_up_room(c);
-    const uint32_t sampled_before = c->sampled;
-    const bool had_samples = sampled_before > c->sampled_from;
     // The server has run ticks past the last this machine sampled an input
     // for, by more than it runs in an update: it's behind
     if (!c->catching_up && !c->need_snapshot && !c->receiving && c->heard_tick > c->sampled
@@ -12235,6 +12238,86 @@ static void play_through(purr_client *c, const uint32_t minimum)
         if (!room || due_input(c) > (int64_t)c->sampled + c->desc.lead + (int64_t)ticks_in(EARLY_FRAME, c->tick_rate))
             skip_old_inputs(c);
     }
+}
+
+// Samples inputs up to where the clock is, as far as their ring goes. `sampled_before` is up to where it had as the update
+// began, and `had_samples` whether any were sampled since it last left some out
+static void sample_due(purr_client *c, const uint32_t sampled_before, const bool had_samples)
+{
+    const int64_t due_in = due_input(c);
+    const uint32_t past = sampled_past(c);
+    // Even a short frame can owe several ticks when keep_early moves
+    // the clock. Once the server reaches the next unsampled tick, use
+    // the catch-up estimate before consuming a fresh press. Earlier
+    // samples are already behind the server in this case.
+    // The last server tick can itself be a one-way trip
+    // old. After a missed frame use the clock's estimate in that case.
+    const bool paused = c->desc.lead_frame
+        && c->took_before * c->tick_rate > 2.0 && c->desc.sample && c->game->set_input;
+    // Fixed-lead callers can deliberately advance their sample clock in batches.
+    // Only a frame-paced guest can infer missed input slots from elapsed time.
+    if (c->desc.lead_frame && !c->consensus && c->desc.lead && (c->sampled <= c->heard_tick || paused) && c->took_before > 0.0) {
+        skip_old_inputs(c);
+        // The ticks this machine stood still for say nothing of how early its inputs have to be. A machine whose every
+        // frame is that long didn't stand still: it has to hear how late it is
+        if (paused && c->took_before > 2.0 * c->took_prior) {
+            c->stood_from = sampled_before;
+            c->stood_to = c->sampled;
+        }
+        // After a gap the host may have run its reported next tick
+        // while the report was in flight. If catching up landed exactly
+        // there, leave fresh input pending for the following tick.
+        // Require an actual sample between deferrals so consistently
+        // slow polling cannot keep skipping every input.
+        if (paused && had_samples && sampled_before < c->heard_tick && c->sampled == c->heard_tick
+            && (int64_t)c->sampled < due_in && c->sampled - past < c->w.prediction)
+            skip_inputs(c, c->sampled + 1u);
+    }
+    skip_inputs(c, c->heard_tick);
+    hold_input(c, due_in);
+    for (uint32_t n = 0; (int64_t)c->sampled < due_in && (c->sampled < past || c->sampled - past < c->w.prediction) && n < 16u; n++) {
+        sample_input(c);
+    }
+    early_settled(c, due_in);
+}
+
+// Whether its ticks take so long that what it sends after them comes late
+static bool runs_long(const purr_client *c)
+{
+    return !c->mirror && c->ticks_mean * (double)c->tick_rate >= LONG_TICKS;
+}
+
+// Inputs are sampled for the time it was as the frame began, and go out once its ticks have run. Where those take
+// more than a tick's time, its inputs are late by as much: a machine that's always behind would play on without being heard.
+// So there they're sampled and sent first. While it's behind it still keeps them early, by the ones it samples alone
+// (note_early): its clock may have been a little late when it fell behind.
+static void inputs_first(purr_client *c)
+{
+    if (!runs_long(c) || settled_finish(c)) return;
+    const uint32_t fresh = c->sampled_last = c->sampled;
+    const bool had_samples = fresh > c->sampled_from;
+    begin_moment(c);
+    if (c->catching_up) keep_early(c);
+    if (c->consensus) consensus_leave_out(c);
+    sample_due(c, fresh, had_samples);
+    c->sampled_first = true;
+    if (c->consensus) consensus_send_inputs(c);
+    else send_client(c, fresh);
+    if (c->desc.transport.flush) c->desc.transport.flush(c->desc.transport.self);
+}
+
+// A late consensus admission must apply the first live frame before any
+// views or normal live sampling, even when playing with input delay.
+static void play_through(purr_client *c, const uint32_t minimum)
+{
+    if (c->mirror) {
+        mirror_play(c);
+        return;
+    }
+    if (settled_finish(c)) return;
+    const uint32_t sampled_before = c->sampled;
+    const bool had_samples = sampled_before > c->sampled_from;
+    begin_moment(c);
 
     // Ticks the server confirmed. One that went as predicted is already in its
     // snapshot, which only needs its hash checked. One that didn't runs on the
@@ -12422,7 +12505,9 @@ static void play_through(purr_client *c, const uint32_t minimum)
     // Input delay can leave the world behind inputs already sampled. A
     // shorter pause then misses few inputs but leaves more confirmed work
     // than this frame may run: finish that work before making predictions.
-    if (!c->catching_up && out_of_room && c->heard_tick > c->sampled) fall_behind(c);
+    // (Inputs sampled before its ticks ran don't say it kept up)
+    const uint32_t reached_before = c->sampled_first ? c->sampled_last : c->sampled;
+    if (!c->catching_up && out_of_room && c->heard_tick > reached_before) fall_behind(c);
     // Level with the server once it has run every tick the server said it
     // ran, or the next one's time hasn't come: from there it predicts
     if (!c->need_snapshot && !c->receiving && (c->verified >= c->heard_tick || waits)) {
@@ -12464,45 +12549,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
         keep_early(c);
     }
 
-    // Inputs up to where the clock is, as far as their ring goes; then, if it
-    // predicts and isn't behind, the ticks up to its delay short of them, no
-    // further than its clock is
-    const int64_t due_in = due_input(c);
-    const uint32_t past = sampled_past(c);
-    // Even a short frame can owe several ticks when keep_early moves
-    // the clock. Once the server reaches the next unsampled tick, use
-    // the catch-up estimate before consuming a fresh press. Earlier
-    // samples are already behind the server in this case.
-    // The last server tick can itself be a one-way trip
-    // old. After a missed frame use the clock's estimate in that case.
-    const bool paused = c->desc.lead_frame
-        && c->took_before * c->tick_rate > 2.0 && c->desc.sample && c->game->set_input;
-    // Fixed-lead callers can deliberately advance their sample clock in batches.
-    // Only a frame-paced guest can infer missed input slots from elapsed time.
-    if (c->desc.lead_frame && !c->consensus && c->desc.lead && (c->sampled <= c->heard_tick || paused) && c->took_before > 0.0) {
-        skip_old_inputs(c);
-        // The ticks this machine stood still for say nothing of how early its inputs have to be. A machine whose every
-        // frame is that long didn't stand still: it has to hear how late it is
-        if (paused && c->took_before > 2.0 * c->took_prior) {
-            c->stood_from = sampled_before;
-            c->stood_to = c->sampled;
-        }
-        // After a gap the host may have run its reported next tick
-        // while the report was in flight. If catching up landed exactly
-        // there, leave fresh input pending for the following tick.
-        // Require an actual sample between deferrals so consistently
-        // slow polling cannot keep skipping every input.
-        if (paused && had_samples && sampled_before < c->heard_tick && c->sampled == c->heard_tick
-            && (int64_t)c->sampled < due_in && c->sampled - past < c->w.prediction)
-            skip_inputs(c, c->sampled + 1u);
-    }
-    skip_inputs(c, c->heard_tick);
-    hold_input(c, due_in);
-    for (uint32_t n = 0; (int64_t)c->sampled < due_in && (c->sampled < past || c->sampled - past < c->w.prediction) && n < 16u; n++) {
-        sample_input(c);
-    }
-    early_settled(c, due_in);
+    if (!c->sampled_first) sample_due(c, sampled_before, had_samples);
     if (c->catching_up) return;
+    // If it predicts and isn't behind, the ticks up to its delay short of its inputs, no further than its clock is
+    const int64_t due_in = due_input(c);
     const uint32_t reached = (int64_t)c->sampled < due_in ? c->sampled : due_in > 0 ? (uint32_t)due_in : 0u;
     const uint32_t short_of = reached > c->delay ? reached - c->delay : 0u;
     const uint32_t target = short_of > c->ahead ? short_of : c->ahead, before = c->ahead;
@@ -12514,9 +12564,18 @@ static void play_through(purr_client *c, const uint32_t minimum)
     anew_go_on(c, c->ahead - before);
 }
 
+// Plays, and adds up how long that takes: it says whether the next update's inputs go first (runs_long)
+static void play_timed(purr_client *c, const uint32_t minimum)
+{
+    const uint64_t began = c->desc.now_ns ? c->desc.now_ns() : 0u;
+    play_through(c, minimum);
+    c->sampled_first = false;
+    if (c->desc.now_ns) c->ticks_took += (double)(c->desc.now_ns() - began) * 1e-9;
+}
+
 static void play(purr_client *c)
 {
-    play_through(c, 0);
+    play_timed(c, 0);
 }
 
 // Its input delay (purr_prediction): how many ticks short of the ones it has inputs for it runs.
@@ -13313,8 +13372,10 @@ static void watch_server(purr_client *c)
     if (s->over) go_offline(c, PURR_DISCONNECT_ENDED);
 }
 
-static void run_client(purr_client *c, const double now)
+// An update up to where its ticks run: what came, and its inputs where those go first. False where it's over by then
+static bool begin_client(purr_client *c, const double now)
 {
+    c->sampled_first = false;
     if (c->loaded && now > c->now) advance_verified_view(c, now - c->now);
     // A clock with time to lose (keep_early) loses a share of what passed
     c->early_frames[c->early_frame_count++ % EARLY_FRAMES] = now;
@@ -13325,20 +13386,25 @@ static void run_client(purr_client *c, const double now)
         c->clock_slow -= lose;
     }
     c->last_heard += purr_stood_still(c->now, now);
+    if (now != c->now) {
+        const double since = now > c->now ? now - c->now : 0.0;
+        c->ticks_mean += (c->ticks_took - c->ticks_mean) * (since / (since + LONG_SECONDS));
+        c->ticks_took = 0.0;
+    }
     c->now = now;
     c->updates++;
-    if (c->state == PURR_SESSION_OFFLINE) return;
+    if (c->state == PURR_SESSION_OFFLINE) return false;
     if (c->watches) {
         watch_server(c);
-        return;
+        return false;
     }
     if (c->consensus) {
         consensus_update(c);
         if (c->state == PURR_SESSION_CONNECTED && !c->consensus->finished) report_prepared(c);
-        return;
+        return false;
     }
     client_receive(c);
-    if (c->state == PURR_SESSION_OFFLINE) return;
+    if (c->state == PURR_SESSION_OFFLINE) return false;
     c->reliable = c->far_reliable && purr_transport_reliable(&c->desc.transport, c->desc.server);
     if (c->receiving && c->snapshot_kind == SEND_HASHES && c->chunks_had == c->chunk_count) answer_hashes(c);
     if (c->receiving && c->snapshot_kind == SEND_CLIENT_HASHES && c->chunks_had == c->chunk_count) answer_client_hashes(c);
@@ -13350,21 +13416,30 @@ static void run_client(purr_client *c, const double now)
     if (!watched && now - c->last_heard > patience) {
         say_unanswered(c, patience);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
-        return;
+        return false;
     }
     // A server says goodbye in every update once this player has the match's last tick, and is gone soon after: where all
     // of those were lost, its silence says it
     if (c->loaded && now - c->last_heard > ENDING_WAIT && finished_at(c, c->verified)) {
         go_offline(c, PURR_DISCONNECT_ENDED);
-        return;
+        return false;
     }
     // Nothing came after the server's welcome: it let go of this player before it wrote back, as of one whose game stood
     // still loading its level, and answers nothing but another hello
     if (c->welcomed && !c->loaded && !c->chunks_had && now - c->last_heard > HELLO_TIMEOUT) c->welcomed = false;
     if (!c->welcomed) {
         if (now - c->last_hello >= HELLO_EVERY) send_hello(c);
-        return;
+        return false;
     }
+    if (c->loaded) inputs_first(c);
+    return true;
+}
+
+static void run_client(purr_client *c, const double now)
+{
+    const bool begun = c->begun && now == c->now && c->state != PURR_SESSION_OFFLINE;
+    c->begun = false;
+    if (!begun && !begin_client(c, now)) return;
     const uint32_t fresh = c->sampled;
     if (c->loaded) play(c);
     if (c->loaded) settle_verified_view(c);
@@ -14719,6 +14794,11 @@ void purr_session_away(purr_session *s)
     if (s->client && s->client->consensus) s->client->consensus->away = true;
 }
 
+bool purr_session_room_over(const purr_session *s)
+{
+    return s->client && s->client->consensus && s->client->consensus->sealed;
+}
+
 void purr_session_room_lost(purr_session *s, const char *why)
 {
     if (s->client && s->client->consensus) {
@@ -14763,6 +14843,22 @@ static void hear_packets_at_home(purr_session *s)
         if (c) c->packets = NULL;
     }
     s->client->packets = &s->packets;
+}
+
+bool purr_session_inputs_first(const purr_session *s)
+{
+    return s->client && !s->server && !s->shard_client && !s->client->consensus && s->client->loaded && runs_long(s->client);
+}
+
+bool purr_session_update_first(purr_session *s, const double now)
+{
+    if (!purr_session_inputs_first(s)) return false;
+    purr_client *c = s->client;
+    hear_packets_at_home(s);
+    c->sharing = s->sharing;
+    journal_client(s);
+    c->begun = begin_client(c, now - s->paused);
+    return c->begun && c->sampled_first;
 }
 
 void purr_session_update(purr_session *s, const double now)

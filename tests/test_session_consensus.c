@@ -532,6 +532,75 @@ PURR_TEST(consensus_session_checks_digest_and_presents_tick_600_with_or_without_
     room_full_match(true, true);
 }
 
+static double room_at, room_takes; // The machine's clock, and the seconds each tick takes of it
+
+static void room_long_tick(void *world, const purr_jobs *jobs)
+{
+    room_tick(world, jobs);
+    room_at += room_takes;
+}
+
+static uint64_t room_long_clock(void) { return (uint64_t)(room_at * 1e9); }
+
+// (It gives up on inputs that would come too late, so there are ticks it sends none of)
+static void room_long_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    if (*(const uint8_t *)data != 0x10) room_send(self, to, data, size);
+}
+
+// A machine too slow for its match still has seconds of it to run when the room is done, which says nothing after its seal
+PURR_TEST(consensus_session_plays_out_a_match_its_room_ended)
+{
+    purr_game game = room_game;
+    game.tick = room_long_tick;
+    game.tick_events = NULL;
+    game.hears_match_events = false;
+    game.uses_finish = false;
+    game.ended = NULL;
+    room_link link = {.sample = 0, .limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = room_sample, .user = &link, .now_ns = room_long_clock});
+    purr_session_join_consensus(link.s, (purr_transport){.self = &link, .send = room_long_send, .receive = room_receive,
+                                                         .close = room_close}, purr_loopback_address(1), NULL, 0);
+    room_at = room_takes = 0.0;
+    purr_session_update(link.s, 0);
+    room_welcome(&link, 2, 0);
+    static room_record rows[600];
+    uint8_t seal[33] = {0x83};
+    purr_sha256 digest;
+    purr_sha256_init(&digest);
+    for (uint32_t t = 0; t < 600; t++) {
+        purr_writer w = {rows[t].bytes, sizeof rows[t].bytes, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, t);
+        purr_write_u8(&w, t ? 0 : 2);
+        if (!t) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        purr_write_bytes(&w, (const uint8_t[]){0, 1, 0, 1, 0, 0}, 6);
+        rows[t].size = w.size;
+        purr_sha256_add(&digest, rows[t].bytes + 1, w.size - 1);
+    }
+    purr_sha256_end(&digest, seal + 1);
+    room_takes = 2.5 / 60.0;
+    link.batch = rows;
+    uint32_t closed = 0;
+    double sealed = 0.0;
+    for (double now = 0.25; now < 120.0 && !link.closes; now = room_at > now + 1.0 / 60.0 ? room_at : now + 1.0 / 60.0) {
+        const uint32_t due = now < 10.25 ? (uint32_t)((now - 0.25) * 60.0) : 600u;
+        link.queued += due - closed;
+        closed = due;
+        if (closed == 600u && !link.queued && !link.size && sealed == 0.0) {
+            link.packet = seal;
+            link.size = sizeof seal;
+            sealed = now;
+        }
+        room_at = now;
+        purr_session_update(link.s, now);
+    }
+    PURR_CHECK(link.reports == 600u && link.hash == room_hash(&(room_world){.seed = 87, .tick = 600, .active = 3}));
+    PURR_CHECK(room_at - sealed > 6.0 && purr_session_status_of(link.s).client.reason == PURR_DISCONNECT_ENDED);
+    purr_session_destroy(link.s);
+    room_takes = 0.0;
+}
+
 PURR_TEST(consensus_session_checks_repeated_samples_without_a_world_input_reader)
 {
     purr_game game = room_game;

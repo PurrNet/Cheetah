@@ -1573,6 +1573,9 @@ bool purr_session_host_lost(purr_session *s);
 // _FAILED and `why` ("" for a sentence of the session's own), each with a
 // sentence.
 void purr_session_room_lost(purr_session *s, const char *why);
+// Whether this machine has all of its Consensus room's match, which is over there. A slow one can have seconds of it left to
+// run, and then it doesn't matter that the room's link went.
+bool purr_session_room_over(const purr_session *s);
 // Leaves the match this machine is in, if any: the game hears Disconnected with PURR_DISCONNECT_LEFT. A player in a
 // consensus room tells the relay so, as purr_session_destroy and a purr_session_fail with _LEFT also do: a room this
 // leaves empty, with nobody's connection lost, closes at once and its name can be used again, where one a lost
@@ -1593,6 +1596,11 @@ void purr_session_fail_message(purr_session *s, purr_disconnect_reason reason, c
 // server, a long gap since the last update is a pause (a breakpoint, a
 // browser that froze the page): the match goes on from where it stopped.
 void purr_session_update(purr_session *s, double now);
+// The first half of an update, for a host that sends what the session wrote itself, after its updates: what came, and this
+// machine's inputs. True where those were written, and have to go out now: the ticks that purr_session_update runs next, for
+// the same `now`, take long. Every other update is done whole, as purr_session_inputs_first is false.
+bool purr_session_update_first(purr_session *s, double now);
+bool purr_session_inputs_first(const purr_session *s);
 bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t size);
 // The types of packets this machine hears from now on, in this match and those after it, and who is told of each: none
 // with a `count` of 0. False past PURR_PACKET_TYPES, and then nothing changes. With none, nothing is sent or kept for it.

@@ -1227,6 +1227,16 @@ static void room_send(void *self, const purr_address to, const void *data, const
     if (m[0] == 0x19u) r->left = true;
 }
 
+// The inputs go out now, not at the frame's end. Where everything goes in order, what was sent before them goes too.
+static void room_flush(void *self)
+{
+    lay_room *r = of(self);
+    if (!r || r->failed || r->stage < WELCOME) return;
+    say_inputs(r);
+    if (!r->loose) flush_batch(r);
+    (void)lay_socket_state(r->socket); // On its way at once
+}
+
 static uint32_t room_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
     lay_room *r = of(self);
@@ -1354,7 +1364,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);
     *out = (purr_transport){.self = (void *)(uintptr_t)r->number, .send = room_send, .receive = room_receive,
-                            .close = room_close};
+                            .close = room_close, .flush = room_flush};
     *relay = relay_address;
     // (Unity's scenes are some 20 bytes each)
     bool fits = want->opening_bytes <= sizeof r->opening;

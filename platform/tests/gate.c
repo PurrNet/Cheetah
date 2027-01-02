@@ -507,6 +507,28 @@ PURR_TEST(gate_a_host_of_matches_starts_none_for_a_player_it_denies)
     finish();
 }
 
+static uint32_t flushed;
+
+static void count_flush(void *self)
+{
+    (void)self;
+    flushed++;
+}
+
+PURR_TEST(gate_and_a_host_of_matches_have_the_link_send_now)
+{
+    begin((purr_net_conditions){0});
+    purr_transport link = purr_loopback_endpoint(net, 2);
+    link.flush = count_flush;
+    joiner *a = &joiners[0];
+    a->gate = purr_gate_create(link, false, purr_loopback_address(1), now);
+    request_match(a, 5);
+    const purr_transport match = purr_hosting_client_transport(a->admission);
+    match.flush(match.self); // Through the match's own, the gate's and then the link's
+    PURR_CHECK(flushed == 1);
+    finish();
+}
+
 // A player who leaves while its program still makes the proof, and a host who does while its own checks one: what comes
 // of it is late, and goes nowhere
 PURR_TEST(gate_an_answer_that_comes_after_the_match_was_left_goes_nowhere)
