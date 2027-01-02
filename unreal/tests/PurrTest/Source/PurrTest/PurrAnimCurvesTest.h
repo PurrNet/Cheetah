@@ -85,6 +85,19 @@ struct FHumEnd : public FMatchEvent
 	GENERATED_BODY()
 };
 
+/** Said by the states of its machine. */
+USTRUCT(BlueprintType)
+struct FJabbed : public FMatchEvent
+{
+	GENERATED_BODY()
+};
+
+USTRUCT(BlueprintType)
+struct FStoodUp : public FMatchEvent
+{
+	GENERATED_BODY()
+};
+
 /** Reads its animations' curves each tick, and hears their Notify States. */
 UCLASS()
 class ACurver : public ASimulatedActor
@@ -106,6 +119,7 @@ public:
 	UPROPERTY() TArray<float> Grip;
 	UPROPERTY() TArray<float> Twist;
 	UPROPERTY() TArray<FString> Heard;
+	UPROPERTY() TArray<FString> Went;
 
 	/** On for some ticks and off for some, each Part at others. */
 	static bool IsOn(int32 Step, int32 Part, int32 Every) { return Step > 10 && (Step / Every * 7919 + Part * 104729) % 97 > 55; }
@@ -142,6 +156,8 @@ public:
 	ON(WhirlEnd) void Whirled() { Heard.Add(FString::Printf(TEXT("%d Whirl ends"), Steps)); }
 	ON(HumBegin) void Hums(const FHumBegin& Its) { Heard.Add(FString::Printf(TEXT("%d Hum begins with %.1f"), Steps, Its.Power)); }
 	ON(HumEnd) void Hummed() { Heard.Add(FString::Printf(TEXT("%d Hum ends"), Steps)); }
+	ON(Jabbed) void Jabs() { Went.Add(FString::Printf(TEXT("%d Jabbed"), Steps)); }
+	ON(StoodUp) void StandsUp() { Went.Add(FString::Printf(TEXT("%d StoodUp"), Steps)); }
 };
 
 USTRUCT(BlueprintType)

@@ -99,7 +99,7 @@ namespace
 		}
 	};
 
-	enum class EDrawn { Alone, Layered, Number, Variable, Bool, Differences, Cached, Two, Poses };
+	enum class EDrawn { Alone, Layered, Number, Variable, Bool, Differences, Cached, Two, Poses, Inside, Anew, Deep };
 
 	struct FKind
 	{
@@ -124,10 +124,13 @@ namespace
 		{ TEXT("a cached pose"), EDrawn::Cached },
 		{ TEXT("two layers"), EDrawn::Two },
 		{ TEXT("Blend Poses"), EDrawn::Poses },
+		{ TEXT("states in a state"), EDrawn::Inside },
+		{ TEXT("states in a state that's reset"), EDrawn::Anew },
+		{ TEXT("states in Blend Poses in a state"), EDrawn::Deep },
 	};
 
-	// Stands, strolls and jabs, which may be cut short
-	UAnimGraphNode_StateMachine* Moving(FAnimDrawing& Draw, const FMoves& Of)
+	// Stands, strolls and jabs, which may be cut short. bActive: it jabs only where the machine isn't on its way out
+	UAnimGraphNode_StateMachine* Moving(FAnimDrawing& Draw, const FMoves& Of, bool bActive = false)
 	{
 		UEdGraph* Whole = Draw.Graph;
 		UAnimGraphNode_StateMachine* Machine = nullptr;
@@ -136,11 +139,17 @@ namespace
 		UAnimStateNode* Strolls = Draw.State(States, TEXT("Stroll"), Of.Stroll, true);
 		UAnimStateNode* Jabs = Draw.State(States, TEXT("Jab"), Of.Jab, false);
 		States->EntryNode->Pins[0]->MakeLinkTo(Stands->GetInputPin());
+		Stands->StateLeft.NotifyName = TEXT("StoodUp");
+		Jabs->StateEntered.NotifyName = TEXT("Jabbed");
 		const auto When = [&Draw](const TCHAR* Bool) { return [&Draw, Bool] { return Draw.Get(Bool); }; };
 		Draw.Way(States, Stands, Strolls, 0.2f, [&Draw] { return Draw.Compares(TEXT("Pace"), TEXT("Greater_DoubleDouble"), TEXT("1")); });
 		Draw.Way(States, Strolls, Stands, 0.3f, [&Draw] { return Draw.Compares(TEXT("Pace"), TEXT("LessEqual_DoubleDouble"), TEXT("1")); });
-		Draw.Way(States, Stands, Jabs, 0.1f, When(TEXT("Jabs")), TEXT("Jabs"));
-		Draw.Way(States, Strolls, Jabs, 0.1f, When(TEXT("Jabs")), TEXT("Jabs"));
+		const FBoolProperty* Active = FindFProperty<FBoolProperty>(UAnimStateTransitionNode::StaticClass(), TEXT("bOnlyEvaluateWhenActive")); // (Unreal's since 5.8)
+		for (UAnimStateNode* From : { Stands, Strolls })
+		{
+			UAnimStateTransitionNode* Its = Draw.Way(States, From, Jabs, 0.1f, When(TEXT("Jabs")), TEXT("Jabs"));
+			if (Active) Active->SetPropertyValue_InContainer(Its, bActive);
+		}
 		Draw.Way(States, Jabs, Stands, 0.05f, When(TEXT("Cancels")), TEXT("Cancels"));
 		Draw.Way(States, Jabs, Stands, 0.2f, nullptr);
 		Draw.Graph = Whole;
@@ -169,9 +178,20 @@ namespace
 		for (const TCHAR* Bool : { TEXT("Jabs"), TEXT("Cancels"), TEXT("Waves") }) FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, Bool, FDrawing::Type(S::PC_Boolean));
 		Draw.Compile();
 		UEdGraph* Whole = Draw.Graph;
-		UAnimGraphNode_StateMachine* Moves = Moving(Draw, Of);
+		const bool bInside = Kind.Is == EDrawn::Inside || Kind.Is == EDrawn::Anew || Kind.Is == EDrawn::Deep;
+		UAnimGraphNode_StateMachine* Moves = bInside ? nullptr : Moving(Draw, Of);
 		const auto Wave = [&] { return Draw.Plays(Of.Wave, true); };
 		const auto Raise = [&](UEdGraphNode* To, const TCHAR* Pin) { Draw.Wire(Draw.Get(TEXT("Raise")), TEXT("Raise"), To, Pin); };
+		const auto Poses = [&](UEdGraphNode* Other)
+		{
+			UEdGraphNode* Made = Draw.Add<UAnimGraphNode_BlendListByBool>([](UAnimGraphNode_BlendListByBool*) {});
+			Draw.Wire(Wave(), TEXT("Pose"), Made, TEXT("BlendPose_0"));
+			Draw.Wire(Other, TEXT("Pose"), Made, TEXT("BlendPose_1"));
+			Draw.Wire(Draw.Get(TEXT("Waves")), TEXT("Waves"), Made, TEXT("bActiveValue"));
+			Draw.Say(Made, TEXT("BlendTime_0"), TEXT("0.2"));
+			Draw.Say(Made, TEXT("BlendTime_1"), TEXT("0.3"));
+			return Made;
+		};
 		UEdGraphNode* Out = Moves;
 		switch (Kind.Is)
 		{
@@ -241,13 +261,42 @@ namespace
 			Draw.Say(Out, TEXT("BlendWeights_1"), TEXT("0.5"));
 			break;
 		case EDrawn::Poses:
-			Out = Draw.Add<UAnimGraphNode_BlendListByBool>([](UAnimGraphNode_BlendListByBool*) {});
-			Draw.Wire(Wave(), TEXT("Pose"), Out, TEXT("BlendPose_0"));
-			Draw.Wire(Draw.Plays(Of.Stand, true), TEXT("Pose"), Out, TEXT("BlendPose_1")); // (a state machine in one that fades out changes no state in the match)
-			Draw.Wire(Draw.Get(TEXT("Waves")), TEXT("Waves"), Out, TEXT("bActiveValue"));
-			Draw.Say(Out, TEXT("BlendTime_0"), TEXT("0.2"));
-			Draw.Say(Out, TEXT("BlendTime_1"), TEXT("0.3"));
+			Out = Poses(Moves);
 			break;
+		case EDrawn::Inside: // Machines go on in states that fade out
+		case EDrawn::Anew:
+		case EDrawn::Deep:
+		{
+			UAnimGraphNode_StateMachine* Goes = nullptr;
+			UAnimationStateMachineGraph* States = Draw.Machine(TEXT("Goes"), Goes);
+			const bool bDeep = Kind.Is == EDrawn::Deep;
+			UAnimStateNode* Main = Draw.State(States, TEXT("Main"), [&]() -> UEdGraphNode*
+			{
+				UAnimGraphNode_StateMachine* Its = Moving(Draw, Of, Kind.Is == EDrawn::Anew);
+				return bDeep ? Poses(Its) : Its;
+			});
+			UAnimStateNode* Other = Draw.State(States, TEXT("Other"), bDeep ? Of.Nod : Of.Wave, true);
+			Main->bAlwaysResetOnEntry = Kind.Is == EDrawn::Anew;
+			States->EntryNode->Pins[0]->MakeLinkTo(Main->GetInputPin());
+			if (bDeep)
+			{
+				Draw.Way(States, Main, Other, 0.4f, [&] { return Draw.Compares(TEXT("Raise"), TEXT("Greater_DoubleDouble"), TEXT("0.32")); });
+				Draw.Way(States, Other, Main, 0.5f, [&] { return Draw.Compares(TEXT("Raise"), TEXT("LessEqual_DoubleDouble"), TEXT("0.32")); });
+			}
+			else // Longer than the variable stays, so most are cut short
+			{
+				Draw.Way(States, Main, Other, 0.4f, [&] { return Draw.Get(TEXT("Waves")); }, TEXT("Waves"));
+				Draw.Way(States, Other, Main, 0.5f, [&]
+				{
+					UEdGraphNode* Not = Draw.Call(UKismetMathLibrary::StaticClass(), TEXT("Not_PreBool"));
+					Draw.Wire(Draw.Get(TEXT("Waves")), TEXT("Waves"), Not, TEXT("A"));
+					return Not;
+				});
+			}
+			Draw.Graph = Whole;
+			Out = Goes;
+			break;
+		}
 		}
 		Draw.Gives(Whole, Out);
 		Draw.Compile();
@@ -271,7 +320,7 @@ namespace
 		Mesh->SetSkeletalMeshAsset(On);
 		Mesh->SetAnimInstanceClass(Class);
 		Mesh->RegisterComponent();
-		TArray<FString> Said;
+		TArray<FString> Said, Went;
 		USaysItLasts::Said = &Said;
 		USaysItLasts::Of = Mesh;
 		const TArray<float>* const Is[] = { &Its->Reach, &Its->Fist, &Its->Lean, &Its->Grip, &Its->Twist };
@@ -289,6 +338,11 @@ namespace
 			Set(Runs, TEXT("Raise"), ACurver::RaiseAt(Step));
 			Mesh->TickAnimation(1 / 60.0f, false);
 			Mesh->RefreshBoneTransforms();
+			for (const FAnimNotifyEventReference& One : Runs->NotifyQueue.AnimNotifies)
+			{
+				const FAnimNotifyEvent* Event = One.GetNotify();
+				if (Event && (Event->NotifyName == TEXT("Jabbed") || Event->NotifyName == TEXT("StoodUp"))) Went.Add(FString::Printf(TEXT("%d %s"), Step, *Event->NotifyName.ToString()));
+			}
 			Mesh->ConditionallyDispatchQueuedAnimEvents();
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Curves); i++)
 			{
@@ -319,6 +373,9 @@ namespace
 			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the match: %s\nUnreal: %s"), *From(Its->Heard), *From(Said));
 		}
 		Check(Said.Num() > 10 && Same == Said.Num() && Same == Its->Heard.Num(), *FString::Printf(TEXT("and hears its Notify States begin and end when Unreal does, through %s"), Name));
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %d states entered and left, of %d"), Its->Went.Num(), Went.Num());
+		if (Went != Its->Went) UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the match: %s\nUnreal: %s"), *FString::Join(Its->Went, TEXT(", ")), *FString::Join(Went, TEXT(", ")));
+		Check(Went.Num() > 5 && Went == Its->Went, *FString::Printf(TEXT("and its states say they're entered and left when Unreal's do, through %s"), Name));
 		Other->Destroy();
 	}
 
