@@ -872,7 +872,7 @@ static bool physics_hears(const node *n, const unsigned touches)
 // Transforms or gives them a parent, or a body is under one that goes another way (body_carried), its "partsMovedSource"
 // where a collider may go on its body or be sized (unity_moved.inc), its "partsOffsetSource" where code sets such a one's
 // Offset, its "partsSizedSource" where code sets one's own size, and its "boneSource" where a body is on an animated bone
-// (body_at_bone). A game with none has the glue it always had, byte for byte
+// (body_at_bone), which BODIES_ON_BONES tells the others. A game with none has the glue it always had, byte for byte
 static char *parts_glue(const project *p, const unity_glue *g, char *glue)
 {
     if (!g->package) return glue;
@@ -889,8 +889,8 @@ static char *parts_glue(const project *p, const unity_glue *g, char *glue)
     const char *bone = (three ? p->bone_bodies_3d : strcmp(lower, "box2d") == 0 && p->bone_bodies_2d) ? g->bone : NULL;
     if (!hears && !switched && !moved && !parts_moved && !bone) return glue;
     text t = {0};
-    putf(&t, "%s%s%s%s%s%s%s%s", glue, hears ? hears : "", switched ? switched : "", moved ? moved : "", parts_moved ? parts_moved : "",
-         parts_moved && offset ? offset : "", own_size ? own_size : "", bone ? bone : "");
+    putf(&t, "%s%s%s%s%s%s%s%s%s", bone ? "#define BODIES_ON_BONES\n" : "", glue, hears ? hears : "", switched ? switched : "",
+         moved ? moved : "", parts_moved ? parts_moved : "", parts_moved && offset ? offset : "", own_size ? own_size : "", bone ? bone : "");
     free(glue);
     return t.s;
 }
