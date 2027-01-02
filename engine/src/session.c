@@ -448,6 +448,9 @@ static windows windows_for(const uint32_t rate)
     return (windows){prediction, prediction + 8u, history};
 }
 
+// The most worlds a client keeps: with confirmed ticks still to be run or shown, its predicted ones go on past `prediction`
+static uint32_t worlds_most(const windows w) { return w.prediction * 2u + 4u; }
+
 // How many ticks a client goes on guessing another player's input by their
 // last one (purr_client_desc.guess_seconds), at the match's tick rate.
 static uint32_t guess_ticks(const double seconds, const uint32_t rate)
@@ -9245,7 +9248,7 @@ static bool client_windows(purr_client *c, const uint32_t tick_rate)
     }
     for (uint32_t i = 0; i < c->w.inputs; i++) c->input_tick[i] = UINT32_MAX;
     // A tick it remembers is one it ran and hasn't had confirmed: as many as it has snapshots at most
-    if (c->desc.events) purr_hearing_init(&c->hearing, c->w.prediction + 2u, c->desc.events);
+    if (c->desc.events) purr_hearing_init(&c->hearing, worlds_most(c->w), c->desc.events);
     return true;
 }
 
@@ -10364,7 +10367,7 @@ static bool room_ahead(purr_client *c)
     const uint32_t shown = (uint32_t)c->verified_view;
     const uint32_t oldest = shown > c->first_tick ? shown - 1u : c->first_tick;
     if (c->ahead + 1u - oldest < c->ring) return true;
-    const uint32_t most = c->w.prediction * 2u + 4u;
+    const uint32_t most = worlds_most(c->w);
     if (c->ring >= most) return false;
     preserve_view_before_grow(c, oldest);
     const uint32_t ring = c->ring * 2u > most ? most : c->ring * 2u;

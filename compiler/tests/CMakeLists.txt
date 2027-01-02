@@ -3110,6 +3110,7 @@ purr_e2e_test(local_fields WARNINGS "'box' is 'mut' but never written")
 purr_e2e_test(local_fields_plain) # ...whose match is the same without them
 purr_e2e_test(local_fields_net) # ...and what a client's wrong predictions do to them, on a network
 purr_e2e_test(local_events) # Local handlers of the match's events: heard once, whatever a client predicted
+purr_e2e_test(events_catching_up) # ...and on a machine with seconds of confirmed ticks to run, which guesses others wrong
 purr_e2e_test(start_events) # ...and of what the start sent, on the machine that ran it
 purr_e2e_test(shown_command_hazard)
 purr_e2e_test(shown_events) # A shown line's event ([Shown]): heard once, whatever a correction does to what it is handed
