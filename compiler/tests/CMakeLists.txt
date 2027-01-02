@@ -3388,6 +3388,16 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
 endif()
+# ...and that spawn prefabs, whose entities' objects their rows make
+purr_add_game(purrc_e2e_objects_spawn_threads OBJECTS_STORED SOURCES e2e/objects_spawn_threads.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_spawn_threads_test.c")
+target_include_directories(purrc_e2e_objects_spawn_threads PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_spawn_threads COMMAND purrc_e2e_objects_spawn_threads)
+purr_test_parallel_work(purrc_e2e_objects_spawn_threads 100000u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_objects_spawn_threads PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_objects_spawn_threads PRIVATE PURR_OBJECTS_THREADS=1)
+endif()
 purr_e2e_test(objects_put) # An object put in place of an element, of a variable's list or the match's
 purr_e2e_test(objects_rows) # What a row makes, kept, let go of, and carried out of the system
 # A view's loop on threads, which reads fields that have another object than the tick before
