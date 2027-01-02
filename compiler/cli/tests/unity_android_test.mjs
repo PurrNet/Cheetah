@@ -206,13 +206,32 @@ try {
     put(platform("x86_64"), "!<arch>\n");
     linked();
 
+    // An SDK's own NDK, its newest: up to r25 clang's runtime is in lib64/, under another name for its version
+    const sdk = join(root, "sdk");
+    for (const [release, clang] of [["23.2.8568313", "lib64/clang/12.0.9"], ["28.1.13356709", "lib/clang/19"]]) {
+        const its = join(sdk, "ndk", release, "toolchains", "llvm", "prebuilt", host);
+        for (const [, arch] of abis) {
+            put(join(its, "sysroot", "usr", "lib", `${arch}-linux-android`, "29", "libc.so"), "fixture");
+            put(join(its, clang, "lib", "linux", `libclang_rt.builtins-${arch}-android.a`), "fixture");
+        }
+        const found = await run(["unity", game, "--android", "-o", join(root, release)], { ANDROID_NDK_HOME: undefined, ANDROID_HOME: sdk });
+        assert.equal(found.code, 0, `${release}:\n${found.said}`);
+        const links = linked().filter(link => link.includes("-shared"));
+        assert.equal(links.length, abis.length, `${release}:\n${found.said}`);
+        for (const [index, [, arch]] of abis.entries()) {
+            const whole = links[index].join("\n");
+            assert(links[index].some(item => item.startsWith("--sysroot=") && same(item.slice(10), join(its, "sysroot"))), `${release}: its sysroot:\n${whole}`);
+            assert(same(links[index].at(-1), join(its, clang, "lib", "linux", `libclang_rt.builtins-${arch}-android.a`)), `${release}: its runtime:\n${whole}`);
+        }
+    }
+
     // No NDK on the machine, and nobody to ask: purr says what it needs and how to let it download that, and
     // downloads nothing. ANDROID_NDK_HOME names a folder with no NDK; the home folders have no SDK
     const none = await run(["unity", game, "--android", "-o", join(root, "none")],
         { ANDROID_NDK_HOME: empty, LOCALAPPDATA: empty, HOME: empty });
     assert.equal(none.code, 1, none.said);
     assert.match(none.said, /purr: ANDROID_NDK_HOME doesn't hold an NDK that builds for Android 10 \(r21 or newer\)/, none.said);
-    assert.match(none.said, /purr: building for Unity's Android player needs Google's Android NDK/, none.said);
+    assert.match(none.said, /purr: building for Android needs Google's Android NDK/, none.said);
     assert.match(none.said, /= note: to accept the license, set PURR_ACCEPT_ANDROID_LICENSE=1/, none.said);
     assert.doesNotMatch(none.said, /Downloading/, none.said);
     assert(!existsSync(join(installation, "android")), "nothing is fetched into the installation");

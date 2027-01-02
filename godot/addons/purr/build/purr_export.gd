@@ -28,10 +28,11 @@ const MAC_TARGET := "Contents/Resources/purr"
 const BUNDLED := "res://.purr-export"
 ## Filename of the generated WebAssembly + purr.js runtime placed beside the exported .html
 const WEB_SCRIPT := "purr-game.js"
-## The library a failed export is told to bring, which is never there (_fail)
+## The library a failed export is told to bring, or the template of an Android one, which is never there (_fail)
 const NO_MATCH := "this export has no match, see the Purr error above"
-## The folder a failed Android export is told its Gradle project is in (_refuse_android)
-const REFUSED_OUT := "res://.godot/purr-export/refused"
+## An Android preset's option: purr may download Google's NDK where the machine has none, which is to accept its license
+const ACCEPT_LICENSE := "cheetah/accept_android_license"
+const LICENSE_NOTE := "to accept the license, turn on Cheetah > Accept Android License in the preset's options and export again. Or install the NDK from Android Studio's SDK Manager"
 ## Info.plist fragment added to iOS exports for LAN/local peer networking
 const IOS_PLIST := "<key>NSLocalNetworkUsageDescription</key>\n<string>Local network access for multiplayer matches.</string>\n"
 
@@ -49,6 +50,7 @@ var _authenticator := ""   # The project's, until it's seen going in
 var _built := ""           # Where purr built this export's game, for Consensus rooms to take it (_register)
 var _replay := {}          # ...and what makes the file its matches are watched with (PurrBuild.replay_source)
 var _refused := false      # Whether this Android export is failing (_refuse_android)
+var _brings: Array[Callable] = []   # Adds each file and library of this export, once Godot takes files (_export_file)
 ## The editor's (plugin.gd), called before the export builds the game and once it's over
 var before := Callable()
 var after := Callable()
@@ -63,6 +65,12 @@ func _supports_platform(platform: EditorExportPlatform) -> bool:
 	return platform.get_os_name() == "Android"
 
 
+func _get_export_options(platform: EditorExportPlatform) -> Array[Dictionary]:
+	if platform.get_os_name() != "Android":
+		return []
+	return [{"option": {"name": ACCEPT_LICENSE, "type": TYPE_BOOL}, "default_value": false, "update_visibility": true}]
+
+
 # A match reaches its server, its room's relay and the other players over the network, which an Android app may only with
 # this permission, off in a new preset. Godot adds it by itself to what it runs on a connected phone, so a game would
 # play there and open no room once exported.
@@ -71,7 +79,9 @@ func _get_export_options_overrides(platform: EditorExportPlatform) -> Dictionary
 		return {}
 	var options := {"permissions/internet": true}
 	if _refused:
-		options.merge({"custom_template/debug": NO_MATCH, "custom_template/release": NO_MATCH, "gradle_build/gradle_build_directory": REFUSED_OUT})
+		# The last two for an export that is by Gradle all the same, as another plugin says
+		options.merge({"custom_template/debug": NO_MATCH, "custom_template/release": NO_MATCH, "gradle_build/use_gradle_build": false,
+			"gradle_build/gradle_build_directory": "res://.godot/purr-export".path_join(NO_MATCH), "gradle_build/android_source_template": NO_MATCH})
 	return options
 
 
@@ -85,17 +95,19 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	_ios_sources_dir = ""
 	_built = ""
 	_replay = {}
+	_brings.clear()
 	_authenticator = PurrServerAuth.script_asked()
 	if PurrServerAuth.in_csharp():
 		# Without it the game would ask nobody who they are, and a preset that picks what it exports doesn't know it
-		add_file(PurrAuthentication.CSHARP, FileAccess.get_file_as_bytes(PurrAuthentication.CSHARP), false)
+		_bring_file(PurrAuthentication.CSHARP, FileAccess.get_file_as_bytes(PurrAuthentication.CSHARP))
 	var addon := PurrRunner.Telemetry.ADDON
-	add_file(addon, FileAccess.get_file_as_bytes(addon), false)   # Its version
+	_bring_file(addon, FileAccess.get_file_as_bytes(addon))   # Its version
 	var refused := refusal(features)
 	if refused != "":
 		_fail(refused)
 		return
-	var staged := stage_for(features, _is_debug)
+	var preset := get_export_preset()
+	var staged := stage_for(features, _is_debug, preset != null and preset.get(ACCEPT_LICENSE) == true)
 	if staged.error != "":
 		_fail(staged.error)
 		return
@@ -109,7 +121,7 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 		"android":
 			for item in staged.get("shared_objects", []):
 				var so: Dictionary = item
-				add_shared_object(str(so.path), so.tags as PackedStringArray, str(so.target))
+				_bring_library(str(so.path), so.tags as PackedStringArray, str(so.target))
 			_add_bundled_files(staged.get("bundled_files", {}))
 		"ios":
 			_add_bundled_files(staged.get("bundled_files", {}))
@@ -125,13 +137,23 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 			var windows := _export_platform == "windows"
 			for file in _beside(staged.folder):
 				if not windows or file.get_extension() == "dll":
-					add_shared_object(staged.folder.path_join(file), PackedStringArray(), MAC_TARGET if _export_platform == "macos" else TARGET)
+					_bring_library(staged.folder.path_join(file), PackedStringArray(), MAC_TARGET if _export_platform == "macos" else TARGET)
 			if windows:
 				var wrong := _apart(staged.folder)
 				if wrong != "":
 					_fail(wrong)
 					return
-				add_shared_object(ProjectSettings.globalize_path(WINDOWS_DATA), PackedStringArray(), "")
+				_bring_library(ProjectSettings.globalize_path(WINDOWS_DATA), PackedStringArray(), "")
+
+
+# What the export brings is added as Godot takes the first of its files, not as the export begins: Godot clears a
+# plugin's only there, so those of an export that ended before it would be in the editor's next one too, whatever it's for
+func _bring_library(path: String, tags: PackedStringArray, target: String) -> void:
+	_brings.append(add_shared_object.bind(path, tags, target))
+
+
+func _bring_file(path: String, bytes: PackedByteArray) -> void:
+	_brings.append(add_file.bind(path, bytes, false))
 
 
 # The scenes and Resources code may load by a path that the preset leaves out. Godot sees no scene that holds them
@@ -204,30 +226,30 @@ func _fail(why: String) -> void:
 	if platform != null and platform.has_method("add_message"):
 		platform.call("add_message", 3, "Purr", why.trim_prefix("Purr: "))   # Godot writes the category before it; EditorExportPlatform.EXPORT_MESSAGE_ERROR
 	_export_platform = ""
-	add_shared_object(ProjectSettings.globalize_path("res://.godot/purr-export").path_join(NO_MATCH), PackedStringArray(), TARGET)
 	if platform is EditorExportPlatform and platform.get_os_name() == "Android":
 		_refuse_android(true)
+	else:
+		_bring_library(ProjectSettings.globalize_path("res://.godot/purr-export").path_join(NO_MATCH), PackedStringArray(), TARGET)
 
 
-# Godot 4.5 and later forget that an Android app's library wasn't there, and leave an APK with no match as done. What
-# they still fail for is what the app is made from: the template APK, or the Gradle project and the Godot it says it's
-# of. So while the export fails, both are told to be ones that say why, over the preset's own, which stay as they are.
+# Godot 4.5 and later forget that an Android app's library wasn't there, and leave an app with no match as done. What
+# they still fail for is the template APK it's made from. So while the export fails, it's told to be one that says why,
+# and not to be by Gradle, over the preset's own options, which stay as they are.
 func _refuse_android(refused: bool) -> void:
 	_refused = refused
-	if refused:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(REFUSED_OUT))
-		var version := FileAccess.open(REFUSED_OUT.path_join(".build_version"), FileAccess.WRITE)
-		if version:
-			version.store_line(NO_MATCH)
-	# Godot asks for the overrides again when this option is set, here to what it is
+	# Godot asks for the overrides again when this option is set, here to what it is (its update_visibility)
 	var preset := get_export_preset()
-	preset.set("gradle_build/use_gradle_build", preset.get("gradle_build/use_gradle_build"))
+	preset.set(ACCEPT_LICENSE, preset.get(ACCEPT_LICENSE))
 
 
 func _export_end() -> void:
 	if _refused:
 		_refuse_android(false)
-		_authenticator = ""   # It ended before its files were looked at
+	if not _brings.is_empty():   # It ended before its files were looked at
+		_brings.clear()
+		_authenticator = ""
+		_built = ""
+		_export_platform = ""
 	if _authenticator != "":
 		push_error("Purr: the authenticator %s isn't in this export, so no one can join its matches. In the preset's Resources tab, export all resources or select it." % _authenticator)
 	_authenticator = ""
@@ -314,6 +336,9 @@ static func runners(property: StringName, otherwise: Variant) -> Variant:
 
 # The editor's side of the addon (the build, the lowering, this) extends editor classes an export doesn't have
 func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
+	for bring in _brings:
+		bring.call()
+	_brings.clear()
 	if path == "res://addons/purr/runtime/dev_console.gd" and not _dev:
 		skip()
 		return
@@ -330,7 +355,7 @@ func _add_bundled_files(files: Dictionary) -> void:
 		if bytes.is_empty() and not FileAccess.file_exists(src_path):
 			push_error("Purr: can't read %s for the export." % src_path)
 			continue
-		add_file(BUNDLED.path_join(str(rel_name)), bytes, false)
+		_bring_file(BUNDLED.path_join(str(rel_name)), bytes)
 
 
 ## Target export platform inferred from Godot's export feature tags:
@@ -404,15 +429,16 @@ static func stage() -> Dictionary:
 	return _stage_desktop(PurrTargets.here())
 
 
-## Builds and stages the export's game for `features` (desktop, Android, iOS, or Web).
-static func stage_for(features: PackedStringArray, dev := false) -> Dictionary:
+## Builds and stages the export's game for `features` (desktop, Android, iOS, or Web). `licensed`: an Android preset's
+## ACCEPT_LICENSE
+static func stage_for(features: PackedStringArray, dev := false, licensed := false) -> Dictionary:
 	var plat := platform_of(features)
 	var refused := refusal(features)
 	if refused != "":
 		return {"platform": plat, "folder": "", "error": refused}
 	match plat:
 		"android":
-			return _stage_android(features, dev)
+			return _stage_android(features, dev, licensed)
 		"ios":
 			return _stage_ios(dev)
 		"web":
@@ -448,9 +474,9 @@ static func _stage_desktop(system: String, dev := false) -> Dictionary:
 	return {"folder": staged, "built": out, "replay": replay, "bundled_files": {"godot.json": godot_json}, "error": ""}
 
 
-static func _stage_android(features: PackedStringArray, dev := false) -> Dictionary:
+static func _stage_android(features: PackedStringArray, dev: bool, licensed: bool) -> Dictionary:
 	var abis := android_abis(features)
-	var built := _run_target_build("--android", ANDROID_OUT, dev)
+	var built := _run_target_build("--android", ANDROID_OUT, dev, "", _android_variables(licensed))
 	if built.error != "":
 		return {"platform": "android", "folder": "", "abis": abis, "shared_objects": [], "bundled_files": {}, "error": built.error}
 	var out := str(built.out)
@@ -472,6 +498,22 @@ static func _stage_android(features: PackedStringArray, dev := false) -> Diction
 	if bundled.error != "":
 		return {"platform": "android", "folder": "", "abis": abis, "shared_objects": [], "bundled_files": {}, "error": bundled.error}
 	return {"platform": "android", "folder": out, "built": out, "replay": built.replay, "abis": abis, "shared_objects": shared_objects, "bundled_files": bundled.files, "error": ""}
+
+
+# What an Android build's purr is told in its environment: that Google's license is accepted, and where Godot's Android
+# SDK is, which may have the NDK
+static func _android_variables(licensed: bool) -> Dictionary:
+	var variables := {}
+	if licensed:
+		variables["PURR_ACCEPT_ANDROID_LICENSE"] = "1"
+	const SDK := "export/android/android_sdk_path"
+	if Engine.is_editor_hint() and EditorInterface.get_editor_settings().has_setting(SDK):
+		var sdk := str(EditorInterface.get_editor_settings().get_setting(SDK))
+		for name: String in ["ANDROID_HOME", "ANDROID_SDK_ROOT"]:
+			if sdk != "" and OS.get_environment(name) == "":
+				variables[name] = sdk
+				break
+	return variables
 
 
 static func _stage_ios(dev := false) -> Dictionary:
@@ -529,8 +571,8 @@ static func _stage_web(dev := false) -> Dictionary:
 
 
 # Lowers the project once and invokes `purr unity <src> -o <out> --release <target_flag>`, with --staged where
-# it says what a player ships
-static func _run_target_build(target_flag: String, out_res: String, dev := false, staged := "") -> Dictionary:
+# it says what a player ships. `variables`: what its environment has meanwhile
+static func _run_target_build(target_flag: String, out_res: String, dev := false, staged := "", variables := {}) -> Dictionary:
 	var build := PurrBuild.new()
 	build.waits = true
 	var plan := build.prepare(true, true)
@@ -545,7 +587,16 @@ static func _run_target_build(target_flag: String, out_res: String, dev := false
 	if staged != "":
 		args.append_array(["--staged", staged])
 	args.append_array(build.shared.project_args())
+	var had := {}
+	for name: String in variables:
+		had[name] = OS.get_environment(name)
+		OS.set_environment(name, variables[name])
 	var res := PurrBuild.invoke_purr(str(plan.purr_path), args)
+	for name: String in had:
+		if had[name] == "":
+			OS.unset_environment(name)
+		else:
+			OS.set_environment(name, had[name])
 	if not build.finish(res, plan.lower, args):
 		return {"out": "", "error": _build_error(build)}
 	return {"out": out, "replay": build.replay_source(dev), "error": ""}
@@ -571,6 +622,8 @@ static func _collect_bundled(out: String) -> Dictionary:
 static func _build_error(build: PurrBuild) -> String:
 	var lines := PackedStringArray()
 	for d in build.diagnostics:
+		# purr's own says to set the variable
+		d.notes = d.notes.map(func(note: String) -> String: return LICENSE_NOTE if "PURR_ACCEPT_ANDROID_LICENSE" in note else note)
 		lines.append(PurrDock.line_of(d))
 	return "Purr: the game failed to build, so the export doesn't include it:\n" + "\n".join(lines)
 
