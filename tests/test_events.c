@@ -253,3 +253,38 @@ PURR_TEST(events_rows_go_where_an_event_that_reads_them_goes)
     purr_hearing_free(&h);
     purr_event_log_free(&out);
 }
+
+static void journaled(purr_event_log *out, const uint32_t tick, const uint8_t as, const uint16_t event,
+                      const uint32_t rows)
+{
+    if (event == PURR_HEARD_ROWS) recorded(out, 0, rows, BOTH);
+    else sent(out, event, 0, event, BOTH | PURR_HEARD_READS_ROWS);
+    purr_heard *last = NULL;
+    for (uint32_t at = 0; at < out->size; at += last->size) last = (purr_heard *)(void *)(out->bytes + at);
+    last->tick = tick;
+    last->as = as;
+}
+
+// A server's journal has what a tick says as predicted and as confirmed by turns
+PURR_TEST(events_rows_are_found_where_predicted_and_confirmed_take_turns)
+{
+    purr_event_log out = {.taken = true};
+    uint32_t at = 0;
+    for (uint32_t tick = 5; tick < 7; tick++) {
+        journaled(&out, tick, PURR_HEARD_VERIFIED, 1, 0);
+        journaled(&out, tick, PURR_HEARD_PREDICTED, 2, 0);
+        journaled(&out, tick, PURR_HEARD_VERIFIED, 3, 0);
+        journaled(&out, tick, PURR_HEARD_PREDICTED, PURR_HEARD_ROWS, tick);
+        if (tick == 5) journaled(&out, tick, PURR_HEARD_VERIFIED, PURR_HEARD_ROWS, 2);
+    }
+    uint32_t seen = 0;
+    for (const purr_heard *heard; (heard = purr_event_log_next(&out, &at));) {
+        if (heard->event == PURR_HEARD_ROWS) continue;
+        const purr_heard *rows = purr_event_log_rows(&out, at, heard, 0);
+        const uint32_t count = heard->as == PURR_HEARD_PREDICTED ? heard->tick : heard->tick == 5 ? 2u : 0u;
+        PURR_CHECK(purr_heard_row_count(rows, 8) == count && (rows != NULL) == (count != 0u));
+        seen++;
+    }
+    PURR_CHECK(seen == 6);
+    purr_event_log_free(&out);
+}

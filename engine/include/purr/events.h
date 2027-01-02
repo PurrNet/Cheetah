@@ -122,14 +122,16 @@ static inline const purr_heard *purr_event_log_next(const purr_event_log *log, u
 void purr_event_log_trim(purr_event_log *log, purr_heard *heard, uint32_t size);
 
 // The rows numbered `rows` that the tick of `heard` recorded for its handlers,
-// or NULL: the first after it in the log, which are its run's, as a tick's
-// rows come after its events. `at` is where `heard` ends.
+// or NULL: the first after it in the log for the same handlers, which are its
+// run's, as a tick's rows come after its events. Those heard as predicted and
+// those heard as confirmed may take turns (a server's journal). `at` is where
+// `heard` ends.
 static inline const purr_heard *purr_event_log_rows(const purr_event_log *log, uint32_t at, const purr_heard *heard,
                                                     const uint64_t rows)
 {
     for (const purr_heard *next; (next = purr_event_log_next(log, &at));) {
-        if (next->tick != heard->tick || next->as != heard->as) return NULL; // Another run's from here on
-        if (next->event == PURR_HEARD_ROWS && next->handlers == rows) return next;
+        if (next->tick != heard->tick) return NULL; // Another run's from here on
+        if (next->event == PURR_HEARD_ROWS && next->handlers == rows && next->as == heard->as) return next;
     }
     return NULL;
 }
