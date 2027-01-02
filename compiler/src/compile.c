@@ -396,10 +396,11 @@ bool tracked_prelude_wanted(const char *const *texts, const size_t *lens, const 
 
 // TrackedTransform, in a game that names it and declares none of its own: where something tracked in the real world is
 // (a headset, a hand) and how it's turned. An input sends it in steps (purr/tracked.h), and a guess of another player's
-// follows it on. Purr's own words in the game's text, as the player's camera is
+// follows it on. One that a match keeps is eased after a wrong guess, as [Position] and [Rotation] fields are.
+// Purr's own words in the game's text, as the player's camera is
 const char *tracked_prelude(size_t *len)
 {
-    static const char text[] = "struct TrackedTransform { float3 position; quaternion rotation = quaternion.identity; }\n";
+    static const char text[] = "struct TrackedTransform { [Position] float3 position; [Rotation] quaternion rotation = quaternion.identity; }\n";
     *len = sizeof text - 1;
     return text;
 }

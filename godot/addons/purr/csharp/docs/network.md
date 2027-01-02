@@ -126,6 +126,10 @@ public partial class JoinMenu : Control
 **`Session.ConnectToAsync(address)`** is the same for an address, and `Session.OpenAsync(7777)` for a port. A match on a
 port can be open without a room code: `result.Room` is empty then, and `result.Message` says why.
 
+**From a menu scene** ([A menu before the match](scenes.md#a-menu-before-the-match)), a call that works changes to the
+level and frees the menu. Check `IsInstanceValid(this)` after `await` before you write in the menu, and show the room code
+in the level, from `Session.Room`.
+
 ### Show who is in the match
 
 A plain script, such as a menu's, isn't simulated, so it can't hear the match's events. `Session` tells it when someone comes

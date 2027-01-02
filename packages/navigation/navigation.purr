@@ -1786,12 +1786,8 @@ component Ground
 // Gives an object the ground that's walked on it, from the next tick on: it's where the object is, turns with it, and goes
 // with it. Its scale moves it and doesn't size it, as a baked one's. One with no triangles takes away what it had. `radius` and
 // `height` are the size of those who walk it, which holes that obstacles cut in it go by, and `step` is how high they step up, for links
-// that join ground as far from their ends as that
-#if LINKS
+// that join ground as far from their ends as that: a game without links only has it checked
 void SetGround(Entity on, NavMesh mesh, bool zUp = false, float radius = 0.5, float height = 2, float step = 0.4) given (Time purrTime)
-#else
-void SetGround(Entity on, NavMesh mesh, bool zUp = false, float radius = 0.5, float height = 2) given (Time purrTime)
-#endif
 {
     if (mesh.TriangleCount() == 0 && mesh.vertices.count == 0)
     {
@@ -1809,19 +1805,13 @@ void SetGround(Entity on, NavMesh mesh, bool zUp = false, float radius = 0.5, fl
         Debug.Log($"Error: Navigation.SetGround was given a radius of {radius} and a height of {height} for those who walk the ground: the radius can't be below 0, and the height has to be above it. The object keeps the ground it had");
         return;
     }
-#if LINKS
     if (!StepsUp(step)) return;
+#if LINKS
     on.Add(Ground { mesh = made, since = purrTime.tick, zUp = zUp, radius = radius, height = height, step = step });
 #else
     on.Add(Ground { mesh = made, since = purrTime.tick, zUp = zUp, radius = radius, height = height });
 #endif
 }
-#if !LINKS
-void SetGround(Entity on, NavMesh mesh, bool zUp, float radius, float height, float step)
-{
-    if (StepsUp(step)) SetGround(on, mesh, zUp, radius, height); // (Only links go by it, and there are none)
-}
-#endif
 
 bool StepsUp(float step)
 {

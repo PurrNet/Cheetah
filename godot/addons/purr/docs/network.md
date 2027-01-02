@@ -125,6 +125,10 @@ func _on_host_pressed() -> void:
 **`Session.connect_to_async(address)`** is the same for an address, and `Session.open_async(7777)` for a port. A match on a
 port can be open without a room code: `result.room` is empty then, and `result.message` says why.
 
+**From a menu scene** ([A menu before the match](scenes.md#a-menu-before-the-match)), a call that works changes to the
+level. The menu is freed, so its code after `await` runs only if the call failed. Show the room code in the level, from
+`Session.room`.
+
 ### Show who is in the match
 
 A plain script, such as a menu's, isn't simulated, so it can't hear the match's events. `Session` tells it when someone comes

@@ -1,0 +1,31 @@
+scene Main { }
+
+component Guard
+{
+    float speed = 5.0;
+    int lives;
+    int kept;
+}
+
+event(PlayerJoined) Guard_Begin()
+{
+    Spawn(Guard, Transform);
+}
+
+[Tick]
+system Guard_Walk(mut Transform transform, mut Guard guard, Time time, Devices devices)
+{
+    if (devices.keyboard.r.down) Guard_Initialize();
+    transform.localPosition += float3(0, 0, 1) * guard.speed * time.delta;
+}
+
+void Guard_Initialize() given (mut Guard guard)
+{
+    if (guard.lives == 0) guard.lives = 3;
+    Guard_Clamp();
+}
+
+void Guard_Clamp() given (mut Guard guard)
+{
+    guard.speed = Math.Max(guard.speed, 1.0);
+}

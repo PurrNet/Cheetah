@@ -98,8 +98,13 @@ namespace PurrNet.Cheetah.CSharp
             "OnTransformParentChanged", "OnControllerColliderHit", "OnJointBreak", "OnJointBreak2D", "OnBeforeTransformParentChanged",
         };
 
-        // The messages Unity sends while a scene is authored, which set the values an entity starts with
-        static bool IsAuthoringMessage(string name) => name == "Reset" || name == "OnValidate";
+        // The messages Unity sends while a scene is authored, which set the values an entity starts with. Godot sends none:
+        // a `Reset` there is the game's own
+        bool IsAuthoringMessage(string name) => !IsGodotHost && (name == "Reset" || name == "OnValidate");
+
+        // Whether a method is one of those, of a simulated class. So is what it calls of the class's own: it may change the
+        // match's fields too, as there is no match yet
+        bool IsAuthoring(IMethodSymbol method) => !method.IsStatic && IsAuthoringMessage(method.Name) && IsIdentity(method.ContainingType);
 
         // The messages a marked method keeps Unity's name for (Lowerer.Identity.Messages.cs): the mark each goes with.
         static string MessageMark(string name) => name == "Update" || name == "FixedUpdate" || name == "LateUpdate" ? "Simulate" : MessageEvent(name) != null ? "On" : null;
@@ -971,6 +976,7 @@ namespace PurrNet.Cheetah.CSharp
             var shared = new List<PlainBody>(); // What simulated code runs and plain C# may call too
             var names = GameTrees().ToDictionary(tree => tree, tree => MayBeState(tree, state));
             BindNames(names);
+            var authored = porting ? AuthoredOnly() : null; // (Identity.Helpers; else PlainSides asks who calls each)
             // (and the code that may write what is spelled as state)
             BindAhead(names.Where(file => file.Value.Length > 0).SelectMany(file => CodeOf(file.Key).Where(member => file.Value.In(member).Count > 0
                 && member.UnderOf<AssignmentExpressionSyntax, PrefixUnaryExpressionSyntax, PostfixUnaryExpressionSyntax, ArgumentSyntax>().Any(node => file.Value.In(node).Count > 0))));
@@ -996,7 +1002,9 @@ namespace PurrNet.Cheetah.CSharp
                     if (method.MethodKind == MethodKind.Constructor && IsIdentity(method.ContainingType))
                         continue;
                     // Unity's authoring messages set the values the entity starts with, before there is a simulation
-                    bool authoring = !method.IsStatic && IsIdentity(method.ContainingType) && IsAuthoringMessage(method.Name);
+                    bool authoring = IsAuthoring(method);
+                    if (authored != null && authored.Contains(method.OriginalDefinition))
+                        continue;
                     string name = method.MethodKind == MethodKind.Constructor ? method.ContainingType.Name : (method.AssociatedSymbol ?? method).Name;
                     void checks() => PlainChecks(body, m, method, name, state, named, statically, called ? run : none, called ? writers : none);
                     // (a helper's are said where the engine's code calls it, or not at all: Identity.Helpers)
@@ -1018,7 +1026,7 @@ namespace PurrNet.Cheetah.CSharp
         void PlainChecks(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] named, SimpleNameSyntax[] statically, HashSet<string> run, HashSet<string> writers)
         {
             // Unity's authoring messages set the values the entity starts with, before there is a simulation
-            if (method.IsStatic || !IsIdentity(method.ContainingType) || !IsAuthoringMessage(method.Name))
+            if (!IsAuthoring(method))
             {
                 PlainWrites(body, m, method, name, state, named);
                 PlainHeldWrites(body, m, method, name, state, named); // (Identity.Plain.Held)
@@ -1320,6 +1328,8 @@ namespace PurrNet.Cheetah.CSharp
         // One method of the simulation's that plain C# calls or hands on
         void PlainNames(SyntaxNode at, IMethodSymbol target, SyntaxNode body, IMethodSymbol method, string name, string mark)
         {
+            if (IsAuthoring(method) && IsHelper(target)) // (it sets what the entity starts with, as the message itself may)
+                return;
             var kind = MovedToPlain(target) ? null : new[] { "Simulate", "On", "View" }.FirstOrDefault(k => Has(target, k));
             if (kind != null)
                 Report(at, "PCS0507", $"`{target.Name}` is a [{kind}] method, which only the simulation calls. From `{name}`, call a [Command], or move the shared code into a helper method.");

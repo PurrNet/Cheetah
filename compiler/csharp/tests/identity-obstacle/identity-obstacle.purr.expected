@@ -290,7 +290,7 @@ system Yard_Widens(mut Yard yard)
     if (!yard.wider) return;
     yard.wider = false;
     Navigation.SetGround(this, Yard_Floor(), radius: yard.widest);
-    Navigation.SetGround(this, Yard_Floor(), radius: 0.4);
+    Navigation.SetGround(this, Yard_Floor(), radius: 0.4, step: 0.35);
 }
 
 Navigation.Obstacle Crate_Plain()

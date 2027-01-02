@@ -557,11 +557,19 @@ Opened**), with the **Room**, or from **On Failed**, with the **Message** and th
 :::godot
 **`Session.connect_to_async(address)`** is the same for an address, and `Session.open_async(7777)` for a port. A match on a
 port can be open without a room code: `result.room` is empty then, and `result.message` says why.
+
+**From a menu scene** ([A menu before the match](scenes.md#a-menu-before-the-match)), a call that works changes to the
+level. The menu is freed, so its code after `await` runs only if the call failed. Show the room code in the level, from
+`Session.room`.
 :::
 
 :::godot-csharp
 **`Session.ConnectToAsync(address)`** is the same for an address, and `Session.OpenAsync(7777)` for a port. A match on a
 port can be open without a room code: `result.Room` is empty then, and `result.Message` says why.
+
+**From a menu scene** ([A menu before the match](scenes.md#a-menu-before-the-match)), a call that works changes to the
+level and frees the menu. Check `IsInstanceValid(this)` after `await` before you write in the menu, and show the room code
+in the level, from `Session.Room`.
 :::
 
 ### Show who is in the match

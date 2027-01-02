@@ -44,3 +44,22 @@ system Follow(Rig rig, mut Body body, with Owner)
     body.moved += rig.move;
     body.kept = rig.head;
 }
+
+// One that is kept in a type with its own Interpolate is that method's to draw
+component Posed
+{
+    TrackedTransform at;
+
+    Posed Interpolate(Posed from, Posed to, float t)
+    {
+        return to;
+    }
+}
+
+local singleton Drawn { float3 position; quaternion rotation; }
+
+view Draw(Body body, mut Drawn drawn)
+{
+    drawn.position = body.kept.position;
+    drawn.rotation = body.kept.rotation;
+}

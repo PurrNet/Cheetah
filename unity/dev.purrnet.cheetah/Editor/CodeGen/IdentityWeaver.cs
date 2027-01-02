@@ -970,6 +970,9 @@ namespace PurrNet.Cheetah.CodeGen
             }
             foreach (var m in allMethods)
                 if (IsPlainRoot(m)) Walk(m, plainCalled);
+            // What only the editor's Reset and OnValidate call runs with no match, as they do
+            foreach (var m in allMethods)
+                if ((m.Name == "Reset" || m.Name == "OnValidate") && !m.IsStatic && Simulated(m.DeclaringType)) Walk(m, simCalled);
 
             foreach (var m in simCalled)
                 if (!plainCalled.Contains(m) && !IsPlainRoot(m) && m.DeclaringType != null && Simulated(m.DeclaringType))

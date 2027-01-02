@@ -66,6 +66,7 @@ namespace Reach
         public Lot<int> bells = new Lot<int>(1);
         public Lot<int> lamps = new Lot<int>(1);
         public Lot<int> knocks = new Lot<int>(1);
+        public Lot<int> planks = new Lot<int>(1);
         public DoorState state = new Shut();
         [Local] public int heard;
 
@@ -84,6 +85,8 @@ namespace Reach
 
         static void Knock<T>(T on) where T : IOpened<int> => on.Open(1);
 
+        void OnValidate() => Plane();
+        void Plane() => planks[0] = 1;                      // The editor's message's alone
         public void Creak() => hinges[0]++;                 // A state's alone
         public int Rings() => bells[0];                     // A View's line, which is plain C#
         public void Unlock() => keys[0]++;                  // Nothing of this assembly's

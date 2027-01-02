@@ -104,7 +104,7 @@ namespace PurrNet.Cheetah.Editor
                 string state = !string.IsNullOrEmpty(file.leftAlone) ? "skipped, " + file.leftAlone
                     : !file.changed ? "no changes"
                     : "changed" + (!string.IsNullOrEmpty(file.broughtIn) ? " (also needed: " + file.broughtIn + ")" : "");
-                GUILayout.Label($"{file.path}: {state}", heading);
+                Selectable($"{file.path}: {state}", heading);
                 if (file.changed && !string.IsNullOrEmpty(file.diff))
                 {
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -113,7 +113,7 @@ namespace PurrNet.Cheetah.Editor
                         {
                             if (line.StartsWith("---", StringComparison.Ordinal) || line.StartsWith("+++", StringComparison.Ordinal) || line.Length == 0) continue;
                             var style = line[0] == '+' ? added : line[0] == '-' ? taken : line[0] == '@' ? hunk : code;
-                            GUILayout.Label(line, style);
+                            Selectable(line, style);
                         }
                     }
                 }
@@ -130,7 +130,7 @@ namespace PurrNet.Cheetah.Editor
             {
                 Section("Done");
                 foreach (var (f, c) in done)
-                    GUILayout.Label($"{f.path}:{c.line}: {c.what}" + (string.IsNullOrEmpty(c.why) ? "" : ": " + c.why), wrap);
+                    Selectable($"{f.path}:{c.line}: {c.what}" + (string.IsNullOrEmpty(c.why) ? "" : ": " + c.why), wrap);
             }
             if (shown.csharpErrors != null && shown.csharpErrors.Length > 0)
             {
@@ -164,12 +164,16 @@ namespace PurrNet.Cheetah.Editor
             GUILayout.Label(title, EditorStyles.boldLabel);
         }
 
+        // A label whose text can be selected and copied, as high as its wrapped text
+        static void Selectable(string text, GUIStyle style) =>
+            EditorGUI.SelectableLabel(GUILayoutUtility.GetRect(new GUIContent(text), style), text, style);
+
         // A line of what is left, with a button to the script's line
         void Line(string path, int line, string text)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label(text, wrap);
+                Selectable(text, wrap);
                 var script = AssetDatabase.LoadAssetAtPath<MonoScript>(path);
                 using (new EditorGUI.DisabledScope(script == null))
                 {

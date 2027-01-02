@@ -255,7 +255,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Code Unity's editor runs with no match: its authoring messages, a menu's method, a class of UnityEditor's kinds,
         // a file of an `Editor` folder, and what asks whether the game is playing, which may be for when it isn't
-        static bool EditorsOwn(SyntaxNode body, IMethodSymbol method)
+        bool EditorsOwn(SyntaxNode body, IMethodSymbol method)
         {
             if (IsAuthoringMessage(method.Name) || method.Name is "OnDrawGizmos" or "OnDrawGizmosSelected"
                 || method.GetAttributes().Any(a => IsEditors(a.AttributeClass) || a.AttributeClass?.Name == "ContextMenu" && IsUnity(a.AttributeClass))

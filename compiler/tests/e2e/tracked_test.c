@@ -152,3 +152,38 @@ PURR_TEST(tracked_stays_where_nothing_is_heard)
     PURR_CHECK(purr_client_status_of(watcher).again_ticks == again); // Still hands are guessed right: no tick runs again
     finish();
 }
+
+// A wrong guess of a hand that a match keeps isn't put right at once on screen: what is drawn goes there
+PURR_TEST(tracked_kept_is_eased_after_a_wrong_guess)
+{
+    moving = false;
+    speed = 0.0f;
+    start(0.02, 0.0f);
+    while (now < 1.0) frame();
+    purr_world before = {0}, after = {0};
+    purr_world_copy(&before, purr_client_world(watcher));
+    purr_world_copy(&after, &before);
+    PURR_REQUIRE(before.arch0_Owner_Body.count == 2);
+    for (uint32_t row = 0; row < 2; row++) {
+        const purr_entity e = PURR_ENTITY_AT(&before, arch0_Owner_Body, row);
+        Body body = purr_get_Body(&before, e);
+        body.kept = (TrackedTransform){.position = purr_f3(1.0f, 1.2f, 0.0f), .rotation = purr_identity_q()};
+        purr_set_Body(&before, e, body);
+        body.kept = (TrackedTransform){.position = purr_f3(1.2f, 1.2f, 0.0f), .rotation = {{0.0f, 1.0f, 0.0f, 0.0f}}};
+        purr_set_Body(&after, e, body);
+    }
+    static purr_local local;
+    static purr_views views;
+    purr_local_init(&local);
+    purr_local_correct(&local, &(purr_view_correction){.before = &before, .after = &after, .alpha = 1.0f});
+    purr_frame(&after, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_abs_f(local.Drawn.position.x - 1.0f) < 0.001f);
+    PURR_CHECK(purr_abs_f(local.Drawn.rotation.value.w) > 0.999f);
+    for (int i = 0; i < 120; i++) purr_local_age_views(&local, 1.0f / 60.0f, 0.075f);
+    purr_frame(&after, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(local.Drawn.position.x == 1.2f && purr_abs_f(local.Drawn.rotation.value.y) > 0.999f);
+    purr_local_free(&local);
+    purr_world_free(&before);
+    purr_world_free(&after);
+    finish();
+}

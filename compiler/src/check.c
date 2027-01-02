@@ -22228,7 +22228,7 @@ static const field *correction_field(const decl *d, type_walk *been)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         if (f->view_correction) return f;
-        if (f->type.kind == TY_STRUCT && !f->type.decl->is_shared) {
+        if (f->type.kind == TY_STRUCT && !f->type.decl->is_shared && !f->type.decl->tracked) { // Nobody wrote TrackedTransform's marks
             const field *nested = correction_field(f->type.decl, been);
             if (nested) return nested;
         }

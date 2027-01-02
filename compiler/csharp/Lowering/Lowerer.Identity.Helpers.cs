@@ -64,7 +64,7 @@ namespace PurrNet.Cheetah.CSharp
         bool IsHelper(IMethodSymbol method) =>
             method.MethodKind == MethodKind.Ordinary && method.DeclaringSyntaxReferences.Length > 0 && (method.IsStatic || IsIdentity(method.ContainingType))
             && !IsGenerated(method) && !InShownPart(method) && !MethodMarks.Any(k => Has(method, k)) && !Has(method, "Worker") && !IsCalledView(method)
-            && !IsHostMessage(method) && !(!method.IsStatic && IsAuthoringMessage(method.Name));
+            && !IsHostMessage(method) && !IsAuthoring(method);
 
         // The helper a method is, with its kind; null for one that is none, and before the study
         Helper HelperOf(IMethodSymbol method)
@@ -601,7 +601,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (!method.IsStatic && !IsIdentity(method.ContainingType) && IsUnityOwn(method.ContainingType))
                 return false;
-            if (!method.IsStatic && IsIdentity(method.ContainingType) && (IsPhysicsMessage(method.Name) || IsAuthoringMessage(method.Name)))
+            if (!method.IsStatic && IsIdentity(method.ContainingType) && IsPhysicsMessage(method.Name) || IsAuthoring(method))
                 return false;
             if (method.GetAttributes().Any(a => a.AttributeClass is INamedTypeSymbol mark && mark.DeclaringSyntaxReferences.Length == 0 && !IsPurrApi(mark)
                     && !NamespaceUnder(mark.ContainingNamespace, "System") && !NamespaceUnder(mark.ContainingNamespace, "JetBrains")))
@@ -716,6 +716,7 @@ namespace PurrNet.Cheetah.CSharp
                 othersCount--;
             }
             // The engine's code that names one, and what it reaches through helpers that are neither
+            // (Unity's authoring messages may: they set what an entity starts with, and aren't among the bodies)
             var reached = new HashSet<PlainBody>(plainBodies.Where(b => !b.Helper));
             foreach (var target in helpers.Values.Where(b => b.Changes != null && !mixed.Contains(b)))
                 if (named.TryGetValue(target, out var callers))
@@ -733,6 +734,41 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var one in body.Said)
                     if (!one.IsHint && one.Id != "PCS0506" && one.Id != "PCS0532" && one.Id != "PCS0507" && one.Id != "PGC0008")
                         Report(one.Location, one.Id, one.Message, one.Summary);
+        }
+
+        // The helpers that Unity's authoring messages alone run, themselves or through one another, for the porter, which
+        // reads each helper's errors in it
+        HashSet<IMethodSymbol> AuthoredOnly()
+        {
+            var authored = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+            var callers = new Dictionary<IMethodSymbol, HashSet<IMethodSymbol>>(SymbolEqualityComparer.Default);
+            var bodies = new List<(SyntaxNode Body, CachedModel Model, IMethodSymbol Method)>();
+            foreach (var tree in GameTrees())
+                foreach (var member in CodeOf(tree))
+                {
+                    var m = ModelOf(tree);
+                    var symbol = member is BaseFieldDeclarationSyntax field ? m.GetDeclaredSymbol(field.Declaration.Variables[0]) : m.GetDeclaredSymbol(member);
+                    bodies.Add((member, m, symbol as IMethodSymbol));
+                }
+            if (!bodies.Any(b => b.Method != null && IsAuthoring(b.Method)))
+                return authored;
+            foreach (var (body, m, method) in bodies)
+                foreach (var name in body.Under<SimpleNameSyntax>())
+                    if (NamedMethod(name, m) is IMethodSymbol to && !Same(to, method) && IsHelper(to))
+                    {
+                        if (!callers.TryGetValue(to, out var by))
+                            callers[to] = by = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+                        by.Add(method?.OriginalDefinition ?? to); // (a field's initializer is no message)
+                    }
+            // Two that call each other, which a message calls, are left to be said: this starts from none
+            for (bool more = true; more;)
+            {
+                more = false;
+                foreach (var pair in callers)
+                    if (pair.Value.All(by => IsAuthoring(by) || authored.Contains(by)))
+                        more |= authored.Add(pair.Key);
+            }
+            return authored;
         }
 
         // Whether a `View(...)` of simulated code names a helper
