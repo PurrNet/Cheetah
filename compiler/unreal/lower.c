@@ -255,6 +255,7 @@ struct lowering {
     bool places;      // The code asks where a component is (scenes.inc)
     bool shifts;      // ...or says it
     bool switches;    // ...and whether a collision component meets anything, or how big it is
+    bool sets_overlaps; // ...and whether one generates overlap events
     bool physics; // The match has bodies
     bool scales; // ...and a class is spawned at a scale code gives it (put_wheels_rescale)
     bool resizes; // ...or one in the match is given one: SetActorScale3D, or what it's attached to
@@ -9035,7 +9036,7 @@ static void check_shown(const lowering *l, method *m)
                 for (size_t i = 0; i < sizeof collider_calls / sizeof *collider_calls; i++) known |= str_eq_c(name->s, collider_calls[i]);
                 known |= is_cutting(name->s);
                 if (!known) showed(name->at, name->s, false, NULL);
-                if (in->used && (str_starts_with_c(name->s, "SetCollisionEnabled") || (l->sizes && sizes_one(name->s)))) say_nothing(m, name, "collision");
+                if (in->used && (str_starts_with_c(name->s, "SetCollisionEnabled") || (l->sets_overlaps && str_eq_c(name->s, "SetGenerateOverlapEvents")) || (l->sizes && sizes_one(name->s)))) say_nothing(m, name, "collision");
                 check_shown_cut(l, m, name);
                 break;
             }

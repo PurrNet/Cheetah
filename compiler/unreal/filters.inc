@@ -25,7 +25,8 @@ static bool says_filter(lowering *l, const str n)
         {"SetCollisionProfileName", "write what the preset says: Body->SetCollisionResponseToAllChannels(ECR_Block); and then Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);"},
         {"SetCollisionEnabled", "write SetActorEnableCollision(false), which takes the Actor's body out of the match until it's true again, or turn one component off by its own name: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);"},
         {"GetCollisionEnabled", "write GetActorEnableCollision(), or ask one component by its own name: Shield->GetCollisionEnabled()"},
-        {"SetGenerateOverlapEvents", "tick Generate Overlap Events on the component, and keep a bool that ON(Touched) goes by"},
+        {"SetGenerateOverlapEvents", "ask one component by its own name: Shield->SetGenerateOverlapEvents(false)"},
+        {"GetGenerateOverlapEvents", "ask one component by its own name: Shield->GetGenerateOverlapEvents()"},
         {"GetCollisionResponseToChannel", "keep what you gave SetCollisionResponseToChannel in a UPROPERTY() bool, and read that"},
         {"GetCollisionResponseToChannels", "keep what you gave SetCollisionResponseToChannel in a UPROPERTY() bool, and read that"},
         {"SetCollisionResponseToChannels", "write a line for each channel: Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);"},
@@ -73,15 +74,18 @@ static bool filter_call(lowering *l, const expr *call, const str n, const char *
 
 // Lines of the match's: `T` first, one only where it hears Touched or Parted, `C`, only where code turns collision components
 // off and on, `Z` where it sizes one and `N` where it doesn't, `Y` where it moves a component and `X` where it doesn't, `Q` where
-// it does either and `M` where it does neither, and `O` where something cuts the NavMeshes. `$O` is the channels that are kinds of object
+// it does either and `M` where it does neither, `V` where it turns one's overlap events off and on, which is either too, and `O`
+// where something cuts the NavMeshes. `$O` is the channels that are kinds of object, and `$V` what a component says of its events
 static void put_filter_lines(lowering *l, const char *const *lines, const size_t count, const bool touches)
 {
     for (size_t i = 0; i < count; i++) {
-        const char *line = lines[i], *const o = strstr(line, "$O");
+        const char *line = lines[i], *const o = strstr(line, "$O"), *const v = strstr(line, "$V");
+        const bool changes = l->sizes || l->shifts || l->sets_overlaps;
         if ((*line == 'O' && !l->obstacles) || (*line == 'T' && !touches) || (*line == 'C' && !l->collider->used) || (*line == 'Z' && !l->sizes) || (*line == 'N' && l->sizes)
-            || (*line == 'Y' && !l->shifts) || (*line == 'X' && l->shifts) || (*line == 'M' && (l->sizes || l->shifts)) || (*line == 'Q' && !l->sizes && !l->shifts)) continue;
-        line += strchr("OTCZNXYMQ", *line) && *line;
+            || (*line == 'Y' && !l->shifts) || (*line == 'X' && l->shifts) || (*line == 'M' && changes) || (*line == 'Q' && !changes) || (*line == 'V' && !l->sets_overlaps)) continue;
+        line += strchr("OTCZNXYMQV", *line) && *line;
         if (o) put(l, (loc){0}, "%.*s%lldL%s", (int)(o - line), line, l->objects, o + 2);
+        else if (v) put(l, (loc){0}, "%.*s%s%s", (int)(v - line), line, l->sets_overlaps ? " bool Overlaps = true;" : "", v + 2);
         else put(l, (loc){0}, "%s", line);
     }
 }
