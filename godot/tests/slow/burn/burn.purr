@@ -1,0 +1,9 @@
+// Test-only (slow_host.gd): a tick takes as many milliseconds as PURR_TEST_BURN says, on the machine where it says so
+namespace Burn;
+
+extern void BurnTick();
+
+system Burning() { BurnTick(); }
+
+// (A package has to share something with scripts)
+struct Burnt { int ticks; }

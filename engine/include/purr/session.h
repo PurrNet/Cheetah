@@ -1550,6 +1550,11 @@ void purr_session_fail_message(purr_session *s, purr_disconnect_reason reason, c
 // server, a long gap since the last update is a pause (a breakpoint, a
 // browser that froze the page): the match goes on from where it stopped.
 void purr_session_update(purr_session *s, double now);
+// The first half of an update, for a host that sends what the session wrote itself, after its updates: what came, and this
+// machine's inputs. True where those were written, and have to go out now: the ticks that purr_session_update runs next, for
+// the same `now`, take long. Every other update is done whole, as purr_session_inputs_first is false.
+bool purr_session_update_first(purr_session *s, double now);
+bool purr_session_inputs_first(const purr_session *s);
 bool purr_session_send_command(purr_session *s, const uint8_t *data, uint32_t size);
 // The types of packets this machine hears from now on, in this match and those after it, and who is told of each: none
 // with a `count` of 0. False past PURR_PACKET_TYPES, and then nothing changes. With none, nothing is sent or kept for it.

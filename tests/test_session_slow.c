@@ -157,16 +157,34 @@ static void sl_send_now(void *link)
     if (sl_clock <= sl_began) sl_told_first++;
 }
 
+// ...and a hash of all it was given to send in the match, with when. (A header ends in 8 bytes that are its session's own,
+// other ones in every run)
+static purr_transport sl_link;
+static uint64_t sl_sent;
+
+static void sl_send(void *link, const purr_address to, const void *data, const uint32_t size)
+{
+    const uint8_t *bytes = data;
+    if (size > 11u && bytes[2] & 0x80u) {
+        const uint64_t of[] = {sl_sent, (uint64_t)(sl_clock * 1e9), bytes[2], purr_hash(bytes + 11, size - 11u)};
+        sl_sent = purr_hash(of, sizeof of);
+    }
+    sl_link.send(link, to, data, size);
+}
+
 // Costs of a tick are in ticks' times
 typedef struct sl_plan {
     double cost, server_cost, frame;  // What one takes the slow machine and the server, and seconds its frames take beside
     double latency, seconds, stop_at, stop_for;
     bool rests, unpressed;            // The other player's input stays as it is; the game makes no press again
+    bool halves;                      // Its host sends after its updates, and asks for their first half (purr_session_update_first)
 } sl_plan;
 
 typedef struct sl_result {
     uint32_t pressed, arrived;   // Presses in the slow one's inputs, and those the server's world had
     uint32_t frames, worlds;     // Its frames, and worlds it was sent again
+    uint32_t firsts;             // ...those whose inputs came in a first half, before any tick
+    uint64_t sent;
     double longest, mean;        // From a press to the server's tick with it, in seconds, for those that arrived
 } sl_result;
 
@@ -191,7 +209,12 @@ static sl_result sl_play(const sl_plan plan)
     for (uint32_t p = 0; p < 2u; p++) {
         players[p] = purr_session_create(&(purr_session_desc){.game = &game, .sample = sl_sample, .user = &hands[p], .now_ns = sl_now});
         purr_transport link = purr_loopback_endpoint(net, p + 2u);
-        if (p) link.flush = sl_send_now;
+        if (p) {
+            sl_link = link;
+            sl_sent = 0u;
+            link.send = sl_send;
+            link.flush = plan.halves ? NULL : sl_send_now;
+        }
         purr_session_join(players[p], link, purr_loopback_address(1), 0);
     }
     const double tick = 1.0 / SL_RATE;
@@ -229,6 +252,7 @@ static sl_result sl_play(const sl_plan plan)
                 pressed_at[hands[1].pressed + 1u] = now;
                 press_at = now + 1.0;
             }
+            if (who && plan.halves && purr_session_update_first(players[1], now) && sl_clock <= now) result.firsts++;
             purr_session_update(players[who], now);
         }
         next[who] = sl_clock - now > tick ? sl_clock : now + tick;
@@ -239,6 +263,7 @@ static sl_result sl_play(const sl_plan plan)
     }
     result.pressed = hands[1].pressed;
     result.mean = arrivals ? sum / arrivals : 0.0;
+    result.sent = sl_sent;
     const purr_client_status status = purr_session_status_of(players[1]).client;
     result.worlds = status.world_resends;
     for (uint32_t p = 0; p < 2u; p++) purr_session_destroy(players[p]);
@@ -292,6 +317,22 @@ PURR_TEST(session_slow_machine_has_its_link_send_now)
     sl_told_first = 0;
     const sl_result slow = sl_play(plan);
     PURR_CHECK(sl_told_first * 2u > slow.frames);
+}
+
+// ...and where the host sends what's written, it has them in the update's first half. That's the same update: what goes to
+// the server is the same, byte for byte, at the same times
+PURR_TEST(session_slow_machine_updates_in_two_halves)
+{
+    const double costs[] = {0.1, 0.5, 1.1, 2.0};
+    for (uint32_t i = 0; i < 4u; i++) {
+        sl_plan plan = {.cost = costs[i], .server_cost = 0.2, .frame = 0.005, .latency = 0.03, .seconds = 30.0};
+        const sl_result whole = sl_play(plan);
+        plan.halves = true;
+        const sl_result halves = sl_play(plan);
+        PURR_CHECK(halves.sent == whole.sent && halves.frames == whole.frames && halves.worlds == whole.worlds);
+        PURR_CHECK(halves.pressed == whole.pressed && halves.arrived == whole.arrived && halves.longest == whole.longest);
+        PURR_CHECK(halves.sent != 0u && (costs[i] < 0.2 ? halves.firsts == 0u : halves.firsts * 2u > halves.frames));
+    }
 }
 
 // A server that can't keep up itself is the further behind the longer it goes, and so is what it makes of an input

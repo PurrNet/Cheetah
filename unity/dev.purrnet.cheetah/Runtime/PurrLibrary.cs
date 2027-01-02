@@ -380,6 +380,7 @@ namespace PurrNet.Cheetah.Unity
         public void Destroy(IntPtr embed) => PurrWebDestroy();
         public void ReloadCheck(IntPtr embed) { }
         internal static readonly bool Steps = false; // Whether a frame can run on the simulation's own thread, which a page has none of
+        public byte FrameFirst(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) => 0;
         public byte FrameBegin(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) => 0;
         public byte FrameReady(IntPtr embed, byte wait) => 1;
         public double Frame(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height)
@@ -567,6 +568,9 @@ namespace PurrNet.Cheetah.Unity
         public double Frame(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) =>
             purr_embed_frame(embed, seconds, input, width, height);
         internal static readonly bool Steps = Environment.ProcessorCount > 1;
+        public byte FrameFirst(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) =>
+            purr_embed_frame_first(embed, seconds, input, width, height);
+
         public byte FrameBegin(IntPtr embed, float seconds, PurrEmbedInput* input, float width, float height) =>
             purr_embed_frame_begin(embed, seconds, input, width, height);
         public void Status(IntPtr embed, PurrEmbedStatus* status) => purr_embed_status_of(embed, status);

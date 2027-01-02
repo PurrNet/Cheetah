@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 73u
+#define PURR_EMBED_ABI 74u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -202,6 +202,12 @@ void purr_embed_destroy(purr_embed *e);
 // `seconds` is the frame's length: the session's clock is their sum. Returns
 // the seconds until the match next needs a frame.
 double purr_embed_frame(purr_embed *e, float seconds, const purr_embed_input *input, float width, float height);
+
+// For a program that carries the match's network itself (purr_embed_network_supply), before each purr_embed_frame, with what
+// that frame is given. True where a player's inputs have to go out now, as the frame's ticks take so long that they'd reach
+// the server too late after them: send what purr_embed_network_out gives. The frame then goes on from here, and takes no
+// other time or input. False in every other frame, where nothing is done yet. Never for frames that run beside the program.
+bool purr_embed_frame_first(purr_embed *e, float seconds, const purr_embed_input *input, float width, float height);
 
 // The same frame on a thread of its own, so a slow one (ticks run again) doesn't hold up the program's: begin one,
 // go on, and show it once purr_embed_frame_ready says it's done. `input` is copied. False where it isn't begun, and
@@ -932,7 +938,8 @@ void purr_embed_correction_smoothing(purr_embed *e, float scale);
 // Each frame, the other program:
 //   - before purr_embed_frame: hands what its network received since the
 //     last frame to purr_embed_network_in (and a connection that was made to
-//     purr_embed_network_peer, at any time);
+//     purr_embed_network_peer, at any time), and then calls
+//     purr_embed_frame_first;
 //   - after it: says which connections ended since the last frame
 //     (purr_embed_network_peer, purr_embed_network_failed); sends what
 //     purr_embed_network_out gives, on its network as it is; then reads

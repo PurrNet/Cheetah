@@ -8309,6 +8309,7 @@ struct purr_client {
     double ticks_took, ticks_mean; // Seconds its ticks took in this moment's updates, and a moment's on the whole (inputs_first)
     bool sampled_first; // Whether this update sampled its inputs before it ran ticks
     uint32_t sampled_last; // ...and up to where it had as the update began
+    bool begun;         // The update for `now` got to where its ticks run already (purr_session_update_first)
     double tick_cost;      // Seconds one of its predicted ticks takes, a moving mean (purr_client_desc.now_ns)
     // What running ticks again costs, measured as it happens (note_tick_cost):
     // the first tick of a rollback, which has to find or make what C keeps
@@ -13247,8 +13248,10 @@ static void watch_server(purr_client *c)
     if (s->over) go_offline(c, PURR_DISCONNECT_ENDED);
 }
 
-static void run_client(purr_client *c, const double now)
+// An update up to where its ticks run: what came, and its inputs where those go first. False where it's over by then
+static bool begin_client(purr_client *c, const double now)
 {
+    c->sampled_first = false;
     if (c->loaded && now > c->now) advance_verified_view(c, now - c->now);
     // A clock with time to lose (keep_early) loses a share of what passed
     c->early_frames[c->early_frame_count++ % EARLY_FRAMES] = now;
@@ -13266,18 +13269,18 @@ static void run_client(purr_client *c, const double now)
     }
     c->now = now;
     c->updates++;
-    if (c->state == PURR_SESSION_OFFLINE) return;
+    if (c->state == PURR_SESSION_OFFLINE) return false;
     if (c->watches) {
         watch_server(c);
-        return;
+        return false;
     }
     if (c->consensus) {
         consensus_update(c);
         if (c->state == PURR_SESSION_CONNECTED && !c->consensus->finished) report_prepared(c);
-        return;
+        return false;
     }
     client_receive(c);
-    if (c->state == PURR_SESSION_OFFLINE) return;
+    if (c->state == PURR_SESSION_OFFLINE) return false;
     c->reliable = c->far_reliable && purr_transport_reliable(&c->desc.transport, c->desc.server);
     if (c->receiving && c->snapshot_kind == SEND_HASHES && c->chunks_had == c->chunk_count) answer_hashes(c);
     if (c->receiving && c->snapshot_kind == SEND_CLIENT_HASHES && c->chunks_had == c->chunk_count) answer_client_hashes(c);
@@ -13289,22 +13292,30 @@ static void run_client(purr_client *c, const double now)
     if (!watched && now - c->last_heard > patience) {
         say_unanswered(c, patience);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
-        return;
+        return false;
     }
     // A server says goodbye in every update once this player has the match's last tick, and is gone soon after: where all
     // of those were lost, its silence says it
     if (c->loaded && now - c->last_heard > ENDING_WAIT && finished_at(c, c->verified)) {
         go_offline(c, PURR_DISCONNECT_ENDED);
-        return;
+        return false;
     }
     // Nothing came after the server's welcome: it let go of this player before it wrote back, as of one whose game stood
     // still loading its level, and answers nothing but another hello
     if (c->welcomed && !c->loaded && !c->chunks_had && now - c->last_heard > HELLO_TIMEOUT) c->welcomed = false;
     if (!c->welcomed) {
         if (now - c->last_hello >= HELLO_EVERY) send_hello(c);
-        return;
+        return false;
     }
     if (c->loaded) inputs_first(c);
+    return true;
+}
+
+static void run_client(purr_client *c, const double now)
+{
+    const bool begun = c->begun && now == c->now && c->state != PURR_SESSION_OFFLINE;
+    c->begun = false;
+    if (!begun && !begin_client(c, now)) return;
     const uint32_t fresh = c->sampled;
     if (c->loaded) play(c);
     if (c->loaded) settle_verified_view(c);
@@ -14701,6 +14712,22 @@ static void hear_packets_at_home(purr_session *s)
         if (c) c->packets = NULL;
     }
     s->client->packets = &s->packets;
+}
+
+bool purr_session_inputs_first(const purr_session *s)
+{
+    return s->client && !s->server && !s->shard_client && !s->client->consensus && s->client->loaded && runs_long(s->client);
+}
+
+bool purr_session_update_first(purr_session *s, const double now)
+{
+    if (!purr_session_inputs_first(s)) return false;
+    purr_client *c = s->client;
+    hear_packets_at_home(s);
+    c->sharing = s->sharing;
+    journal_client(s);
+    c->begun = begin_client(c, now - s->paused);
+    return c->begun && c->sampled_first;
 }
 
 void purr_session_update(purr_session *s, const double now)

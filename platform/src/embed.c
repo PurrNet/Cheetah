@@ -147,6 +147,10 @@ static struct {
     bool fresh, copied; // `packet` was written since the one at `at`; and the other is a copy of it already
 } beside;
 static _Thread_local bool on_beside; // This thread runs the frame
+// What purr_embed_frame_first did of the frame that comes: its head, and the match's frame up to its ticks
+static struct {
+    bool head, match;
+} first;
 
 static void beside_land(void);
 static void beside_keep(uint32_t type, uint64_t birth, uint64_t lineage, const void *value, uint32_t size);
@@ -1587,6 +1591,7 @@ void purr_embed_destroy(purr_embed *e)
     packets_end();
     forget_givens();
     forget_input();
+    first.head = first.match = false;
     memset(&camera_sent, 0, sizeof camera_sent);
     camera_said = false;
     drop_live();
@@ -2288,12 +2293,15 @@ static void measure_rates(const float dt)
     rates.since = 0.0;
 }
 
-double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_input *input, const float width, const float height)
+// The session's clock is the frames' sum: a length that's none (NaN too) adds nothing
+static float frame_length(const float seconds)
 {
-    if (!here(e)) return 0.0;
-    if (!on_beside) beside.on = purr_run_beside = false;
-    // The session's clock is the frames' sum: a length that's none (NaN too) adds nothing
-    const float dt = seconds >= 0.0f && seconds <= 3600.0f ? seconds : 0.0f;
+    return seconds >= 0.0f && seconds <= 3600.0f ? seconds : 0.0f;
+}
+
+// What a frame does before anything of it shows: a new build taken in, what the program said and wants to know
+static void frame_head(const float dt)
+{
     measure_rates(dt);
     last_view = VIEW_NONE;
     if (purr_run_profiling) purr_profile_window_frame(&profile_window, &purr_run_profile, dt);
@@ -2315,13 +2323,57 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
         }
     }
 #endif
-    if (!purr_run_game) return 0.0; // A build that didn't load after a restart: it said why
+    if (!purr_run_game) return; // A build that didn't load after a restart: it said why
     packets_heard();
     input_again(-1);
     write_camera(purr_run_local);
     travel_follow();
     desync_frame();
     difference_frame();
+}
+
+// The match's frame, or the rest of one that purr_embed_frame_first began
+static double match_frame(const float dt)
+{
+    purr_run_frame(NULL, dt);
+    said_consensus();
+    // A join this machine's match refused because the joiner's build is another: once a joiner, in the other
+    // program's log (its Console), as a notice: the joiner's build is no fault of the host's
+    for (uint32_t n = purr_run_refused_builds(); n; n--) notice(PURR_RUN_REFUSED_LINE);
+    char stood[PURR_RUN_STOOD_BYTES];
+    if (purr_run_stood_still(stood, sizeof stood)) notice(stood);
+#if !defined(__wasm__)
+    if (from_library) rejoin(dt);
+#endif
+    if (share_frame) share_frame();
+    write_view(false, false);
+    work_frame(&the_embed);
+    return purr_session_until_tick(purr_run_session);
+}
+
+bool purr_embed_frame_first(purr_embed *e, const float seconds, const purr_embed_input *input, const float width, const float height)
+{
+    if (e != &the_embed || beside.on || !here(e) || first.head || !purr_run_game || !purr_run_session) return false;
+    if (!network.supplied || network.carried || !purr_session_inputs_first(purr_run_session)) return false;
+    first.head = true;
+    frame_head(frame_length(seconds));
+    if (!purr_run_game || !purr_run_session || travel.replay || travel.paused || travel.resuming) return false;
+    first.match = true;
+    purr_platform_embed_frame(input, purr_f2(width, height));
+    purr_run_frame_begin(frame_length(seconds));
+    return purr_run_session && purr_session_update_first(purr_run_session, purr_run_now);
+}
+
+double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_input *input, const float width, const float height)
+{
+    if (!here(e)) return 0.0;
+    if (!on_beside) beside.on = purr_run_beside = false;
+    const float dt = frame_length(seconds);
+    const bool headed = first.head, begun = first.match;
+    first.head = first.match = false;
+    if (!headed) frame_head(dt);
+    if (!purr_run_game) return 0.0;
+    if (begun) return match_frame(dt);
     const bool background = (travel.replay || travel.paused) && travel_background();
     if (background) background_frame(dt, width, height);
     if (travel.replay) {
@@ -2361,20 +2413,7 @@ double purr_embed_frame(purr_embed *e, const float seconds, const purr_embed_inp
         // As for a step, the first update can already run all the ticks due this frame.
         purr_run_send_commands();
     }
-    purr_run_frame(NULL, dt);
-    said_consensus();
-    // A join this machine's match refused because the joiner's build is another: once a joiner, in the other
-    // program's log (its Console), as a notice: the joiner's build is no fault of the host's
-    for (uint32_t n = purr_run_refused_builds(); n; n--) notice(PURR_RUN_REFUSED_LINE);
-    char stood[PURR_RUN_STOOD_BYTES];
-    if (purr_run_stood_still(stood, sizeof stood)) notice(stood);
-#if !defined(__wasm__)
-    if (from_library) rejoin(dt);
-#endif
-    if (share_frame) share_frame();
-    write_view(false, false);
-    work_frame(&the_embed);
-    return purr_session_until_tick(purr_run_session);
+    return match_frame(dt);
 }
 
 #if !defined(__wasm__)

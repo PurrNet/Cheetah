@@ -2311,6 +2311,8 @@ namespace PurrNet.Cheetah.Unity
             var started = Timed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             fixed (PurrEmbedInput* p = &input)
             {
+                // Where the match's ticks take long, this player's inputs go out before they run
+                if (networkNow is IPurrNetworkFlushes && library.FrameFirst(embed, seconds, p, width, height) != 0) FlushNetwork();
                 library.Frame(embed, seconds, p, width, height);
             }
             written = false;
