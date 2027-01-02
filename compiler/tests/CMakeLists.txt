@@ -2285,6 +2285,14 @@ endforeach()
 purr_e2e_test(shards_ticks) # What crosses a border has run every tick once, as in the same world whole
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
 purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
+purr_add_game(purrc_e2e_shards_twice EMBED SOURCES e2e/shards_twice.purr NAME game # What two of the worlds drawn own, drawn once
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_twice_test.c")
+purr_add_game(purrc_e2e_shards_twice_range EMBED SOURCES e2e/shards_twice.purr NAME game DEFINES RANGE # ...with a predictionRange
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_twice_test.c")
+foreach(_test IN ITEMS purrc_e2e_shards_twice purrc_e2e_shards_twice_range)
+    target_include_directories(${_test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME ${_test} COMMAND ${_test})
+endforeach()
 purr_add_game(purrc_e2e_shards_trees_range EMBED SOURCES e2e/shards_trees.purr NAME game DEFINES RANGE # ...with a predictionRange, for an engine
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_trees_range_test.c")
 target_include_directories(purrc_e2e_shards_trees_range PRIVATE "${PROJECT_SOURCE_DIR}/tests")

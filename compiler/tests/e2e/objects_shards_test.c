@@ -10,6 +10,7 @@ PURR_TEST(objects_of_each_shard_a_frame_draws)
     purr_local_init(&local);
     for (int i = 0; i < 2; i++) {
         purr_world_init(&now[i], 1.0f / 30.0f);
+        now[i].purr_identity_clock = 1u + 100u * (uint64_t)i; // So each one's Spot is another, and not one that both own
         for (int tick = i ? 5 : 2; tick > 0; tick--) {
             if (tick == 1) purr_world_copy(&was[i], &now[i]);
             purr_world_tick(&now[i]);

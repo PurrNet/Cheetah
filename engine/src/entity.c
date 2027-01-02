@@ -1,5 +1,6 @@
 #include "purr/entity.h"
 #include "purr/page.h"
+#include "purr/text.h"
 #include "purr/time.h"
 
 #include <stdio.h>
@@ -1596,6 +1597,65 @@ uint64_t purr_entities_slot_page_hash(const purr_entities *t, const uint32_t pag
 {
     if (page >= t->pages || !t->page[page]) return 0u;
     return purr_page_hash(t->page[page], used_on(t, page) * (uint32_t)sizeof(purr_entity_slot));
+}
+
+uint32_t purr_entities_owned_twice(const purr_entities *const *tables, const void *const *worlds, const uint32_t count,
+                                   bool (*owns)(const void *world, purr_location at), purr_entity **found)
+{
+    *found = NULL;
+    uint64_t slots = 0;
+    for (uint32_t k = 0; k < count; k++)
+        slots += tables[k]->next_unused;
+    if (count < 2u || !slots)
+        return 0;
+    // A bit for each key, of which a few entities share one: only one whose bit is set already is looked for
+    uint32_t log = 10u;
+    while (UINT64_C(1) << log < slots * 16u)
+        log++;
+    const size_t bytes = (size_t)(UINT64_C(1) << (log - 3u));
+    uint64_t *const bits = purr_scratch_memory(bytes);
+    memset(bits, 0, bytes);
+    uint32_t n = 0, room = 0;
+    for (uint32_t k = 0; k < count; k++)
+    {
+        const purr_entities *const t = tables[k];
+        for (uint32_t first = 0; first < t->next_unused; first += SLOTS)
+        {
+            if (!t->page[first / SLOTS])
+                continue;
+            const purr_entity_slot *const slot = slot_of(t, first);
+            const uint32_t left = t->next_unused - first, here = left < SLOTS ? left : SLOTS;
+            for (uint32_t i = 0; i < here; i++)
+            {
+                if (slot[i].state != PURR_ENTITY_ALIVE)
+                    continue;
+                const purr_entity e = slot[i].entity;
+                const uint64_t at = (e.lineage ^ e.birth * UINT64_C(0x9E3779B97F4A7C15)) * UINT64_C(0xD6E8FEB86659FD93) >> (64u - log);
+                const uint64_t bit = UINT64_C(1) << (at & 63u), had = bits[at >> 6];
+                bits[at >> 6] = had | bit;
+                if (!(had & bit) || !owns(worlds[k], (purr_location){slot[i].archetype, slot[i].row}))
+                    continue;
+                uint32_t before = 0; // Of the tables before this one
+                for (uint32_t j = 0; j < k; j++)
+                {
+                    const uint32_t there = places_get(tables[j], e);
+                    const purr_entity_slot *const other = there == UINT32_MAX ? NULL : slot_of(tables[j], there);
+                    before += other && other->state == PURR_ENTITY_ALIVE && owns(worlds[j], (purr_location){other->archetype, other->row});
+                }
+                if (before != 1u) // (One that two had already is there)
+                    continue;
+                if (n == room)
+                {
+                    purr_entity *const more = purr_scratch_memory((size_t)(room = room ? room * 2u : 32u) * sizeof *more);
+                    if (n)
+                        memcpy(more, *found, n * sizeof *more);
+                    *found = more;
+                }
+                (*found)[n++] = e;
+            }
+        }
+    }
+    return n;
 }
 
 bool purr_entities_page_shared(const purr_entities *a, const purr_entities *b, const uint32_t page)
