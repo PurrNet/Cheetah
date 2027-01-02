@@ -19,7 +19,7 @@ event FParted
     bool bSensor = false;
 }
 
-component AWard
+component ATurnstile
 {
     Entity Eye;
     int Number = 1;
@@ -28,11 +28,11 @@ component AWard
     int Ticks = 0;
 }
 
-component ADeafWard
+component ADeafTurnstile
 {
 }
 
-component AVisitor
+component ABystander
 {
     Entity Box;
     bool bHides = false;
@@ -50,7 +50,7 @@ bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorl
 }
 
 [Tick]
-system AWard_Step(mut AWard self, mut World purrWorld)
+system ATurnstile_Step(mut ATurnstile self, mut World purrWorld)
 {
     self.Ticks++;
     if ((self.Ticks == 30) || (self.Ticks == 50))
@@ -63,7 +63,7 @@ system AWard_Step(mut AWard self, mut World purrWorld)
     }
 }
 
-event(EarlySpawned) AWard_Begins(AWard self, mut World purrWorld)
+event(EarlySpawned) ATurnstile_Begins(ATurnstile self, mut World purrWorld)
 {
     if (self.bMuted)
     {
@@ -71,9 +71,9 @@ event(EarlySpawned) AWard_Begins(AWard self, mut World purrWorld)
     }
 }
 
-event(FTouched Touch) AWard_Enter(mut AWard self, World purrWorld)
+event(FTouched Touch) ATurnstile_Enter(mut ATurnstile self, World purrWorld)
 {
-    if (!Touch.bSensor || (purrWorld.Has<AVisitor>(Touch.Other) ? Touch.Other : default) == default)
+    if (!Touch.bSensor || (purrWorld.Has<ABystander>(Touch.Other) ? Touch.Other : default) == default)
     {
         return;
     }
@@ -84,9 +84,9 @@ event(FTouched Touch) AWard_Enter(mut AWard self, World purrWorld)
     }
 }
 
-event(FParted Touch) AWard_Leave(mut AWard self, World purrWorld)
+event(FParted Touch) ATurnstile_Leave(mut ATurnstile self, World purrWorld)
 {
-    if (!Touch.bSensor || (purrWorld.Has<AVisitor>(Touch.Other) ? Touch.Other : default) == default)
+    if (!Touch.bSensor || (purrWorld.Has<ABystander>(Touch.Other) ? Touch.Other : default) == default)
     {
         return;
     }
@@ -98,7 +98,7 @@ event(FParted Touch) AWard_Leave(mut AWard self, World purrWorld)
 }
 
 [Tick]
-system AVisitor_Step(mut AVisitor self, mut World purrWorld)
+system ABystander_Step(mut ABystander self, mut World purrWorld)
 {
     self.Ticks++;
     if (self.bHides && (self.Ticks == 60))
@@ -109,13 +109,13 @@ system AVisitor_Step(mut AVisitor self, mut World purrWorld)
     {
         UnrealSetOverlaps(purrWorld, self.Box, true);
     }
-    if ((purrWorld.Has<AWard>(self.Wakes)) && (self.Ticks == 75))
+    if ((purrWorld.Has<ATurnstile>(self.Wakes)) && (self.Ticks == 75))
     {
-        AVisitor_Turn(purrWorld.Get<AWard>(self.Wakes).Eye, true);
+        ABystander_Turn(purrWorld.Get<ATurnstile>(self.Wakes).Eye, true);
     }
 }
 
-void AVisitor_Turn(Entity What, bool bOn) given (mut World purrWorld)
+void ABystander_Turn(Entity What, bool bOn) given (mut World purrWorld)
 {
     UnrealSetOverlaps(purrWorld, What, bOn);
 }

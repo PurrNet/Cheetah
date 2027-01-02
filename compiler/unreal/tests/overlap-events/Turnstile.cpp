@@ -1,6 +1,6 @@
-#include "Ward.h"
+#include "Turnstile.h"
 
-AWard::AWard()
+ATurnstile::ATurnstile()
 {
 	Plate = CreateDefaultSubobject<UBoxComponent>(TEXT("Plate"));
 	Plate->SetBoxExtent(FVector(100, 100, 10));
@@ -15,12 +15,12 @@ AWard::AWard()
 	Body->Type = EPurrBodyType::Kinematic;
 }
 
-ADeafWard::ADeafWard()
+ADeafTurnstile::ADeafTurnstile()
 {
 	Eye->SetGenerateOverlapEvents(false);
 }
 
-AVisitor::AVisitor()
+ABystander::ABystander()
 {
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
 	Box->SetBoxExtent(FVector(40));
@@ -30,33 +30,33 @@ AVisitor::AVisitor()
 	Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
 }
 
-void AWard::Step()
+void ATurnstile::Step()
 {
 	Ticks++;
 	if (Ticks == 30 || Ticks == 50) Eye->SetGenerateOverlapEvents(!Eye->GetGenerateOverlapEvents());
 	if (Ticks == 20 || Ticks == 40 || Ticks == 65 || Ticks == 80) UE_LOG(LogTemp, Display, TEXT("%d sees %d at %d, and generates events %d"), Number, In, Ticks, Eye->GetGenerateOverlapEvents());
 }
 
-void AWard::Enter(const FTouched& Touch)
+void ATurnstile::Enter(const FTouched& Touch)
 {
-	if (!Touch.bSensor || !Cast<AVisitor>(Touch.Other)) return;
+	if (!Touch.bSensor || !Cast<ABystander>(Touch.Other)) return;
 	In++;
 	if (Ticks > 20) UE_LOG(LogTemp, Display, TEXT("%d met one at %d"), Number, Ticks);
 }
 
-void AWard::Leave(const FParted& Touch)
+void ATurnstile::Leave(const FParted& Touch)
 {
-	if (!Touch.bSensor || !Cast<AVisitor>(Touch.Other)) return;
+	if (!Touch.bSensor || !Cast<ABystander>(Touch.Other)) return;
 	In--;
 	if (Ticks > 20) UE_LOG(LogTemp, Display, TEXT("%d lost one at %d"), Number, Ticks);
 }
 
-void AVisitor::Turn(UPrimitiveComponent* What, bool bOn)
+void ABystander::Turn(UPrimitiveComponent* What, bool bOn)
 {
 	What->SetGenerateOverlapEvents(bOn);
 }
 
-void AVisitor::Step()
+void ABystander::Step()
 {
 	Ticks++;
 	if (bHides && Ticks == 60) Box->SetGenerateOverlapEvents(false);

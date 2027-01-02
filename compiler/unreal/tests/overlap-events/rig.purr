@@ -1,24 +1,24 @@
-// What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): a ward's eye is two Parts of its body, one that is asked for
+// What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): a turnstile's eye is two Parts of its body, one that is asked for
 // and one that hears (UnrealTwin), both unheard where it generates no overlap events. 1's does, 2's is turned off as it spawns,
 // and 3's doesn't as it's made, and is woken by who stands on it. Who stands on 1 hides from it for ten ticks
 prefab PurrWheels0
 {
-    AWard { Number = 1, Eye = PurrShape0 };
+    ATurnstile { Number = 1, Eye = PurrShape0 };
     entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1 }; }
 }
 prefab PurrWheels1
 {
-    AWard { Number = 2, bMuted = true, Eye = PurrShape0 };
+    ATurnstile { Number = 2, bMuted = true, Eye = PurrShape0 };
     entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1 }; }
 }
 prefab PurrWheels2
 {
-    ADeafWard; AWard { Number = 3, Eye = PurrShape0 };
+    ADeafTurnstile; ATurnstile { Number = 3, Eye = PurrShape0 };
     entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1, Overlaps = false }; }
 }
 prefab PurrWheels3
 {
-    AVisitor { Box = PurrShape0 };
+    ABystander { Box = PurrShape0 };
     entity PurrShape0 { UPrimitiveComponent { Which = 2 }; }
 }
 
@@ -39,7 +39,7 @@ void Visits(mut World world, float3 at, bool hides, Entity wakes)
 {
     Entity one = Spawn(PurrWheels3, ASimulatedActor, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(80, 80, 80), density = 0.001 },
         Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealShapes, PurrParts { Which = 2 });
-    world.Edit<AVisitor>(one, its) { its.bHides = hides; its.Wakes = wakes; }
+    world.Edit<ABystander>(one, its) { its.bHides = hides; its.Wakes = wakes; }
 }
 
 component PurrParts { int Which; }

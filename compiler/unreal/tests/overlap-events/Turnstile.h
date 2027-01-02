@@ -4,15 +4,15 @@
 #include "Components/BoxComponent.h"
 #include "Simulated.h"
 #include "PurrBody.h"
-#include "Ward.generated.h"
+#include "Turnstile.generated.h"
 
 // A plate with an eye over it that sees what stands there, where the eye generates overlap events
 UCLASS()
-class AWard : public ASimulatedActor
+class ATurnstile : public ASimulatedActor
 {
 	GENERATED_BODY()
 public:
-	AWard();
+	ATurnstile();
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Plate;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Eye;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrBodyComponent> Body;
@@ -29,24 +29,24 @@ public:
 
 // One whose eye generates none as it's made
 UCLASS()
-class ADeafWard : public AWard
+class ADeafTurnstile : public ATurnstile
 {
 	GENERATED_BODY()
 public:
-	ADeafWard();
+	ADeafTurnstile();
 };
 
-// Stands on a ward, and is seen by it where its own box generates overlap events too
+// Stands on a turnstile, and is seen by it where its own box generates overlap events too
 UCLASS()
-class AVisitor : public ASimulatedActor
+class ABystander : public ASimulatedActor
 {
 	GENERATED_BODY()
 public:
-	AVisitor();
+	ABystander();
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> Box;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrBodyComponent> Body;
 	UPROPERTY(EditAnywhere) bool bHides = false;
-	UPROPERTY(EditAnywhere) TObjectPtr<AWard> Wakes; // Another's, by what a function is handed
+	UPROPERTY(EditAnywhere) TObjectPtr<ATurnstile> Wakes; // Another's, by what a function is handed
 	UPROPERTY() int32 Ticks = 0;
 	SIMULATE() void Step();
 	static void Turn(UPrimitiveComponent* What, bool bOn);

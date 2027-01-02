@@ -15,7 +15,7 @@
 #include "PurrTestCheck.h"
 #include "collision-enabled/Gate.h"
 #include "collision-sizes/Stretcher.h"
-#include "overlap-events/Ward.h"
+#include "overlap-events/Turnstile.h"
 
 namespace
 {
@@ -90,26 +90,26 @@ void CheckColliders(UPurrMatch* Match, UWorld* World)
 	ATrapdoor* Hatch = World->SpawnActor<ATrapdoor>(FVector(2000, 0, 500), FRotator::ZeroRotator);
 	AActor* Drawn = World->SpawnActor<AActor>(Opens(), FVector(0, 2000, 500), FRotator::ZeroRotator);
 	const AFaller* Left = Falls(0, 0), * Right = Falls(300, 0), * Under = Falls(2200, 0), * Rim = Falls(0, 2000), * Lid = Falls(300, 2000);
-	AWard* Wards[] = { World->SpawnActor<AWard>(FVector(0, -3000, 500), FRotator::ZeroRotator), World->SpawnActor<AWard>(FVector(500, -3000, 500), FRotator::ZeroRotator),
-		World->SpawnActor<ADeafWard>(FVector(1000, -3000, 500), FRotator::ZeroRotator) };
-	Wards[1]->bMuted = true;
-	AVisitor* Visits[3];
+	ATurnstile* Stiles[] = { World->SpawnActor<ATurnstile>(FVector(0, -3000, 500), FRotator::ZeroRotator), World->SpawnActor<ATurnstile>(FVector(500, -3000, 500), FRotator::ZeroRotator),
+		World->SpawnActor<ADeafTurnstile>(FVector(1000, -3000, 500), FRotator::ZeroRotator) };
+	Stiles[1]->bMuted = true;
+	ABystander* Visits[3];
 	for (int32 i = 0; i < 3; i++)
 	{
-		Wards[i]->Number = i + 1;
-		Visits[i] = World->SpawnActor<AVisitor>(FVector(500 * i, -3000, 551), FRotator::ZeroRotator);
-		Made.Append({ Wards[i], Visits[i] });
+		Stiles[i]->Number = i + 1;
+		Visits[i] = World->SpawnActor<ABystander>(FVector(500 * i, -3000, 551), FRotator::ZeroRotator);
+		Made.Append({ Stiles[i], Visits[i] });
 	}
 	Visits[0]->bHides = true;
-	Visits[2]->Wakes = Wards[2];
-	auto See = [&Wards](int32 One, int32 Two, int32 Three)
+	Visits[2]->Wakes = Stiles[2];
+	auto See = [&Stiles](int32 One, int32 Two, int32 Three)
 	{
 		const int32 Want[] = { One, Two, Three };
 		bool bAll = true;
 		for (int32 i = 0; i < 3; i++)
 		{
-			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      ward %d at %d sees %d, and shows overlap events %d"), i + 1, Wards[i]->Ticks, Wards[i]->In, Wards[i]->Eye->GetGenerateOverlapEvents());
-			bAll &= Wards[i]->In == Want[i];
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      turnstile %d at %d sees %d, and shows overlap events %d"), i + 1, Stiles[i]->Ticks, Stiles[i]->In, Stiles[i]->Eye->GetGenerateOverlapEvents());
+			bAll &= Stiles[i]->In == Want[i];
 		}
 		return bAll;
 	};
@@ -123,13 +123,13 @@ void CheckColliders(UPurrMatch* Match, UWorld* World)
 		for (int32 Frame = 0; Frame < 400 && Bridge->Ticks < Tick; Frame++) Match->Advance(1 / 60.0f);
 	};
 	Until(27);
-	Check(See(1, 0, 0) && Wards[0]->Eye->GetGenerateOverlapEvents() && !Wards[1]->Eye->GetGenerateOverlapEvents() && !Wards[2]->Eye->GetGenerateOverlapEvents(),
+	Check(See(1, 0, 0) && Stiles[0]->Eye->GetGenerateOverlapEvents() && !Stiles[1]->Eye->GetGenerateOverlapEvents() && !Stiles[2]->Eye->GetGenerateOverlapEvents(),
 		TEXT("a box hears what is in it where it generates overlap events, and not where that's off as it's made or goes as it spawns"));
 	const bool bStood = Left->GetActorLocation().Z > 550 && Right->GetActorLocation().Z > 550 && Rim->GetActorLocation().Z > 550 && Lid->GetActorLocation().Z > 550;
 	Check(bStood && Under->GetActorLocation().Z < 480, TEXT("each stands on its own box, and falls past one that went as it spawned"));
 	Check(Hatch->Lid->GetCollisionEnabled() == ECollisionEnabled::NoCollision, TEXT("which this machine's component shows too"));
 	Until(45);
-	Check(See(0, 1, 1) && !Wards[0]->Eye->GetGenerateOverlapEvents() && Wards[1]->Eye->GetGenerateOverlapEvents() && Wards[2]->Eye->GetGenerateOverlapEvents(),
+	Check(See(0, 1, 1) && !Stiles[0]->Eye->GetGenerateOverlapEvents() && Stiles[1]->Eye->GetGenerateOverlapEvents() && Stiles[2]->Eye->GetGenerateOverlapEvents(),
 		TEXT("Set Generate Overlap Events turns that around where something stands in it, as this machine's components show"));
 	Until(50);
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      at 50: left %.0f, right %.0f, rim %.0f, lid %.0f"), Left->GetActorLocation().Z, Right->GetActorLocation().Z, Rim->GetActorLocation().Z, Lid->GetActorLocation().Z);
