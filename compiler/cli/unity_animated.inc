@@ -399,7 +399,7 @@ static bool animated_meets(animated_search *s, const node *n)
 {
     static const physics_kind kinds[] = {PHYSICS_BOX, PHYSICS_SPHERE, PHYSICS_CAPSULE, PHYSICS_MESH, PHYSICS_TERRAIN, PHYSICS_CONTROLLER, PHYSICS_BOX_2D,
                                          PHYSICS_CIRCLE_2D, PHYSICS_CAPSULE_2D, PHYSICS_POLYGON_2D, PHYSICS_EDGE_2D, PHYSICS_TILEMAP_2D, PHYSICS_COMPOSITE_2D};
-    const bool emitted = n->emitted || n == s->e->root, entity = emitted && physics_entity(n);
+    const bool emitted = entity_here(s->e, n), entity = emitted && physics_entity(n);
     const bool walks = entity && hides_controller(n), solid = entity && !physics_switched(n), flat = emitted && physics2d_entity(n) && !physics2d_switched(n);
     for (size_t k = 0; (solid || flat || walks) && k < sizeof kinds / sizeof kinds[0]; k++) {
         const physics_kind kind = kinds[k];
