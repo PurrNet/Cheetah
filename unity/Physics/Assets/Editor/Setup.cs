@@ -517,6 +517,9 @@ namespace Yard.Editor
             KeptMeshesSetup.Make();
             // The Made scene, whose code spawns bodies and says what they are on the lines after (MadeSetup.cs)
             MadeSetup.Make();
+
+            // The Packaged scene, of a package's prefabs (PackagedSetup.cs)
+            PackagedSetup.Make();
         }
 
         // A rig of the joints: an object with a Rigidbody at `at`, which UnityOnlyPhysics keeps Unity's own where it's

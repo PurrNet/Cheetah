@@ -156,6 +156,9 @@ static void models_take(const project *p, char **wanted)
     for (int i = 0; i < models->count; i++) {
         if (models->items[i].model_wanted) putf(&t, "%s 0 model\n", models->items[i].guid);
     }
+    for (int i = 0; p->packaged && i < p->packaged->count; i++) {
+        if (p->packaged->assets[i]->model_wanted) putf(&t, "%s 0 model\n", p->packaged->assets[i]->guid);
+    }
     free(*wanted);
     *wanted = t.s;
 }

@@ -22,8 +22,9 @@ namespace PurrNet.Cheetah.Unity
         internal static Func<Type, object, object> InspectedAs;
 #endif
 
-        // The project's prefab the game names `name` (UnityEngine.Prefabs.Enemies.Wolf, for Assets/Enemies/Wolf.prefab),
-        // null for none of the build's, or where two would have the name
+        // The project's prefab the game names `name` (UnityEngine.Prefabs.Enemies.Wolf, for Assets/Enemies/Wolf.prefab;
+        // UnityEngine.Prefabs.Packages.com_studio_props.Crate, for a package's), null for none of the build's, or where
+        // two would have the name
         internal UnityEngine.GameObject PrefabNamed(string name)
         {
             const string space = "UnityEngine.Prefabs.", assets = "Assets/", prefab = ".prefab";
@@ -32,8 +33,9 @@ namespace PurrNet.Cheetah.Unity
             string found = null;
             foreach (var asset in map.assets)
             {
-                if (asset.scene || !asset.path.StartsWith(assets, StringComparison.Ordinal) || !asset.path.EndsWith(prefab, StringComparison.Ordinal)) continue;
-                if (Letters(asset.path.Substring(assets.Length, asset.path.Length - assets.Length - prefab.Length)) != wanted) continue;
+                if (asset.scene || !asset.path.EndsWith(prefab, StringComparison.Ordinal)) continue;
+                var from = asset.path.StartsWith(assets, StringComparison.Ordinal) ? assets.Length : 0;
+                if (Letters(asset.path.Substring(from, asset.path.Length - from - prefab.Length)) != wanted) continue;
                 if (found != null) return null;
                 found = asset.guid;
             }
