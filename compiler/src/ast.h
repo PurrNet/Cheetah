@@ -506,6 +506,8 @@ typedef struct param {
     struct expr *default_value; // ...and what a call that leaves it out passes, `float multiplier = 1`: a constant expression, or NULL
     str default_text;           // ...as its declaration writes it, for messages and editors: "1"
     str mode_word;       // `mut` or `out` as a system, view or handler writes it, for what editors offer in its place
+    const struct decl *mut_by; // The function a call of which made it `mut`, where nobody wrote that (given.inc)...
+    loc mut_at;                // ...and the call
     bool task_ref;       // An async function's component or singleton: its task gets it again each time it goes on
     // An async function's own query: where its code first goes through it before a wait that is sure (no line:
     // nowhere, so a call that leaves the query out costs the code that starts the task nothing). Known once every
