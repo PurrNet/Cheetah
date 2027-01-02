@@ -29,7 +29,7 @@ namespace Yard2D
         public GameObject fist;
         public BoxCollider2D foot;
         public CircleCollider2D head;
-        public Hitting2D[] log = new Hitting2D[64]; // The last ticks', each at its tick's remainder
+        [System.NonSerialized] public Hitting2D[] log = new Hitting2D[64]; // The last ticks', each at its tick's remainder
         public int told;
 
         PurrAnimator anim;

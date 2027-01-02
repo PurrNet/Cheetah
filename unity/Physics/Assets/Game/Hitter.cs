@@ -42,7 +42,7 @@ namespace Yard
         public GameObject fist;
         public BoxCollider foot;
         public SphereCollider head;
-        public Hitting[] log = new Hitting[64]; // The last ticks', each at its tick's remainder
+        [System.NonSerialized] public Hitting[] log = new Hitting[64]; // The last ticks', each at its tick's remainder
         public int told;
 
         PurrAnimator anim;
