@@ -366,7 +366,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault unityStates " \
-                        "groups tellsClips lookSets mixesLooks curves curveSets blendClocks stacked forward rigPosition rigRotation rigScale"
+                        "groups tellsClips lookSets mixesLooks curves curveSets deterministic blendClocks stacked forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events curves"
 
 // ---------------------------------------------------------------------------
@@ -481,11 +481,11 @@ bake_controller *bake_controller_read(baker *b, const graph_json *is, const bool
     for (int i = 0; curves && i < curves->count; i++) {
         const graph_json *one = curves->items[i];
         bake_known(b, one, "a controller's curve", "name set mixes");
-        const bake_curve curve = {bake_text(b, one, "name", ""), place_of(one, "set", -1), bake_text(b, one, "mixes", "Evenly")};
-        static const char *const mixes[] = {"Evenly", "Whole", "Any", "Half", "Most"}; // Animator.Mixes's
+        const bake_curve curve = {bake_text(b, one, "name", ""), place_of(one, "set", sets && sets->count ? -1 : 0), bake_text(b, one, "mixes", "Evenly")};
+        static const char *const mixes[] = {"Evenly", "Whole", "Any", "Half", "Most", "Angle", "Keys"}; // Animator.Mixes's
         int how = COUNT(mixes) - 1;
         while (how >= 0 && !str_eq_c(curve.mixes, mixes[how])) how--;
-        if (how < 0) bake_fault(b, one, "'mixes' must be one of: Evenly Whole Any Half Most");
+        if (how < 0) bake_fault(b, one, "'mixes' must be one of: Evenly Whole Any Half Most Angle Keys");
         if (curve.set < 0) bake_fault(b, one, "'set' must be a number from 0");
         vec_push(c->curves, curve);
     }
@@ -989,7 +989,11 @@ void bake_controller_write(baker *b, const bake_controller *c)
             row_end(t);
         }
         put_list(out, "clipCurves", &curves);
-        if (c->curves.count) sb_printf(out, "    curveSets = %d,\n%s", curve_sets(c), bake_controller_keeps(c) ? "    curvesKeep = true,\n" : "");
+        if (c->curves.count) {
+            sb_printf(out, "    curveSets = %d,\n", curve_sets(c));
+            if (!c->curve_looks.count) sb_printf(out, "%s", bake_flag(b, is, "deterministic", false) ? "    deterministic = true,\n" : "");
+            else if (bake_controller_keeps(c)) sb_put(out, "    curvesKeep = true,\n");
+        }
     }
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
     put_vector(b, is, "forward", "float3", 3, out);

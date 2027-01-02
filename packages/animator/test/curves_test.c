@@ -10,7 +10,8 @@
 
 enum { IDLE, JAB, SPIN, OVER_IDLE, OVER_JAB, ADDED, EMPTY, OVER_EMPTY };
 enum { WRITING = 3, LEFT_EMPTY, LEFT_OVER, LEFT_OVER_JAB, LEFT_OVER_IDLE, LEFT_TREE }; // ...of the one that leaves
-enum { WRITES, LEAVES };
+enum { TURN = 2, BACK }; // ...of those whose clips that play say what it is
+enum { WRITES, LEAVES, PLAYS, FORCED };
 
 static void start(purr_world *w)
 {
@@ -33,7 +34,7 @@ static void go(purr_world *w, const int who, const int state, const float fade)
 
 static bool is(const purr_world *w, const int who, const bool on, const float size, const int stance, const float power, const int bonus)
 {
-    const Looked *h = who == WRITES ? &w->Seen.writes : &w->Seen.leaves;
+    const Looked *h = who == WRITES ? &w->Seen.writes : who == LEAVES ? &w->Seen.leaves : who == PLAYS ? &w->Seen.plays : &w->Seen.forced;
     if (h->on == on && fabsf(h->size - size) < 1e-4f && h->stance == stance && fabsf(h->power - power) < 1e-4f && h->bonus == bonus) return true;
     printf("    %d, %g, %d, %g, %d, not %d, %g, %d, %g, %d\n", h->on, (double)h->size, h->stance, (double)h->power, h->bonus, on, (double)size, stance, (double)power, bonus);
     return false;
@@ -251,5 +252,71 @@ PURR_TEST(a_layer_over_it_and_one_that_adds)
     go(&w, WRITES, ADDED, 0);
     ticks(&w, 4);
     PURR_CHECK(is(&w, WRITES, true, 1.5f, 3, 4 + 0.5f * 3.125f, 2));
+    purr_world_free(&w);
+}
+
+// As Godot's AnimationTree has it: by what plays alone, and what none of it has stays, or goes back where the tree is Deterministic
+PURR_TEST(what_plays_says_what_it_is)
+{
+    static purr_world w;
+    start(&w);
+    PURR_CHECK(is(&w, PLAYS, true, 1, 1, 4, 2));
+    PURR_CHECK(is(&w, FORCED, false, 0, 0, 0, 0));
+    for (int who = PLAYS; who <= FORCED; who++) {
+        go(&w, who, JAB, 0);
+        PURR_CHECK(is(&w, who, false, 1, 3, 0.625f, 7));
+        ticks(&w, 4);
+        PURR_CHECK(is(&w, who, true, 2, 3, 3.125f, 7));
+        go(&w, who, IDLE, 0);
+    }
+    PURR_CHECK(is(&w, PLAYS, true, 2, 3, 3.125f, 7));
+    PURR_CHECK(is(&w, FORCED, false, 0, 0, 0, 0));
+    purr_world_free(&w);
+}
+
+// A state that comes in says it all of what it alone has, and its share of it where the other says nothing. On from half on
+PURR_TEST(a_blend_has_it_as_Godot_does)
+{
+    static purr_world w;
+    start(&w);
+    go(&w, PLAYS, JAB, 0.5f);
+    PURR_CHECK(is(&w, PLAYS, false, 1, 3, 0.625f, 7));
+    go(&w, FORCED, JAB, 0.5f);
+    PURR_CHECK(is(&w, FORCED, false, 0.125f, 0, 0.125f * 0.625f, 1));
+    ticks(&w, 2);
+    PURR_CHECK(is(&w, FORCED, false, 0.375f, 1, 0.375f * 1.875f, 3));
+    ticks(&w, 1);
+    PURR_CHECK(is(&w, FORCED, true, 1, 2, 0.5f * 2.5f, 4));
+    purr_world_free(&w);
+}
+
+// The short way around
+PURR_TEST(an_angle_goes_over_the_whole_turn)
+{
+    static purr_world w;
+    start(&w);
+    for (int who = PLAYS; who <= FORCED; who++) {
+        const Looked *h = who == PLAYS ? &w.Seen.plays : &w.Seen.forced;
+        go(&w, who, TURN, 0);
+        PURR_CHECK(fabsf(h->angle - 6.03125f) < 1e-4f);
+        go(&w, who, BACK, 0.25f);
+        PURR_CHECK(fabsf(h->angle - (0.75f * (6.0625f - 6.2831853f) + 0.25f * 0.3f + 6.2831853f)) < 1e-4f);
+        ticks(&w, 4);
+        PURR_CHECK(fabsf(h->angle - 0.3f) < 1e-4f);
+    }
+    purr_world_free(&w);
+}
+
+// What is set key by key is set as it comes to each, with the one it starts at, and by nothing else
+PURR_TEST(a_key_is_set_as_it_is_passed)
+{
+    static purr_world w;
+    start(&w);
+    PURR_CHECK(w.Seen.plays.times == 0 && w.Seen.plays.keyed == 9);
+    go(&w, PLAYS, JAB, 0);
+    for (int i = 1; i < 30; i++, purr_world_tick(&w))
+        PURR_CHECK(w.Seen.plays.times == (i < 4 ? 1 : i < 8 ? 2 : 3) && w.Seen.plays.keyed == (i >= 4 && i < 8));
+    go(&w, PLAYS, IDLE, 0);
+    PURR_CHECK(w.Seen.plays.times == 3 && w.Seen.plays.keyed == 0);
     purr_world_free(&w);
 }

@@ -9,8 +9,8 @@ namespace Animator;
 
 #if PACKAGE_NAMED_curveSets
 // How what two clips say of it blends: evenly, to a whole number, on while anything of it is, on from half, or the one that
-// shows more
-enum Mixes { Evenly, Whole, Any, Half, Most }
+// shows more. An angle goes the short way, and what's set by its keys is the last one's that was passed
+enum Mixes { Evenly, Whole, Any, Half, Most, Angle, Keys }
 
 // Something that a controller's clips set, by the hash of its name, as its clips have it, in one of its sets (LookSet)
 struct ClipCurve
@@ -91,7 +91,6 @@ float CurveOf(Animated a, int curve, float rest, mut float moved)
     var c = a.controller;
     if (curve < 0 || curve >= c.clipCurves.count || a.layers.count == 0) return rest;
     var one = c.clipCurves[curve];
-    if (!c.mixesLooks) return KeptCurveOf(c, a, one, rest);
     var swaps = one.mixes == Mixes.Most;
     mut float value = rest + moved;
     mut float under = value; // what a state that leaves it has: what a layer under it set, or else what it was
@@ -223,35 +222,58 @@ bool AddCurve(Controller c, Animated a, int layer, ClipCurve one, float weight, 
     return any;
 }
 
-// ...where the host leaves what a state's clips don't set by set (looks.purr), as Godot does
-float KeptCurveOf(Controller c, Animated a, ClipCurve one, float rest)
+// ...and as a host does that puts what plays evenly, with no layer over it (Godot's AnimationTree): `value` is what it is where
+// nothing has it, and comes to what it's now. False where it stays as it is: what plays has none of it, and the controller isn't
+// `deterministic`, or with Mixes.Keys no key of it was passed in this tick
+bool PlayedCurve(Animated a, int curve, mut float value)
 {
-    mut List<Leaf> now = [];
-    MixLayers(c, a, one.set, now);
-    mut float left = 1;
-    foreach (var leaf in now) left -= leaf.weight;
-    if (one.mixes == Mixes.Most)
+    var c = a.controller;
+    if (curve < 0 || curve >= c.clipCurves.count || a.layers.count == 0) return false;
+    var one = c.clipCurves[curve];
+    var rest = value;
+    mut var p = Playing { };
+    mut float all = 0;
+    mut float moved = 0;
+    mut bool passed = false;
+    LayerLeaves(c, a, 0, p);
+    var l = a.layers[0];
+    if (l.next >= 0 && PartOf(c, l) < NOTHING) // (A state that only begins to come in has hardly a share, which is one all the same)
+        StateLeaves(c, a, 0, l.next, NOTHING, l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
+    for (var at = 0; at < p.leaves.count; at++)
     {
-        mut float most = 0;
-        mut float its = rest;
-        foreach (var leaf in now)
+        var leaf = p.leaves[(at + p.left) % p.leaves.count]; // (What is left comes last)
+        if (leaf.weight < NOTHING) continue;
+        foreach (var its in leaf.clip.curves)
         {
-            if (leaf.weight < most) continue;
-            most = leaf.weight;
-            its = CurveAt(leaf.clip, one.hash, leaf.time, rest);
+            if (its.hash != one.hash) continue;
+            if (one.mixes == Mixes.Keys)
+            {
+                for (var i = its.firstKey; i < its.firstKey + its.keys; i++)
+                {
+                    if (!PassedEvent(leaf.clip, leaf.clip.keys[i].time, leaf.last, leaf.time, leaf.last <= 0)) continue;
+                    value = leaf.clip.keys[i].value;
+                    passed = true;
+                }
+                continue;
+            }
+            var far = CurveAt(leaf.clip, one.hash, leaf.time, rest) - rest;
+            all += leaf.weight;
+            moved += leaf.weight * (one.mixes == Mixes.Angle ? far - AROUND * Math.Floor(far / AROUND + 0.5) : far);
         }
-        return most >= left ? its : rest;
     }
-    mut float value = left > 0.00001 ? left * rest : 0;
-    foreach (var leaf in now) value += leaf.weight * CurveAt(leaf.clip, one.hash, leaf.time, rest);
-    for (var i = 1; i < a.layers.count; i++)
+    if (one.mixes == Mixes.Keys) return passed;
+    if (!c.deterministic)
     {
-        var weight = Math.Saturate(a.weights[i]);
-        if (weight > 0 && Adds(c.layers[i].blending)) AddCurve(c, a, i, one, weight, rest, value);
+        if (all < NOTHING) return false;
+        moved /= all;
     }
-    if (one.mixes == Mixes.Whole) return Math.Floor(value + 0.5);
-    if (one.mixes == Mixes.Any) return value > 0.00001 ? 1 : 0;
-    if (one.mixes == Mixes.Half) return value >= 0.5 ? 1 : 0;
-    return value;
+    value = rest + moved;
+    if (one.mixes == Mixes.Whole) value = value < 0 ? Math.Ceil(value - 0.5) : Math.Floor(value + 0.5);
+    if (one.mixes == Mixes.Half) value = value >= 0.5 ? 1 : 0;
+    if (one.mixes == Mixes.Angle) value -= AROUND * Math.Floor(value / AROUND);
+    return true;
 }
+
+const float NOTHING = 0.00001; // (Godot's CMP_EPSILON)
+const float AROUND = 6.2831853;
 #endif

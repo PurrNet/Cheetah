@@ -39,7 +39,8 @@
 // What clips set of the match beside bones (packages/animator/curves.purr) a clip has as `"curves": [{ "name": "Fist.on",
 // "keys": [[0, 0, true], [0.25, 1, true]] }]`, a key its time, its value and whether it holds that until the next, and the
 // controller as `"curves": [{ "name": "Fist.on", "set": 0, "mixes": "Any" }]`, with `curveSets` as `lookSets` are. An
-// entity's Animator.SetByClips has a curve by its place in the controller's.
+// entity's Animator.SetByClips has a curve by its place in the controller's. Where `curveSets` is empty, what plays is all that
+// says what it is (Animator.PlayedCurve, for Godot's), and `"deterministic": true` that it goes back where nothing has it.
 
 #include "bake.h"
 

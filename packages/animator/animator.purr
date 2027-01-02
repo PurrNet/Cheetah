@@ -298,6 +298,7 @@ data Controller
     List<ClipCurve> clipCurves; // what its clips set of the match beside bones (curves.purr)
     int curveSets;
     bool curvesKeep; // whether one of its states leaves one of them as it was (SetByClip.moved)
+    bool deterministic; // as a Godot AnimationTree that is: what nothing that plays sets goes back (PlayedCurve)
 #endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
