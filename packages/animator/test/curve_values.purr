@@ -51,16 +51,28 @@ data Controller Fencer
         CurveNode { mixed = Mixed.Override, first = 13, count = 2 }, CurveNode { mixed = Mixed.DoNotOverride, first = 13, count = 2 },
         CurveNode { mixed = Mixed.ByWeight, first = 13, count = 2 }, CurveNode { mixed = Mixed.Normalized, first = 13, count = 2 },
         CurveNode { mixed = Mixed.Greatest, first = 13, count = 2 }, CurveNode { mixed = Mixed.Least, first = 13, count = 2 },
-        CurveNode { mixed = Mixed.Base, first = 13, count = 2 }, CurveNode { mixed = Mixed.Only, layer = 1, first = 13, count = 2 }, CurveNode { },
+        CurveNode { mixed = Mixed.Base, first = 13, count = 2 }, CurveNode { mixed = Mixed.Override, only = 1, first = 13, count = 2 }, CurveNode { },
         CurveNode { mixed = Mixed.Blend, first = 17, count = 2 },
         CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Layer, layer = 1, weighs = 1 },
         CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Layer, layer = 2, weight = 0.5, weighs = 2 },
         CurveNode { mixed = Mixed.Layer, layer = 0 }, CurveNode { mixed = Mixed.Override, first = 19, count = 2, fades = 1, off = 3 },
-        CurveNode { mixed = Mixed.Layer, layer = 1 }, CurveNode { mixed = Mixed.Layer, layer = 3 }],
+        CurveNode { mixed = Mixed.Layer, layer = 1 }, CurveNode { mixed = Mixed.Layer, layer = 3 },
+        CurveNode { mixed = Mixed.Normalized, only = 1, first = 13, count = 2 }, CurveNode { mixed = Mixed.Base, only = 1, first = 13, count = 2 }],
     curveRoots = [CurveRoot { hash = 3, node = 3 }]
 }
 
-singleton Asked { int state; float fade; int layer; float weight; }
+// One that two layers hide together, each on its own bone: a bool's, which the first says
+data Controller Hides
+{
+    layers = [Layer { machine = 0 }, Layer { machine = 1, firstShare = 0, hides = 0 }, Layer { machine = 2, firstShare = 2 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 2 }, Machine { defaultState = 4 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { machine = 1 }, State { machine = 1, motion = 0 }, State { machine = 2 }, State { machine = 2, motion = 0 }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }],
+    bones = [Bone { }, Bone { }], shares = [1, 0, 0, 1],
+    goesOn = true, stacked = true
+}
+
+singleton Asked { int state; float fade; int layer; float weight; bool hides; }
 
 struct Said { float value; bool there; }
 singleton Seen { List<Said> one; List<Said> three; float asked; float rooted; float none; List<int> fired; int passed; float number; int whole; }
@@ -74,6 +86,7 @@ event(EarlySpawned) Setup(with Main, mut Asked asked)
 [Before(AnimatorStages.Step)]
 system Ask(mut Asked asked, mut Animated a)
 {
+    if (asked.hides) a.controller = Controller.Hides;
     if (asked.layer > 0) SetLayerWeight(a, asked.layer, asked.weight);
     if (asked.state < 0) return;
     if (asked.fade > 0) CrossFade(a, asked.state, asked.fade, true, -1, 0);
@@ -86,10 +99,11 @@ system See(Animated a, mut Seen seen)
 {
     seen.one.Clear();
     seen.three.Clear();
-    for (var i = 0; i < 13; i++)
+    for (var i = 0; i < 15; i++)
     {
-        var one = MixOf(a, 1, i, Mix { }, 1);
-        var three = MixOf(a, 3, i, Mix { }, 1);
+        var node = i < 13 ? i : i + 8; // (past those that are in others)
+        var one = MixOf(a, 1, node, Mix { }, 1);
+        var three = MixOf(a, 3, node, Mix { }, 1);
         seen.one.Add(Said { value = one.value, there = one.there });
         seen.three.Add(Said { value = three.value, there = three.there });
     }

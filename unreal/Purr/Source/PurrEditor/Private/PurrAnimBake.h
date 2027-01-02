@@ -68,6 +68,8 @@ private:
 	TArray<FEvent> EventsOf(const FPurrAnimGraph::FClip& Is, double Length);
 	FString Controller(const FPlayed& Its);
 	void Curves(const FPlayed& Its, TArray<FString>& Names, TArray<FString>& Nodes, TArray<FString>& Roots) const;
+	void ShownCurves(const FPlayed& Its);
+	static bool MixesShown(const FPurrAnimGraph& Graph); // Whether this machine puts its curves together
 	FString Notifies(TArray<FString>& Sent);
 	FString Uses(FString& Map) const;
 

@@ -1,6 +1,9 @@
 #include "PurrAnimClips.h"
 
 #include "Animation/AnimComposite.h"
+#include "Animation/AnimCurveCompressionCodec_CompressedRichCurve.h"
+#include "Animation/AnimCurveCompressionCodec_UniformlySampled.h"
+#include "Animation/AnimCurveCompressionSettings.h"
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
@@ -135,12 +138,35 @@ FPurrAnimClip::FPurrAnimClip(const FPurrAnimGraph& Graph, const FPurrAnimGraph::
 
 namespace
 {
-	// When each curve of an animation may turn: at its keys, and where a composite's parts begin and end
+	// How many values of each curve a game has of an animation, evenly over it: it goes straight between two of them, by what
+	// compresses them. 0 for one that keeps its keys
+	int32 ValuesOf(const UAnimSequence* Of)
+	{
+		const UAnimCurveCompressionCodec* By = Of->CurveCompressionSettings ? Of->CurveCompressionSettings->Codec.Get() : nullptr;
+		if (By && By->IsA<UAnimCurveCompressionCodec_CompressedRichCurve>())
+		{
+			return 0;
+		}
+		const UAnimCurveCompressionCodec_UniformlySampled* Its = Cast<UAnimCurveCompressionCodec_UniformlySampled>(By);
+		return Its && !Its->UseAnimSequenceSampleRate ? FMath::RoundToInt(Of->GetPlayLength() * Its->SampleRate) + 1 : Of->GetNumberOfSampledKeys();
+	}
+
+	// When each curve of an animation may turn: at its keys or values, and where a composite's parts begin and end
 	void EachTurn(const UAnimSequenceBase* Of, TFunctionRef<void(FName, double)> Do)
 	{
+		const UAnimSequence* Sequence = Cast<UAnimSequence>(Of);
+		const int32 Values = Sequence ? ValuesOf(Sequence) : 0;
 		for (const FFloatCurve& One : Of->GetCurveData().FloatCurves)
 		{
 			Do(One.GetName(), 0);
+			if (Values > 1 && !One.FloatCurve.IsConstant())
+			{
+				for (int32 i = 1; i < Values; i++)
+				{
+					Do(One.GetName(), i * double(Of->GetPlayLength()) / (Values - 1));
+				}
+				continue;
+			}
 			for (const FRichCurveKey& Key : One.FloatCurve.GetConstRefOfKeys())
 			{
 				Do(One.GetName(), Key.Time);
@@ -167,6 +193,74 @@ namespace
 		}
 	}
 
+	// What a game plays of the curves of animations
+	class FPlayed
+	{
+	public:
+		explicit FPlayed(const USkeletalMesh* Mesh)
+		{
+			TArray<FBoneIndexType> Root;
+			Root.Add(0);
+			Container.InitializeTo(Root, UE::Anim::FCurveFilterSettings(), *const_cast<USkeletalMesh*>(Mesh));
+			Container.SetUseRAWData(true); // As it was imported: its compressed data may not be there yet
+		}
+
+		double At(const UAnimSequenceBase* Of, FName Name, double Time)
+		{
+			if (const UAnimComposite* Whole = Cast<UAnimComposite>(Of))
+			{
+				for (const FFloatCurve& Own : Whole->GetCurveData().FloatCurves) // Over its parts'
+				{
+					if (Own.GetName() == Name)
+					{
+						return Own.FloatCurve.Eval(Time);
+					}
+				}
+				const int32 Part = Whole->AnimationTrack.GetSegmentIndexAtTime(Time);
+				const UAnimSequenceBase* Its = Part == INDEX_NONE ? nullptr : Whole->AnimationTrack.AnimSegments[Part].GetAnimReference();
+				return Its ? At(Its, Name, Whole->AnimationTrack.AnimSegments[Part].ConvertTrackPosToAnimPos(Time)) : 0;
+			}
+			const UAnimSequence* Sequence = Cast<UAnimSequence>(Of);
+			const int32 Values = Sequence ? ValuesOf(Sequence) : 0;
+			const double Length = Of->GetPlayLength();
+			if (Values < 2 || Length <= 0)
+			{
+				return Curves(Of, Time).FindRef(Name);
+			}
+			TArray<TMap<FName, double>>& Its = Taken.FindOrAdd(Sequence);
+			for (int32 i = Its.Num(); i < Values; i++)
+			{
+				Its.Add(Curves(Of, FMath::Min(i * Length / (Values - 1), Length)));
+			}
+			const double On = FMath::Clamp(Time / Length, 0.0, 1.0) * (Values - 1);
+			const int32 First = FMath::Min(int32(On), Values - 2);
+			return FMath::Lerp(Its[First].FindRef(Name), Its[First + 1].FindRef(Name), On - First);
+		}
+
+	private:
+		TMap<FName, double> Curves(const UAnimSequenceBase* Of, double Time)
+		{
+			const FMemMark One(FMemStack::Get());
+			FCompactPose Pose;
+			Pose.SetBoneContainer(&Container);
+			Pose.ResetToRefPose();
+			FBlendedCurve Curve;
+			Curve.InitFrom(Container);
+			UE::Anim::FStackAttributeContainer Attributes;
+			FAnimationPoseData Into(Pose, Curve, Attributes);
+			FAnimExtractContext When(Time, false);
+			When.bExtractWithRootMotionProvider = false;
+			Of->GetAnimationPose(Into, When);
+			TMap<FName, double> Out;
+			Curve.ForEachElement([&Out](const UE::Anim::FCurveElement& Is) { Out.Add(Is.Name, Is.Value); });
+			return Out;
+		}
+
+		const FMemMark Mark{ FMemStack::Get() };
+		FBoneContainer Container;
+		TMap<const UAnimSequence*, TArray<TMap<FName, double>>> Taken;
+	};
+
 	constexpr double Beside = 0.00001; // As near to a key as is still before it
 
 	// Keys from one time to another that go between them as a curve does, without the last
@@ -185,6 +279,39 @@ namespace
 		const double Half = (From + To) / 2, Its = At(Half);
 		Follow(Out, At, From, Is, Half, Its, Near, Halves - 1);
 		Follow(Out, At, Half, Its, To, Then, Near, Halves - 1);
+	}
+
+	// Takes out the keys that are on the way from the one before to the one after
+	void Straighten(TArray<FPurrAnimCurve::FKey>& Keys)
+	{
+		double Most = 0;
+		for (const FPurrAnimCurve::FKey& Key : Keys)
+		{
+			Most = FMath::Max(Most, FMath::Abs(Key.Value));
+		}
+		const double Near = FMath::Max(0.0001 * Most, 0.000001);
+		TArray<FPurrAnimCurve::FKey> Out;
+		double Least = -MAX_dbl, Steepest = MAX_dbl; // What a way from the last one kept has to be between to pass by those since
+		for (int32 i = 0; i < Keys.Num(); i++)
+		{
+			if (Out.Num() && !Out.Last().bHolds && i + 1 < Keys.Num() && !Keys[i].bHolds)
+			{
+				const double Since = Keys[i].Time - Out.Last().Time, Till = Keys[i + 1].Time - Out.Last().Time, Goes = (Keys[i + 1].Value - Out.Last().Value) / Till;
+				if (Since > 0 && Till > Since)
+				{
+					Least = FMath::Max(Least, (Keys[i].Value - Near - Out.Last().Value) / Since);
+					Steepest = FMath::Min(Steepest, (Keys[i].Value + Near - Out.Last().Value) / Since);
+					if (Goes >= Least && Goes <= Steepest)
+					{
+						continue;
+					}
+				}
+			}
+			Out.Add(Keys[i]);
+			Least = -MAX_dbl;
+			Steepest = MAX_dbl;
+		}
+		Keys = MoveTemp(Out);
 	}
 }
 
@@ -213,28 +340,10 @@ TArray<FPurrAnimCurve> FPurrAnimCurve::Of(const FPurrAnimGraph::FClip& Clip, con
 		return Out;
 	}
 	Turns.KeySort(FNameLexicalLess());
-	const FMemMark Mark(FMemStack::Get());
-	TArray<FBoneIndexType> Root;
-	Root.Add(0);
-	FBoneContainer Container(Root, UE::Anim::FCurveFilterSettings(), *const_cast<USkeletalMesh*>(Mesh));
-	Container.SetUseRAWData(true);
+	FPlayed Played(Mesh);
 	for (TPair<FName, TArray<double>>& Its : Turns)
 	{
-		const auto At = [&](double Time)
-		{
-			const FMemMark One(FMemStack::Get());
-			FCompactPose Pose;
-			Pose.SetBoneContainer(&Container);
-			Pose.ResetToRefPose();
-			FBlendedCurve Curve;
-			Curve.InitFrom(Container);
-			UE::Anim::FStackAttributeContainer Attributes;
-			FAnimationPoseData Into(Pose, Curve, Attributes);
-			FAnimExtractContext When(Time, false);
-			When.bExtractWithRootMotionProvider = false;
-			Clip.Of->GetAnimationPose(Into, When);
-			return double(Curve.Get(Its.Key));
-		};
+		const auto At = [&](double Time) { return Played.At(Clip.Of, Its.Key, Time); };
 		FPurrAnimCurve& Is = Out.AddDefaulted_GetRef();
 		Is.Name = Its.Key;
 		if (Clip.Frame != INDEX_NONE || Whole <= 0) // It holds one
@@ -284,6 +393,7 @@ TArray<FPurrAnimCurve> FPurrAnimCurve::Of(const FPurrAnimGraph::FClip& Clip, con
 		{
 			Is.Keys.Add({ Whole, Ends, true });
 		}
+		Straighten(Is.Keys);
 	}
 	return Out;
 }

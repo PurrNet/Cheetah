@@ -366,7 +366,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault unityStates " \
-                        "groups tellsClips lookSets mixesLooks curves curveSets curveNames curveNodes curveRoots deterministic blendClocks stacked forward rigPosition rigRotation rigScale"
+                        "groups tellsClips lookSets mixesLooks curves curveSets curveNames curveNodes curveRoots deterministic blendClocks stacked tellsShares forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events curves"
 
 // ---------------------------------------------------------------------------
@@ -867,25 +867,27 @@ static void write_look(const bake_look *look, const int from, rows *into)
 // How the curves of its layers' clips go together, where code asks for one
 static void write_curve_nodes(baker *b, const bake_controller *c, sb *out)
 {
-    static const char *const mixed[] = {"Under", "Layer", "Blend", "Adds", "Override", "DoNotOverride", "ByWeight", "Normalized", "Greatest", "Least", "Base", "Only"}; // Animator.Mixed's
+    static const char *const mixed[] = {"Under", "Layer", "Blend", "Adds", "Override", "DoNotOverride", "ByWeight", "Normalized", "Greatest", "Least", "Base"}; // Animator.Mixed's
     const graph_json *nodes = bake_list(b, c->is, "curveNodes"), *roots = bake_list(b, c->is, "curveRoots");
     rows all = {0}, others = {0};
     for (int i = 0; nodes && i < nodes->count; i++) {
         const graph_json *one = nodes->items[i];
-        bake_known(b, one, "a curve's node", "mixed layer first count weight weighs fades off");
+        bake_known(b, one, "a curve's node", "mixed layer first count only weight weighs fades off");
         const str how = bake_text(b, one, "mixed", "Under");
         int is = COUNT(mixed) - 1;
         while (is > 0 && !str_eq_c(how, mixed[is])) is--;
-        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), weighs = place_of(one, "weighs", -1), fades = place_of(one, "fades", -1), off = place_of(one, "off", 0);
+        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), only = place_of(one, "only", 0), weighs = place_of(one, "weighs", -1), fades = place_of(one, "fades", -1), off = place_of(one, "off", 0);
         if ((is == 1 && (layer < 0 || layer >= c->counts[BAKE_LAYERS])) || weighs >= c->counts[BAKE_LAYERS] || fades >= c->counts[BAKE_LAYERS] || off < 0 || off >= c->counts[BAKE_STATES])
             bake_fault(b, one, "'layer', 'weighs' and 'fades' must be the places of 'layers', and 'off' of 'states'");
         if (is > 1 && (count < 1 || first <= i || first + count > nodes->count)) // So that none is in itself
             bake_fault(b, one, "'first' and 'count' must be the places of nodes after this one");
+        if (only && (only < 0 || only >= count)) bake_fault(b, one, "'only' must be one of its 'count'");
         sb *t = row(&all, "Animator.CurveNode");
         if (is) sb_printf(t, " mixed = Animator.Mixed.%s", mixed[is]);
         int_field(t, "layer", layer, -1);
         int_field(t, "first", first, 0);
         int_field(t, "count", count, 0);
+        int_field(t, "only", only, 0);
         const double weight = bake_number(b, one, "weight", 1);
         if (weight != 1) {
             field_name(t, "weight");
@@ -1047,6 +1049,7 @@ void bake_controller_write(baker *b, const bake_controller *c)
     }
     write_curve_nodes(b, c, out);
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
+    if (bake_flag(b, is, "tellsShares", false)) sb_put(out, "    tellsShares = true,\n");
     put_vector(b, is, "forward", "float3", 3, out);
     const bool placed = put_vector(b, is, "rigPosition", "float3", 3, out);
     const bool turned = put_vector(b, is, "rigRotation", "quaternion", 4, out);

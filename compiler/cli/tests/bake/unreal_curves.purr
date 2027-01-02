@@ -29,9 +29,10 @@ data Animator.Controller Anim_Jabber
     boneHashes = [0, -1215432594, -1477183844],
     tellsClips = true,
     hash = -1414496248,
-    curveNodes = [Animator.CurveNode { mixed = Animator.Mixed.Override, first = 1, count = 2 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 0 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1, weight = 2, weighs = 1, fades = 1, off = 1 }, Animator.CurveNode { mixed = Animator.Mixed.Only, layer = 1, first = 4, count = 2 }, Animator.CurveNode { }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1 }],
+    curveNodes = [Animator.CurveNode { mixed = Animator.Mixed.Override, first = 1, count = 2 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 0 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1, weight = 2, weighs = 1, fades = 1, off = 1 }, Animator.CurveNode { mixed = Animator.Mixed.ByWeight, first = 4, count = 2, only = 1 }, Animator.CurveNode { }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1 }],
     curveRoots = [Animator.CurveRoot { hash = 224670618, node = 3 }],
     stacked = true,
+    tellsShares = true,
 }
 
 // Each event a clip passed in this tick's step, sent to its animator's entity as the game's event of its name

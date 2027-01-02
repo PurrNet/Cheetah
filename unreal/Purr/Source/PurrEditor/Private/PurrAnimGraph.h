@@ -138,12 +138,13 @@ struct FPurrAnimGraph
 		FTransform Rest;
 	};
 	// How the curves of its poses go together, as its AnimGraph is drawn (Animator.Mixed, packages/animator/curves.purr)
-	enum class EMixed : uint8 { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base, Only };
+	enum class EMixed : uint8 { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base };
 	struct FMixed // The curves of one of its poses: of what's under it, of a layer, or the first of Of with each of the others over it
 	{
 		EMixed Kind = EMixed::Under;
 		int32 Layer = INDEX_NONE;
 		TArray<FMixed> Of;
+		int32 Only = 0;                             // The one of Of that has the curve's Linked Bones: none of the others' counts
 		double Weight = 1;                          // In the one it's Of
 		int32 Weighs = INDEX_NONE;                  // ...times that of this layer, which a parameter has
 		int32 Fades = INDEX_NONE, Off = INDEX_NONE; // ...or a bool fades its layers in, this one among them, whose state Off is out

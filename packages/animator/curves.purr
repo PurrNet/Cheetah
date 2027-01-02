@@ -284,15 +284,16 @@ float CurveAt(Clip clip, int hash, float time, float rest)
 // How an Unreal Animation Blueprint puts the curves of its poses together, as its AnimGraph is drawn. A node goes over the
 // first of its children (Under: that's what is under it) with each of the others, by that one's weight: to it evenly
 // (Blend), or with what it adds. The rest are what a Layered Blend per Bone's Curve Blend Option does with a curve, which
-// is blended by no weight unless it says so. One whose bones are another pose's is that one's alone (Only)
-enum Mixed { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base, Only }
+// is blended by no weight unless it says so
+enum Mixed { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base }
 
 struct CurveNode
 {
     Mixed mixed;
-    int layer = -1; // whose states' curves it has, and of Only which of its children
+    int layer = -1; // whose states' curves it has
     int first;
     int count;
+    int only; // the child the curve's bones are of, and as soon as any shows the others have nothing of it
     float weight = 1; // in the node it's a child of
     int weighs = -1; // ...times this layer's
     int fades = -1; // ...and a bool fades all the layers of the node in together: this is one of them
@@ -338,7 +339,9 @@ Mix MixOf(Animated a, int hash, int node, Mix under, float part)
         var shows = child.fades >= 0 ? part - ShareOf(a, child.fades, child.off) : part;
         var weight = Math.Saturate(child.weight * (child.weighs >= 0 ? a.weights[child.weighs] : 1) * shows / part);
         if (weight < NOTHING) continue;
-        var its = MixOf(a, hash, n.first + i, n.mixed == Mixed.Adds ? Mix { } : below, shows);
+        if (n.only > 0 && all == 1) mix = Mix { };
+        all += weight;
+        var its = n.only > 0 && i != n.only ? Mix { } : MixOf(a, hash, n.first + i, n.mixed == Mixed.Adds ? Mix { } : below, shows);
         switch (n.mixed)
         {
             case Mixed.Blend: mix = weight > 1 - NOTHING ? its : Mix { value = Math.Lerp(mix.value, its.value, weight), there = mix.there || its.there }; break;
@@ -346,17 +349,11 @@ Mix MixOf(Animated a, int hash, int node, Mix under, float part)
             case Mixed.ByWeight:
             case Mixed.Normalized:
                 mix = Mix { value = mix.value + its.value * weight, there = mix.there || its.there };
-                all += weight;
                 break;
             case Mixed.Override: if (its.there) mix = its; break;
             case Mixed.DoNotOverride: if (!mix.there) mix = its; break;
             case Mixed.Greatest: if (its.there && (!mix.there || its.value > mix.value)) mix = its; break;
             case Mixed.Least: if (its.there && (!mix.there || its.value < mix.value)) mix = its; break;
-            case Mixed.Only:
-                if (all == 1) mix = Mix { }; // (as soon as any of them shows)
-                all = 0;
-                if (i == n.layer) mix = its;
-                break;
             default: break;
         }
     }

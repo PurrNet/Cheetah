@@ -8,7 +8,8 @@
 // A clip's curves asked for by name, each way Unreal puts layers together, and events that go on: when each begins and ends.
 
 enum { IDLE, JAB, SPIN, ARM_NONE, ARM_SPIN, ARM_JAB, TILT, ARM_EMPTY };
-enum { BASE, BLEND, ADDS, OVERRIDE, DO_NOT_OVERRIDE, BY_WEIGHT, NORMALIZED, GREATEST, LEAST, BASE_ALONE, ONLY, UNDER, FADED };
+enum { BASE, BLEND, ADDS, OVERRIDE, DO_NOT_OVERRIDE, BY_WEIGHT, NORMALIZED, GREATEST, LEAST, BASE_ALONE, ONLY, UNDER, FADED, ONLY_PART, ONLY_BASE };
+enum { HIDES_NOT = 2, HIDES }; // (of its own controller)
 enum { NOTHING, BEGIN, END, MOMENT, SHORT_BEGIN, SHORT_END, SEAM_BEGIN, SEAM_END, ROUND_BEGIN, ROUND_END };
 
 static void start(purr_world *w)
@@ -95,10 +96,12 @@ PURR_TEST(layers_go_together_each_way_Unreal_has)
         PURR_CHECK(is(&w.Seen.three, i, three[i], i != BASE && i != BASE_ALONE && i != UNDER));
     }
     PURR_CHECK(w.Seen.rooted == -1); // By a root of its own
+    // One whose bones are the arm's goes by the arm's part all the same, and by the base's alone it's nowhere
+    PURR_CHECK(is(&w.Seen.one, ONLY_PART, 6 * 0.25f / 1.25f, true) && is(&w.Seen.three, ONLY_PART, -0.2f, true) && is(&w.Seen.one, ONLY_BASE, 0, false));
     // A layer that doesn't show has no say
     w.Asked.weight = 0;
     ticks(&w, 1);
-    for (int i = 0; i < 12; i++) PURR_CHECK(i == ADDS || i == UNDER || is(&w.Seen.one, i, 2, true));
+    for (int i = 0; i <= ONLY_BASE; i++) PURR_CHECK(i == ADDS || i == UNDER || i == FADED || is(&w.Seen.one, i, 2, true));
     // ...and one in a state with nothing in it has what's under it
     arm(&w, ARM_NONE, 1);
     PURR_CHECK(is(&w.Seen.one, OVERRIDE, 2, true) && is(&w.Seen.one, BLEND, 2, true) && is(&w.Seen.one, ONLY, 2, true));
@@ -174,6 +177,33 @@ PURR_TEST(one_that_is_left_ends_also_after_a_rollback)
         purr_world_copy(&w, &was);
     }
     purr_world_free(&was);
+    purr_world_free(&w);
+}
+
+// One whose layer waits, as others hide it whole by a part of the bones each, ends too. It begins again as that goes on
+PURR_TEST(one_that_waits_ends_and_begins_again)
+{
+    static purr_world w;
+    start(&w);
+    w.Asked.hides = true;
+    go(&w, JAB, 0);
+    ticks(&w, 3);
+    FIRED(MOMENT, BEGIN);
+    ticks(&w, 1);
+    go(&w, HIDES, 0);
+    FIRED(END);
+    for (int i = 0; i < 8; i++) {
+        purr_world_tick(&w);
+        FIRED(NOTHING);
+    }
+    go(&w, HIDES_NOT, 0);
+    FIRED(BEGIN);
+    ticks(&w, 1);
+    FIRED(NOTHING);
+    ticks(&w, 1);
+    FIRED(MOMENT);
+    ticks(&w, 1);
+    FIRED(END);
     purr_world_free(&w);
 }
 

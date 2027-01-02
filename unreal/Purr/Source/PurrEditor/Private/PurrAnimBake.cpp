@@ -671,39 +671,73 @@ namespace
 		return Is.Object();
 	}
 
-	// What the curves of a pose are made of goes to Out, each one's own after the last of those before. Gives where it is
-	int32 Place(const FPurrAnimGraph::FMixed& All, const FPurrAnimGraph& Graph, TArray<FString>& Out)
+	const TCHAR* const Mixes[] = { TEXT("Under"), TEXT("Layer"), TEXT("Blend"), TEXT("Adds"), TEXT("Override"), TEXT("DoNotOverride"), TEXT("ByWeight"), TEXT("Normalized"), TEXT("Greatest"), TEXT("Least"), TEXT("Base") };
+
+	struct FPlaced // One of what the curves of a pose are made of, and where its own begin
 	{
-		using FMixed = FPurrAnimGraph::FMixed;
-		const TCHAR* const Mixes[] = { TEXT("Under"), TEXT("Layer"), TEXT("Blend"), TEXT("Adds"), TEXT("Override"), TEXT("DoNotOverride"), TEXT("ByWeight"), TEXT("Normalized"), TEXT("Greatest"), TEXT("Least"), TEXT("Base"), TEXT("Only") };
-		const int32 First = Out.Num();
-		TArray<const FMixed*> Each = { &All };
+		const FPurrAnimGraph::FMixed* Is;
+		int32 First;
+		double Weight;
+		int32 Weighs;
+	};
+
+	// Each one's own after the last of those before
+	TArray<FPlaced> Placed(const FPurrAnimGraph::FMixed& All, const FPurrAnimGraph& Graph)
+	{
+		TArray<FPlaced> Each = { { &All } };
 		for (int32 i = 0; i < Each.Num(); i++)
 		{
-			const FMixed& One = *Each[i];
-			FFields Is;
-			if (One.Kind != FPurrAnimGraph::EMixed::Under) Is.Text(TEXT("mixed"), Mixes[int32(One.Kind)]);
-			Is.Index(TEXT("layer"), One.Layer);
-			Is.Index(TEXT("first"), One.Of.Num() ? First + Each.Num() : 0, 0);
-			Is.Index(TEXT("count"), One.Of.Num(), 0);
+			const FPurrAnimGraph::FMixed& One = *Each[i].Is;
+			Each[i].First = One.Of.Num() ? Each.Num() : 0;
 			// Code may set a layer's weight, and its curves go by that too
 			const FPurrAnimGraph::FLayer* Its = One.Kind == FPurrAnimGraph::EMixed::Layer && i > 0 && One.Weighs == INDEX_NONE && One.Fades == INDEX_NONE ? &Graph.Layers[One.Layer] : nullptr;
 			const double Has = Its && Its->WeightParameter == INDEX_NONE && Its->Hides == INDEX_NONE ? Its->Weight : 1;
 			const bool bSet = Its && One.Layer > 0 && Its->WeightParameter == INDEX_NONE && Has > 0;
-			Is.Say(TEXT("weight"), bSet ? One.Weight / Has : One.Weight, 1);
-			Is.Index(TEXT("weighs"), bSet ? One.Layer : One.Weighs);
-			if (One.Fades != INDEX_NONE)
+			Each[i].Weight = bSet ? One.Weight / Has : One.Weight;
+			Each[i].Weighs = bSet ? One.Layer : One.Weighs;
+			for (const FPurrAnimGraph::FMixed& Child : One.Of) Each.Add({ &Child });
+		}
+		return Each;
+	}
+
+	// ...for the match, after what's in Out. Gives where it is
+	int32 Place(const FPurrAnimGraph::FMixed& All, const FPurrAnimGraph& Graph, TArray<FString>& Out)
+	{
+		const int32 First = Out.Num();
+		for (const FPlaced& One : Placed(All, Graph))
+		{
+			FFields Is;
+			if (One.Is->Kind != FPurrAnimGraph::EMixed::Under) Is.Text(TEXT("mixed"), Mixes[int32(One.Is->Kind)]);
+			Is.Index(TEXT("layer"), One.Is->Layer);
+			Is.Index(TEXT("first"), One.First ? First + One.First : 0, 0);
+			Is.Index(TEXT("count"), One.Is->Of.Num(), 0);
+			Is.Index(TEXT("only"), One.Is->Only, 0);
+			Is.Say(TEXT("weight"), One.Weight, 1);
+			Is.Index(TEXT("weighs"), One.Weighs);
+			if (One.Is->Fades != INDEX_NONE)
 			{
-				Is.Index(TEXT("fades"), One.Fades);
-				Is.Index(TEXT("off"), One.Off);
+				Is.Index(TEXT("fades"), One.Is->Fades);
+				Is.Index(TEXT("off"), One.Is->Off);
 			}
 			Out.Add(Is.Object());
-			for (const FMixed& Child : One.Of) Each.Add(&Child);
 		}
 		return First;
 	}
 
-	// A curve with Linked Bones is that pose's of a Layered Blend which has the first of them that isn't the base's
+	// A curve with Linked Bones is that pose's of a Layered Blend which has the first of them that isn't the base's. 0 for none
+	int32 Takes(const FPurrAnimGraph::FMixed& Is, const FCurveMetaData& Curve, const FPurrAnimGraph& Graph)
+	{
+		for (const FBoneReference& Linked : Is.Takes.Num() ? Curve.LinkedBones : TArray<FBoneReference>())
+		{
+			const int32 Bone = Graph.Bones.IndexOfByPredicate([&Linked](const FBone& One) { return One.Name == Linked.BoneName; });
+			if (Bone != INDEX_NONE && Is.Takes[Bone] != 0)
+			{
+				return Is.Takes[Bone];
+			}
+		}
+		return 0;
+	}
+
 	bool Link(FPurrAnimGraph::FMixed& Is, const FCurveMetaData& Curve, const FPurrAnimGraph& Graph)
 	{
 		bool bLinked = false;
@@ -711,17 +745,13 @@ namespace
 		{
 			bLinked |= Link(One, Curve, Graph);
 		}
-		for (const FBoneReference& Linked : Is.Takes.Num() ? Curve.LinkedBones : TArray<FBoneReference>())
+		const int32 By = Takes(Is, Curve, Graph);
+		if (By == 0)
 		{
-			const int32 Bone = Graph.Bones.IndexOfByPredicate([&Linked](const FBone& One) { return One.Name == Linked.BoneName; });
-			if (Bone != INDEX_NONE && Is.Takes[Bone] != 0)
-			{
-				Is.Kind = FPurrAnimGraph::EMixed::Only;
-				Is.Layer = Is.Takes[Bone];
-				return true;
-			}
+			return bLinked;
 		}
-		return bLinked;
+		Is.Only = By;
+		return true;
 	}
 
 	// Epic's skeletons' limbs, spine and head, by the numbers the package has a humanoid's by (Unity's HumanBodyBones)
@@ -772,6 +802,42 @@ void FPurrAnimBake::Curves(const FPlayed& Its, TArray<FString>& Names, TArray<FS
 			Root.Index(TEXT("node"), Place(Own, Graph, Nodes), 0);
 			Roots.Add(Root.Object());
 		}
+	}
+}
+
+bool FPurrAnimBake::MixesShown(const FPurrAnimGraph& Graph)
+{
+	return Graph.Curves.Of.Num() && Graph.Clips.ContainsByPredicate([](const FPurrAnimGraph::FClip& One) { return FPurrAnimCurve::NamesOf(One.Of).Num() > 0; });
+}
+
+// ...and for this machine, which shows them on its mesh: morph targets, materials and what its own code reads
+void FPurrAnimBake::ShownCurves(const FPlayed& Its)
+{
+	const FPurrAnimGraph& Graph = Its.Graph;
+	const FString Line = FString::Printf(TEXT("curves\t%s\t"), *Its.Class);
+	if (!MixesShown(Graph) || Lines.ContainsByPredicate([&Line](const FString& Other) { return Other.StartsWith(Line); }))
+	{
+		return;
+	}
+	const TArray<FPlaced> Nodes = Placed(Graph.Curves, Graph);
+	for (int32 i = 0; i < Nodes.Num(); i++)
+	{
+		const FPlaced& One = Nodes[i];
+		// A layer that plays what another does is that one
+		const int32 Layer = One.Is->Layer != INDEX_NONE && Graph.Layers[One.Is->Layer].Synced != INDEX_NONE ? Graph.Layers[One.Is->Layer].Synced : One.Is->Layer;
+		FString Node = Line + FString::Printf(TEXT("%d\t%s\t%d\t%d\t%d\t%s\t%d\t%d"), i, Mixes[int32(One.Is->Kind)], Layer, One.First, One.Is->Of.Num(), *Number(One.Weight), One.Weighs, One.Is->Fades);
+		if (const USkeleton* Skeleton = One.Is->Takes.Num() ? Its.Mesh->GetSkeleton() : nullptr)
+		{
+			TArray<FString> Only;
+			Skeleton->ForEachCurveMetaData([&](FName Curve, const FCurveMetaData& About)
+			{
+				const int32 By = Takes(*One.Is, About, Graph);
+				if (By != 0) Only.Add(FString::Printf(TEXT("\t%d\t%s"), By, *Curve.ToString()));
+			});
+			Only.Sort();
+			Node += FString::Join(Only, TEXT(""));
+		}
+		Lines.Add(Node);
 	}
 }
 
@@ -916,6 +982,7 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 	{
 		Out.Flag(Has, true);
 	}
+	Out.Flag(TEXT("tellsShares"), MixesShown(Graph));
 	Out.Say(TEXT("forward"), Values({ 1, 0, 0 }));
 	if (AsksCurves())
 	{
@@ -925,6 +992,7 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 		Out.List(TEXT("curveNodes"), Nodes);
 		Out.List(TEXT("curveRoots"), Roots);
 	}
+	ShownCurves(Its);
 
 	for (const FPurrAnimGraph::FSlot& One : Graph.Slots)
 	{

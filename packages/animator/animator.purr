@@ -304,6 +304,9 @@ data Controller
     List<CurveNode> curveNodes; // how an Unreal one's curves go together (curves.purr): the first is the whole
     List<CurveRoot> curveRoots;
 #endif
+#if PACKAGE_NAMED_tellsShares
+    bool tellsShares; // whether the clips it tells say how much of their layer they are, and it tells the layers' weights
+#endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
     float3 forward = float3(0, 0, 1); // where the object faces: a knee bends that way, an elbow the other, and a head looks
@@ -477,6 +480,10 @@ struct ShownClip
     float weight;
     float time;
     int group; // a layer's state's, the one that's left before the one it goes to
+#if PACKAGE_NAMED_tellsShares
+    float share; // ...of its layer, whatever the layer shows by: Unreal puts curves together its own way. With no hash
+    // it's no clip, and the weight is its layer's
+#endif
 }
 
 // ...with how far its time went in the tick
@@ -3933,12 +3940,27 @@ List<ShownClip> ClipsBetween(List<ToldClip> was, List<ToldClip> now, float t)
             others.RemoveAt(at);
             if (goes) clip.time = other.clip.time + other.step * (t - 1);
             clip.weight = Math.Lerp(goes ? clip.weight : other.clip.weight, goes ? other.clip.weight : clip.weight, t);
+#if PACKAGE_NAMED_tellsShares
+            clip.share = Math.Lerp(goes ? clip.share : other.clip.share, goes ? other.clip.share : clip.share, t);
+#endif
         }
         else clip.weight *= goes ? 1 - t : t;
+#if PACKAGE_NAMED_tellsShares
+        if (at < 0 && HasClips(goes ? now : was, clip.layer)) clip.share *= goes ? 1 - t : t; // (Else its layer comes or goes whole)
+#endif
         clips.Add(clip);
     }
     return others.count == 0 ? clips : ClipsAt(now); // (Some went and others came: as the tick has them)
 }
+
+#if PACKAGE_NAMED_tellsShares
+bool HasClips(List<ToldClip> told, int layer)
+{
+    for (var i = 0; i < told.count; i++)
+        if (told[i].clip.layer == layer && told[i].clip.hash != 0) return true;
+    return false;
+}
+#endif
 
 // The clips an animator plays
 List<ToldClip> Told(Controller c, Animated a)
@@ -3955,8 +3977,15 @@ List<ToldClip> Told(Controller c, Animated a)
     mut var p = Playing { };
     for (var i = 0; i < a.layers.count; i++)
     {
+#if PACKAGE_NAMED_tellsShares
+        if (c.tellsShares && i > 0 && a.weights[i] > 0) clips.Add(ToldClip { clip = ShownClip { layer = i, weight = Math.Saturate(a.weights[i]) } });
+#endif
         var w = (i == 0 ? 1 : Math.Saturate(a.weights[i])) * (c.stacked ? Uncovered(c, a, i) : 1);
+#if PACKAGE_NAMED_tellsShares
+        if (c.layers[i].quiet || (w <= 0 && (!c.tellsShares || (i > 0 && a.weights[i] <= 0)))) continue; // (One that's covered whole has its curves still)
+#else
         if (w <= 0 || c.layers[i].quiet) continue;
+#endif
         LayerLeaves(c, a, i, p);
         TellClips(clips, i, p.leaves, w, 0, p.left);
         TellClips(clips, i, p.added, w, 0, p.added.count);
@@ -3973,6 +4002,9 @@ void TellClips(mut List<ToldClip> clips, int layer, List<Leaf> leaves, float w, 
         var leaf = leaves[i];
         if (leaf.weight > 0)
             clips.Add(ToldClip { clip = ShownClip { hash = leaf.clip.hash, layer = layer, weight = leaf.weight * w, time = leaf.time,
+#if PACKAGE_NAMED_tellsShares
+                share = leaf.weight,
+#endif
                 group = i < left ? group : group + 1 }, step = leaf.time - leaf.last });
     }
 }
