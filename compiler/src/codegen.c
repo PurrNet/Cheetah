@@ -17604,6 +17604,13 @@ static bool far_drawn(const gen *g, const decl *d)
 
 static void gen_confirmed_copy(sb *o, const decl *d, const char *value, const char *pad);
 
+// What came from another shard since the tick before is a copy there: its value then is in the world it came from
+// (purr_view_before), which purr_prev_<Component> asks
+static const char *prev_elsewhere(const gen *g)
+{
+    return sharded(g) ? " || purr_has_purr_ghost_at(prev, then)" : "";
+}
+
 // purr_far_drawn_<Component>(w, e, v): for an entity the drawn world `w` has left out of its predicted ticks as far,
 // its value in the confirmed world the frame presents, and where it blends, with the one before on the confirmed clock,
 // as a `verified` parameter's is, its text and lists that world's (gen_confirmed_copy). False for a near one, or one the
@@ -17635,12 +17642,12 @@ static void gen_far_drawn(gen *g, const decl *d)
                  "        }\n    }\n", name, name, conf.len ? "    bool from_far = false;\n" : "", name, conf.len ? " from_far = true;" : "");
     if (decl_blends(d)) {
         sb_printf(o, "    if (prev && alpha < 1.0f) {\n"
-                     "        %s before;\n"
-                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks\n"
+                     "        %s before;\n        const purr_location then = purr_draw_location(prev, e, loc);\n"
+                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks%s\n"
                      "            ? purr_prev_blended_%s(prev, w, e, &before)\n"
-                     "            : purr_load_%s_at(prev, purr_draw_location(prev, e, loc), &before) ? &before : NULL;\n"
+                     "            : purr_load_%s_at(prev, then, &before) ? &before : NULL;\n"
                      "        %s(v, was, alpha%s);\n    }\n",
-                  name, name, name, name, view_blender(d), blend_reads_heap(d) ? ", prev, w" : "");
+                  name, name, prev_elsewhere(g), name, name, view_blender(d), blend_reads_heap(d) ? ", prev, w" : "");
     } else sb_put(o, "    (void)prev; (void)alpha;\n");
     if (conf.len) sb_printf(o, "    if (from_far) {\n%s    }\n", conf.data);
     sb_put(o, "}\n\n");
@@ -17673,11 +17680,11 @@ static void gen_far_drawn_some(gen *g, const decl *d)
                  "        }\n    }\n", name, name, name);
     if (decl_blends(d)) {
         sb_printf(o, "    if (prev && alpha < 1.0f) {\n"
-                     "        %s before;\n"
-                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks\n"
+                     "        %s before;\n        const purr_location then = purr_draw_location(prev, e, loc);\n"
+                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks%s\n"
                      "            ? purr_prev_some_%s(prev, w, e, &before, some)\n"
-                     "            : purr_load_some_%s_at(prev, purr_draw_location(prev, e, loc), &before, some) ? &before : NULL;\n"
-                     "        purr_blend_some_%s(v, was, alpha, some);\n    }\n", name, name, name, name, name);
+                     "            : purr_load_some_%s_at(prev, then, &before, some) ? &before : NULL;\n"
+                     "        purr_blend_some_%s(v, was, alpha, some);\n    }\n", name, name, prev_elsewhere(g), name, name, name);
     } else sb_put(o, "    (void)prev; (void)alpha;\n");
     sb_put(o, "}\n\n");
 }
