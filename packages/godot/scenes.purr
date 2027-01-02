@@ -44,7 +44,7 @@ void PartStands2D(float4x4 over, out float2 at, out float turn, out float2 grown
 
 // Which node under a spawned scene's root an entity stands for (-1: none shown). `holder`: what it goes with, where that
 // isn't its parent
-component ScenePart { Entity root; [Number("GodotScene", 65536)] int node = -1; Entity holder; }
+component ScenePart { Entity root; [Number("GodotScene", 65536)] int node = -1; [PartOf] Entity holder; }
 [Sparse] component SceneHolds { } // One under a scene's root that others go with, wherever code puts it
 
 // A body's text says where it is from the scene's root. Until the queue that spawns it has run, it goes where the root is

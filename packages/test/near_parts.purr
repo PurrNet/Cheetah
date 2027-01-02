@@ -1,0 +1,61 @@
+// What a player's things have beside the body, in the ticks a client predicts under Prediction.Owned: a shape that is another
+// entity's (Part), on a body made as the match runs, and in 3D the wheels of a car (near_parts_test.c)
+#if IN_3D
+using Box3D;
+#else
+using Box2D;
+#endif
+settings { maxPlayers = 2; prediction = Prediction.Owned; }
+
+input Controls { float push; bool make; }
+component Item { }
+component Maker { }
+
+scene Main { }
+
+// Each player's own ground: what is one's never touches what is the other's
+#if IN_3D
+float3 At(float x, float y, PlayerID player) { return float3(player == PlayerID(0) ? x : x + 400, y, 0); }
+Box Sized(float side, float high) { return Box { size = float3(side, high, side) }; }
+#else
+float2 At(float x, float y, PlayerID player) { return float2(player == PlayerID(0) ? x : x + 400, y); }
+Box Sized(float side, float high) { return Box { size = float2(side, high) }; }
+#endif
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+#if IN_3D
+    physics.gravity = float3(0, -10, 0);
+#else
+    physics.gravity = float2(0, -10);
+#endif
+}
+
+event(PlayerJoined joined) Join()
+{
+    Owner owner = Owner { player = joined.player };
+    Spawn(Body { type = BodyType.Static, position = At(0, -0.5, joined.player) }, Sized(300, 1));
+    Spawn(Maker, owner);
+#if IN_3D
+    Entity car = Spawn(Body { position = At(0, 1, joined.player), mass = 1000 }, Box { size = float3(1.6, 0.5, 3.6) }, Car { topSpeed = 20 }, Item, owner);
+    for (int i = 0; i < 4; i++)
+        Spawn(Part { of = car }, Wheel { center = float3(i % 2 == 0 ? 0.8 : -0.8, 0, i < 2 ? 1.3 : -1.3), radius = 0.4 });
+#endif
+}
+
+[Before(PhysicsStages.Step)]
+system Make(Controls controls, with Maker, Owner owner, Time time)
+{
+    if (!controls.make) return;
+    Entity body = Spawn(Body { position = At(-10 - time.tick % 20 * 2, 3, owner.player) }, Item, Owner { player = owner.player });
+    Spawn(Part { of = body }, Sized(1, 1));
+}
+
+#if IN_3D
+[Before(PhysicsStages.Step)]
+system Drive(Controls controls, mut Car car, with Owner)
+{
+    car.throttle = controls.push;
+    car.steer = controls.push * 0.3;
+}
+#endif

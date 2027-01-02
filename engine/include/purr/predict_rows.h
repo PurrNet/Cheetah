@@ -167,9 +167,28 @@ bool purr_predict_far_box_f32_skip(purr_table *t, const purr_columns *cols, uint
 bool purr_predict_far_none_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_set *near, const uint64_t *skip_bits);
 
+// Entities, by the low bits of their lineage: one may seem to be in the set that isn't, and never the other way round
+typedef struct purr_far_set {
+    uint64_t bits[1024];
+} purr_far_set;
+static inline void purr_far_set_add(purr_far_set *set, const purr_entity e)
+{
+    set->bits[e.lineage >> 6 & 1023u] |= 1ull << (e.lineage & 63u);
+}
+// A table's entities that aren't tagged
+void purr_predict_far_near(const purr_table *t, const purr_columns *cols, uint32_t far_col, purr_far_set *set);
+// The table's first row from `row` on that's tagged and has one of the set in the Entity field whose four lanes begin at
+// `first`, or with `both` one that isn't tagged. The table's count after the last
+uint32_t purr_predict_far_part(const purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t first,
+                               const purr_far_set *set, bool both, uint32_t row);
+
 // Tag carry-over page identity checks for Prediction.Owned.
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,
                             uint32_t first_col, uint32_t lane_count);
+// The first row from `from` on in chunk `c` of `a` that `b` hasn't the same in the same place, by its entity and those columns,
+// or as many as the chunk has
+uint32_t purr_predict_row_changed(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t c, uint32_t from,
+                                  uint32_t pres_col, uint32_t first_col, uint32_t lane_count);
 // Whether chunk `c` of both has the very same rows, and pages of those columns
 static inline bool purr_predict_same_chunk(const purr_table *a, const purr_table *b, const purr_columns *cols, const uint32_t c,
                                            const uint32_t pres_col, const uint32_t first_col, const uint32_t lane_count)
