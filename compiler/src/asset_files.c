@@ -715,8 +715,14 @@ static bool safe_etag(const char *s)
 static int run_curl(const char *url, const char *out, const char *headers, const char *request)
 {
     char command[4096];
+#ifdef __linux__
+    // Same Steam workaround as become() in cli/sys.c
+    const char *const without = getenv("STEAM_RUNTIME") && *getenv("STEAM_RUNTIME") ? "unset LD_LIBRARY_PATH; " : "";
+#else
+    const char *const without = "";
+#endif
     const int n = snprintf(command, sizeof command,
-                           "curl -fsSL --retry 1 -m 60 -D \"%s\" -o \"%s\"%s%s%s \"%s\" 2>&1", headers, out,
+                           "%scurl -fsSL --retry 1 -m 60 -D \"%s\" -o \"%s\"%s%s%s \"%s\" 2>&1", without, headers, out,
                            request ? " -H \"@" : "", request ? request : "", request ? "\"" : "", url);
     if (n <= 0 || (size_t)n >= sizeof command) return -1;
     FILE *p = popen(command, "r");
