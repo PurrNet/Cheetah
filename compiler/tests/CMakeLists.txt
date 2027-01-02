@@ -2766,6 +2766,20 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random loops over lists that their bodies change, or leave as they are, each against one that asks for every item
+    set(random_loops "${CMAKE_CURRENT_BINARY_DIR}/random_loops/game.purr")
+    add_custom_command(OUTPUT "${random_loops}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" "${random_loops}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS foreach_random.mjs VERBATIM)
+    add_custom_target(purrc_random_loops_game DEPENDS "${random_loops}")
+    purr_add_game(purrc_e2e_foreach_random SOURCES "${random_loops}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/foreach_random_test.c")
+    target_include_directories(purrc_e2e_foreach_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_dependencies(purrc_e2e_foreach_random purrc_random_loops_game)
+    add_test(NAME purrc_e2e_foreach_random COMMAND purrc_e2e_foreach_random)
+    add_test(NAME purrc_foreach_once # Most of those whose body leaves the list as it is find its items once
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" --once "${PURRC_PATH}" "${random_loops}"
+            "${CMAKE_CURRENT_BINARY_DIR}/random_loops/once")
     # ...and programs with lists that only a local has, which stay plain, and with each way one can be given a second name
     set(own_objects "${CMAKE_CURRENT_BINARY_DIR}/own_objects/game.purr")
     add_custom_command(OUTPUT "${own_objects}"
