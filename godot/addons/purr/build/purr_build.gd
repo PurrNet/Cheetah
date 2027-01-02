@@ -1584,7 +1584,7 @@ func _animated_values(root: Node, node: Node, d: Dictionary, simulated: Dictiona
 
 
 ## Gives the animators of a scene's `nodes`, as described, what their clips set of them, and says of what no animator of the match
-## sets that it does nothing
+## sets that it does nothing, and of a shape that RESET doesn't keep off
 func bake_curves(root: Node, nodes: Array) -> void:
 	var puts := PurrLowerCurves.of(nodes)
 	if puts.is_empty():
@@ -1599,6 +1599,12 @@ func bake_curves(root: Node, nodes: Array) -> void:
 			its[1]["unset"] = _unplayed_track(root, said[0], said[1], said[2])
 		elif not its[1].has("idle") and not said[1].rests:
 			_say_unplayed(root, said[0], said[1], said[2])
+		if its[1].has("without"):
+			# (Godot has it on too, and says nothing)
+			if its[1].kind == "disabled" and said[0].disabled:
+				_warn_of_animation(root, said[1].animation, "The RESET animation has no track for Disabled of %s, so the shape is on while %s plays. Add one, with Disabled on." % [
+					_named(root, said[0]), its[1].without])
+			its[1].erase("without")
 
 
 var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, one: its first, warning}

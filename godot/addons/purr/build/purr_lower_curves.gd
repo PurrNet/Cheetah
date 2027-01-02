@@ -107,12 +107,18 @@ static func _tracks_of(anim: Animation, path: NodePath) -> Array:
 
 # What a track's value is where nothing that plays sets it, in a Deterministic tree: RESET's, or else nothing at all of its kind
 static func _first_value(player: AnimationPlayer, path: NodePath, first: Array) -> Variant:
-	var reset := player.get_animation("RESET") if player.has_animation("RESET") else null
-	var t := reset.find_track(path, first[0].track_get_type(first[1])) if reset != null else -1
-	if t >= 0 and reset.track_is_enabled(t) and reset.track_get_key_count(t) > 0:
-		return _key(reset, t, 0)
+	var reset := _resets(player, path, first[0].track_get_type(first[1]))
+	if reset >= 0:
+		return _key(player.get_animation("RESET"), reset, 0)
 	var like: Variant = _key(first[0], first[1], 0)
 	return type_convert(0, typeof(like)) if typeof(like) in SCALARS else Color(0, 0, 0, 0) if like is Color else like * 0 if AXES.has(typeof(like)) else null
+
+
+# RESET's track at a path, -1 where it has none
+static func _resets(player: AnimationPlayer, path: NodePath, type: int) -> int:
+	var reset := player.get_animation("RESET") if player.has_animation("RESET") else null
+	var t := reset.find_track(path, type) if reset != null else -1
+	return t if t >= 0 and reset.track_is_enabled(t) and reset.track_get_key_count(t) > 0 else -1
 
 
 static func _key(anim: Animation, t: int, k: int) -> Variant:
@@ -142,8 +148,8 @@ static func of(nodes: Array) -> Array:
 
 
 ## Gives the animator `d` (PurrBuildAnimator.describe), the one of the node at `path`, what its clips set of the scene's `nodes`,
-## and says to each put its place there, `index`, or that no clip sets it, `idle`. What's to be said of it in a match of so many
-## `ticks` a second: [[the animation, the warning], ...]
+## and says to each put its place there, `index`, or that no clip sets it, `idle`, and an animation that plays where neither
+## it nor RESET does, `without`. What's to be said of it in a match of so many `ticks` a second: [[the animation, the warning], ...]
 static func bake(d: Dictionary, path: String, nodes: Array, ticks := 60) -> Array:
 	var said := []
 	if d.get("controller", {}).is_empty():
@@ -156,9 +162,15 @@ static func bake(d: Dictionary, path: String, nodes: Array, ticks := 60) -> Arra
 	for called: String in puts:
 		var put: Dictionary = puts[called][0]
 		var any := false
+		var without := ""
+		var kind := Animation.TYPE_VALUE
 		for i: int in d.clips.size():
 			var anim := PurrBuildAnimator._lookup_animation(d.player, d.plays[i].animation)
-			for its: Array in _tracks_of(anim, put.path):
+			var tracks := _tracks_of(anim, put.path)
+			if tracks.is_empty() and without == "":
+				without = d.plays[i].animation
+			for its: Array in tracks:
+				kind = anim.track_get_type(its[1])
 				var keys := _keys(anim, its[1], d.plays[i].pieces, d.clips[i].loop, put.part, put.mixes == "Keys")
 				any = true
 				d.clips[i].get_or_add("curves", []).append({"name": called, "keys": keys})
@@ -174,6 +186,8 @@ static func bake(d: Dictionary, path: String, nodes: Array, ticks := 60) -> Arra
 		for one: Dictionary in puts[called]:
 			if any or d.tree.deterministic:
 				one["index"] = curves.size() - 1
+				if d.tree.deterministic and without != "" and _resets(d.player, put.path, kind) < 0:
+					one["without"] = without
 			else:
 				one["idle"] = true
 	if curves.is_empty():
