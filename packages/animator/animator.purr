@@ -300,6 +300,10 @@ data Controller
     bool curvesKeep; // whether one of its states leaves one of them as it was (SetByClip.moved)
     bool deterministic; // as a Godot AnimationTree that is: what nothing that plays sets goes back (PlayedCurve)
 #endif
+#if PACKAGE_NAMED_CurveValue
+    List<CurveNode> curveNodes; // how an Unreal one's curves go together (curves.purr): the first is the whole
+    List<CurveRoot> curveRoots;
+#endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
     float3 forward = float3(0, 0, 1); // where the object faces: a knee bends that way, an elbow the other, and a head looks
@@ -319,6 +323,11 @@ struct ClipEvent
     int intParameter;
     float least; // it's fired where its clip shows this much or more
     bool follows; // ...and by a state that follows another of its sync group too
+#if PACKAGE_NAMED_lastsUntil
+    float lastsUntil = -1; // one that goes on, an Unreal Notify State: it's fired as it begins
+    bool ends; // ...or as it ends, or what plays has it no more
+    int lasting; // which it is: one that two clips go through at once goes on once
+#endif
 }
 
 // A clip as the editor sampled it on the model: `frames` samples, `rate` a
@@ -337,8 +346,8 @@ data Clip
     List<string> eventFunctions; // an event's Function each
     List<string> eventStrings; // and its String
     int hash; // Animator.StringToHash of its name
-#if PACKAGE_NAMED_curveSets
-    List<Curve> curves; // what it sets of the match beside bones (curves.purr)
+#if PACKAGE_NAMED_curveSets || PACKAGE_NAMED_CurveValue
+    List<Curve> curves; // what it sets of the match beside bones, or code asks for (curves.purr)
     List<Key> keys;
 #endif
 }
@@ -402,6 +411,19 @@ struct Fired
     float floatParameter;
     int intParameter;
 }
+
+#if PACKAGE_NAMED_lastsUntil
+// An event that goes on, as what plays went through a part of it in the last step
+struct Lasting
+{
+    Clip clip;
+    int index;
+    int layer;
+    float weight;
+    bool begins; // in this step
+    bool passed; // in it, so far
+}
+#endif
 
 // A state entered or left in this tick's step
 struct StateChange
@@ -483,6 +505,9 @@ component Animated
     List<LayerPlay> layers;
     List<Under> under;
     List<Fired> fired; // this tick's
+#if PACKAGE_NAMED_lastsUntil
+    List<Lasting> lasting; // the events that go on
+#endif
     List<StateChange> changes; // this tick's
     float3 rootPosition; // how far root motion moved this tick, in the object's space
     quaternion rootRotation = quaternion.identity;
@@ -2287,12 +2312,67 @@ void Fire(mut Animated a, int layer, List<Leaf> leaves, float part, bool follows
         for (var i = 0; i < leaf.clip.events.count; i++)
         {
             var e = leaf.clip.events[i];
+#if PACKAGE_NAMED_lastsUntil
+            if (e.lastsUntil >= 0)
+            {
+                if (GoesThrough(leaf, e) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows))) Last(a, layer, leaf, i, leaf.weight * part);
+                continue;
+            }
+#endif
             if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows)))
                 a.fired.Add(Fired { clip = leaf.clip, index = i, kind = e.kind, layer = layer, weight = leaf.weight * part,
                     floatParameter = e.floatParameter, intParameter = e.intParameter });
         }
     }
 }
+
+#if PACKAGE_NAMED_lastsUntil
+const float AT_ONCE = 0.00001; // Two times so near are one
+
+// Whether a step went through a part of an event that goes on, in any round of a loop. One that ends where the step began
+// was over, as Unreal has it: so the shortest begins in a step, and ends in the one after it
+bool GoesThrough(Leaf leaf, ClipEvent e)
+{
+    var length = ClipLength(leaf.clip);
+    if (!leaf.clip.loop || length <= 0) return e.time <= Math.Min(leaf.time, length) + AT_ONCE && e.lastsUntil > Math.Min(leaf.last, length) + AT_ONCE;
+    var round = Math.Floor((leaf.time - e.time + AT_ONCE) / length) * length; // the last it has begun in
+    return e.lastsUntil + round > leaf.last + AT_ONCE;
+}
+
+void Last(mut Animated a, int layer, Leaf leaf, int index, float weight)
+{
+    var which = leaf.clip.events[index].lasting;
+    for (var i = 0; i < a.lasting.count; i++)
+    {
+        var was = a.lasting[i];
+        if (was.clip.events[was.index].lasting != which) continue;
+        a.lasting[i].passed = true;
+        return;
+    }
+    a.lasting.Add(Lasting { clip = leaf.clip, index = index, layer = layer, weight = weight, passed = true, begins = true });
+}
+
+// Those that ended in this step, and then those that began in it
+void FireLasting(mut Animated a)
+{
+    for (var i = 0; i < a.lasting.count; i++) if (!a.lasting[i].passed) FireLasting(a, a.lasting[i], true);
+    for (var i = a.lasting.count - 1; i >= 0; i--) if (!a.lasting[i].passed) a.lasting.RemoveAt(i);
+    for (var i = 0; i < a.lasting.count; i++)
+    {
+        if (a.lasting[i].begins) FireLasting(a, a.lasting[i], false);
+        a.lasting[i].begins = false;
+        a.lasting[i].passed = false;
+    }
+}
+
+void FireLasting(mut Animated a, Lasting one, bool ends)
+{
+    var e = one.clip.events[one.index];
+    if (e.ends == ends)
+        a.fired.Add(Fired { clip = one.clip, index = one.index, kind = e.kind, layer = one.layer, weight = one.weight,
+            floatParameter = e.floatParameter, intParameter = e.intParameter });
+}
+#endif
 
 void Fire(mut Animated a, int layer, Playing p, float part, bool follows = false)
 {
@@ -2386,6 +2466,9 @@ void Step(mut Animated a, float dt)
             Fire(a, i, p, part);
         }
     }
+#if PACKAGE_NAMED_lastsUntil
+    if (a.lasting.count > 0) FireLasting(a);
+#endif
     // What was entered is played from its start in the step it was entered in, by Play before it or a transition in it
     for (var i = 0; i < a.layers.count; i++)
     {

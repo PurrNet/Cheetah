@@ -3,7 +3,7 @@
 // (Controller.clipCurves), and the entity it's on has SetByClips. What's set is worked out of what plays, as the pose is:
 // nothing of it is kept but what it was at the last tick, where a state leaves what its clips don't set. The systems that put
 // it where it goes, after the step and before the physics', are written for each game (CurveOf). In a game with such clips
-// alone, whose file and rows say `curveSets`.
+// alone, whose file and rows say `curveSets`. Or code asks for a curve by its name, as Unreal's does: CurveValue, below.
 
 namespace Animator;
 
@@ -20,21 +20,6 @@ struct ClipCurve
     Mixes mixes;
 }
 
-// A clip's keys of one
-struct Curve
-{
-    int hash;
-    int firstKey;
-    int keys;
-}
-
-struct Key
-{
-    float time;
-    float value;
-    bool holds; // ...until the next one, and else goes there evenly
-}
-
 // Beside the components of an entity that clips set something of: which of the controller's curves, which of its own things
 // (by the game's systems), and what that is where no clip sets it
 component SetByClips
@@ -49,32 +34,6 @@ struct SetByClip
     int thing;
     float rest;
     float moved; // how far from that it was at the last tick, where a controller's states leave it (Controller.curvesKeep)
-}
-
-const float ON_TIME = 0.0001; // A key at a tick's own time is in that tick, whatever its rounding
-
-// What a clip has of one at a time, which a loop takes around
-float CurveAt(Clip clip, int hash, float time, float rest)
-{
-    var length = ClipLength(clip);
-    var t = clip.loop && length > 0 ? time - Math.Floor((time + ON_TIME) / length) * length : time;
-    foreach (var curve in clip.curves)
-    {
-        if (curve.hash != hash || curve.keys <= 0) continue;
-        mut int low = 0;
-        mut int high = curve.keys;
-        while (high - low > 1)
-        {
-            var middle = (low + high) / 2;
-            if (clip.keys[curve.firstKey + middle].time <= t + ON_TIME) low = middle;
-            else high = middle;
-        }
-        var key = clip.keys[curve.firstKey + low];
-        if (key.holds || low + 1 == curve.keys) return key.value;
-        var next = clip.keys[curve.firstKey + low + 1];
-        return next.time > key.time ? Math.Lerp(key.value, next.value, Math.Saturate((t - key.time) / (next.time - key.time))) : next.value;
-    }
-    return rest;
 }
 
 // What one of a controller's curves has come to with what plays, `rest` being what it is where no clip sets it. On is 1
@@ -274,6 +233,157 @@ bool PlayedCurve(Animated a, int curve, mut float value)
     return true;
 }
 
-const float NOTHING = 0.00001; // (Godot's CMP_EPSILON)
 const float AROUND = 6.2831853;
+#endif
+
+#if PACKAGE_NAMED_curveSets || PACKAGE_NAMED_CurveValue
+// A clip's keys of one
+struct Curve
+{
+    int hash;
+    int firstKey;
+    int keys;
+}
+
+struct Key
+{
+    float time;
+    float value;
+    bool holds; // ...until the next one, and else goes there evenly
+}
+
+const float ON_TIME = 0.0001; // A key at a tick's own time is in that tick, whatever its rounding
+const float NOTHING = 0.00001; // (Godot's CMP_EPSILON, and Unreal's ZERO_ANIMWEIGHT_THRESH)
+
+// What a clip has of one at a time, which a loop takes around
+float CurveAt(Clip clip, int hash, float time, float rest)
+{
+    var length = ClipLength(clip);
+    var t = clip.loop && length > 0 ? time - Math.Floor((time + ON_TIME) / length) * length : time;
+    foreach (var curve in clip.curves)
+    {
+        if (curve.hash != hash || curve.keys <= 0) continue;
+        mut int low = 0;
+        mut int high = curve.keys;
+        while (high - low > 1)
+        {
+            var middle = (low + high) / 2;
+            if (clip.keys[curve.firstKey + middle].time <= t + ON_TIME) low = middle;
+            else high = middle;
+        }
+        var key = clip.keys[curve.firstKey + low];
+        if (key.holds || low + 1 == curve.keys) return key.value;
+        var next = clip.keys[curve.firstKey + low + 1];
+        return next.time > key.time ? Math.Lerp(key.value, next.value, Math.Saturate((t - key.time) / (next.time - key.time))) : next.value;
+    }
+    return rest;
+}
+#endif
+
+#if PACKAGE_NAMED_CurveValue
+// How an Unreal Animation Blueprint puts the curves of its poses together, as its AnimGraph is drawn. A node goes over the
+// first of its children (Under: that's what is under it) with each of the others, by that one's weight: to it evenly
+// (Blend), or with what it adds. The rest are what a Layered Blend per Bone's Curve Blend Option does with a curve, which
+// is blended by no weight unless it says so. One whose bones are another pose's is that one's alone (Only)
+enum Mixed { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base, Only }
+
+struct CurveNode
+{
+    Mixed mixed;
+    int layer = -1; // whose states' curves it has, and of Only which of its children
+    int first;
+    int count;
+    float weight = 1; // in the node it's a child of
+    int weighs = -1; // ...times this layer's
+}
+
+// A curve that has a tree of its own, where the others go by the first node's
+struct CurveRoot
+{
+    int hash;
+    int node;
+}
+
+// A curve is there where a clip that shows has it
+struct Mix
+{
+    float value;
+    bool there;
+}
+
+// What a curve has come to with all that plays, 0 where nothing has it
+float CurveValue(Animated a, int hash)
+{
+    var c = a.controller;
+    if (c.curveNodes.count == 0 || a.layers.count == 0) return 0;
+    mut int node = 0;
+    foreach (var one in c.curveRoots) if (one.hash == hash) node = one.node;
+    return MixOf(a, hash, node, Mix { }).value;
+}
+
+Mix MixOf(Animated a, int hash, int node, Mix under)
+{
+    var n = a.controller.curveNodes[node];
+    if (n.mixed == Mixed.Under) return under;
+    if (n.mixed == Mixed.Layer) return LayerMix(a, hash, n.layer, under);
+    var below = MixOf(a, hash, n.first, under);
+    mut var mix = below;
+    mut float all = 1;
+    for (var i = 1; i < n.count; i++)
+    {
+        var child = a.controller.curveNodes[n.first + i];
+        var weight = Math.Saturate(child.weight * (child.weighs >= 0 ? a.weights[child.weighs] : 1));
+        if (weight < NOTHING) continue;
+        var its = MixOf(a, hash, n.first + i, n.mixed == Mixed.Adds ? Mix { } : below);
+        switch (n.mixed)
+        {
+            case Mixed.Blend: mix = Mix { value = Math.Lerp(mix.value, its.value, weight), there = mix.there || its.there }; break;
+            case Mixed.Adds:
+            case Mixed.ByWeight:
+            case Mixed.Normalized:
+                mix = Mix { value = mix.value + its.value * weight, there = mix.there || its.there };
+                all += weight;
+                break;
+            case Mixed.Override: if (its.there) mix = its; break;
+            case Mixed.DoNotOverride: if (!mix.there) mix = its; break;
+            case Mixed.Greatest: if (its.there && (!mix.there || its.value > mix.value)) mix = its; break;
+            case Mixed.Least: if (its.there && (!mix.there || its.value < mix.value)) mix = its; break;
+            case Mixed.Only:
+                if (all == 1) mix = Mix { }; // (as soon as any of them shows)
+                all = 0;
+                if (i == n.layer) mix = its;
+                break;
+            default: break;
+        }
+    }
+    if (n.mixed == Mixed.Normalized) mix.value /= all;
+    return mix;
+}
+
+// ...of a layer's states, where one with nothing in it shows what's under it
+Mix LayerMix(Animated a, int hash, int layer, Mix under)
+{
+    mut var p = Playing { };
+    LayerLeaves(a.controller, a, layer, p);
+    var left = 1 - p.shows;
+    mut var mix = left < NOTHING ? Mix { } : Mix { value = under.value * left, there = under.there };
+    MixLeaves(p.leaves, hash, mix);
+    if (p.adds > 0) MixLeaves(p.added, hash, mix);
+    if (p.addsOnMesh > 0) MixLeaves(p.addedOnMesh, hash, mix);
+    return mix;
+}
+
+void MixLeaves(List<Leaf> leaves, int hash, mut Mix mix)
+{
+    foreach (var leaf in leaves)
+    {
+        if (leaf.weight < NOTHING) continue;
+        foreach (var curve in leaf.clip.curves)
+        {
+            if (curve.hash != hash) continue;
+            mix.value += leaf.weight * CurveAt(leaf.clip, hash, leaf.time, 0);
+            mix.there = true;
+        }
+    }
+}
 #endif

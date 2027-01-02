@@ -41,6 +41,13 @@
 // controller as `"curves": [{ "name": "Fist.on", "set": 0, "mixes": "Any" }]`, with `curveSets` as `lookSets` are. An
 // entity's Animator.SetByClips has a curve by its place in the controller's. Where `curveSets` is empty, what plays is all that
 // says what it is (Animator.PlayedCurve, for Godot's), and `"deterministic": true` that it goes back where nothing has it.
+//
+// Code that asks for a clip's curve by its name (Animator.CurveValue, for Unreal's GetCurveValue) has the clips' `curves`, and
+// of the controller how those of its layers go together: `"curveNodes": [{ "mixed": "Blend", "first": 1, "count": 2 },
+// { "mixed": "Layer", "layer": 0 }, { "mixed": "Layer", "layer": 1, "weighs": 1 }]`, `"curveRoots": [{ "name": "Fist", "node": 3 }]`
+// for one that goes another way than the first node's, and `"curveNames"` of all there are, for `uses` of the kind "curve".
+// An event of a clip with `"lastsUntil"` goes on to that time, and is sent as it begins, or as it `"ends"`. Two clips' of the same
+// `"lasting"` go on once.
 
 #include "bake.h"
 
@@ -92,6 +99,7 @@ typedef struct bake_controller {
     bool tells, mixes; // tellsClips, mixesLooks
     VEC(bake_curve) curves;
     VEC(bake_look) curve_looks; // Which clip has which of the curves' sets
+    VEC(str) curve_names;       // Of all that its clips have, where code asks for one
 } bake_controller;
 typedef VEC(bake_controller *) bake_controllers;
 
@@ -105,7 +113,7 @@ typedef VEC(bake_clip *) bake_clips;
 
 // A name the game's code uses of an animator
 typedef struct bake_use {
-    str kind; // "parameter", "state", "layer" or "bone"
+    str kind; // "parameter", "state", "layer", "bone" or "curve"
     str name;
     str type;  // A parameter's kind as the code has it, "" for any
     int layer; // The layer a state is asked of, -1 for any

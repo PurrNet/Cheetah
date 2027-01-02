@@ -1,0 +1,49 @@
+asset List<byte> S_Jab_0a1b2c3d = "walk.clip";
+data Animator.Clip Jab_0a1b2c3d
+{
+    length = 1, rate = 1, frames = 2, tracks = 1,
+    trackOf = [-1, 0, -1],
+    samples = S_Jab_0a1b2c3d,
+    events = [Animator.ClipEvent { time = 0.25, kind = -1891953471, floatParameter = 0.5, lastsUntil = 0.5, lasting = 11 }, Animator.ClipEvent { time = 0.25, kind = 1318469770, lastsUntil = 0.5, ends = true, lasting = 12 }],
+    eventFunctions = ["StrikeBegin", "StrikeEnd"],
+    eventStrings = ["", ""],
+    curves = [Animator.Curve { hash = 224670618, keys = 2 }],
+    keys = [Animator.Key { }, Animator.Key { time = 0.5, value = 2, holds = true }],
+    hash = -1857259631
+}
+
+data Animator.Controller Anim_Jabber
+{
+    layers = [Animator.Layer { hash = -1061880223 }, Animator.Layer { weight = 0.5, machine = 1, firstShare = 0, hash = -1738637676 }],
+    layerNames = ["Base", "Arm"],
+    machines = [Animator.Machine { defaultState = 0 }, Animator.Machine { defaultState = 1 }],
+    states = [Animator.State { hash = -281135240, pathHash = -1108397833 }, Animator.State { machine = 1, motion = 0, hash = 1700515190, pathHash = 1293044592 }],
+    stateNames = ["Move", "Jab"],
+    statePaths = ["Base.Move", "Arm.Jab"],
+    stateTags = ["", ""],
+    motions = [Animator.MotionNode { clip = Animator.Clip.Jab_0a1b2c3d }],
+    goesOn = true,
+    bones = [Animator.Bone { }, Animator.Bone { parent = 0 }, Animator.Bone { parent = 1 }],
+    boneNames = ["", "pelvis", "head"],
+    shares = [0, 0.5, 1],
+    boneHashes = [0, -1215432594, -1477183844],
+    tellsClips = true,
+    hash = -1414496248,
+    curveNodes = [Animator.CurveNode { mixed = Animator.Mixed.Override, first = 1, count = 2 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 0 }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1, weight = 2, weighs = 1 }, Animator.CurveNode { mixed = Animator.Mixed.Only, layer = 1, first = 4, count = 2 }, Animator.CurveNode { }, Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 1 }],
+    curveRoots = [Animator.CurveRoot { hash = 224670618, node = 3 }],
+    stacked = true,
+}
+
+// Each event a clip passed in this tick's step, sent to its animator's entity as the game's event of its name
+[After(Animator.AnimatorStages.Step)]
+system PurrAnimator_SendClipEvents(Animator.Animated a)
+{
+    foreach (var e in a.fired)
+    {
+        switch (e.kind)
+        {
+            case -1891953471: this.Send(StrikeBegin { hard = e.floatParameter }); break;
+            case 1318469770: this.Send(StrikeEnd { }); break;
+        }
+    }
+}

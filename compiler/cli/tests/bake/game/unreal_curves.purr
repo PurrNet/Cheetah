@@ -1,0 +1,9 @@
+// What the Notify State in unreal_curves.purrbake sends as it begins and ends, and a curve that code asks for
+event StrikeBegin { float hard; }
+event StrikeEnd { }
+component Reach { float far; }
+event(EarlySpawned) Setup(with Main) { Spawn(Animator.Animated { controller = Animator.Controller.Anim_Jabber }, Reach { }); }
+system Far(mut Reach reach, Animator.Animated a) { reach.far = Animator.CurveValue(a, 1); }
+event(StrikeBegin its) Strikes(mut Reach reach) { reach.far = its.hard; }
+event(StrikeEnd) Rests(mut Reach reach) { reach.far = 0; }
+scene Main { }
