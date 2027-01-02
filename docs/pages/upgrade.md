@@ -229,6 +229,16 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
+:::unity
+## From 0.60 and older
+
+**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
+too. Take out the code that made up for it.
+
+**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
+later. A state's `length` now counts its speed, as in Unity.
+:::
+
 ## From 0.59 and older
 
 **Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
@@ -236,12 +246,6 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 :::unity
 **A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
 the second `Animator` or the script that played them.
-
-**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
-too. Take out the code that made up for it.
-
-**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
-later. A state's `length` now counts its speed, as in Unity.
 :::
 
 :::godot godot-csharp
