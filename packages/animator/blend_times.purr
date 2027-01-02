@@ -119,11 +119,11 @@ void SetClock(mut Animated a, int at, float time, float last, float error)
 }
 
 // Puts one of a blend's animations at a time, in seconds, in a step of `passes`
-void PutClock(mut Animated a, int at, int motion, float seconds, float passes, int depth)
+void PutClock(mut Animated a, int at, int motion, float seconds, float passes, bool now, int depth)
 {
     var c = a.controller;
     mut float time = 0;
-    if (HasClocks(c, motion)) time = StepClocks(a, motion, seconds, passes, true, depth + 1);
+    if (HasClocks(c, motion)) time = StepClocks(a, motion, seconds, passes, true, now, depth + 1);
     else
     {
         var length = MotionLength(c, a.values, motion, 0);
@@ -133,8 +133,8 @@ void PutClock(mut Animated a, int at, int motion, float seconds, float passes, i
 }
 
 // Steps a blend's animations by `passes`, or puts those that start with their state at some seconds, and gives the time of
-// the one that's shown most
-float StepClocks(mut Animated a, int motion, float seconds, float passes, bool enters, int depth = 0)
+// the one that's shown most. `now`: what starts shows its start in this step in Godot too, and not in the next
+float StepClocks(mut Animated a, int motion, float seconds, float passes, bool enters, bool now = false, int depth = 0)
 {
     var c = a.controller;
     if (depth > 16) return 0;
@@ -164,33 +164,33 @@ float StepClocks(mut Animated a, int motion, float seconds, float passes, bool e
     {
         var clock = ClockOf(clocks, i);
         var child = c.children[m.firstChild + i].motion;
-        if (carried && i == most) PutClock(a, clock, child, on, passes, depth);
+        if (carried && i == most) PutClock(a, clock, child, on, passes, now, depth);
         else if (!go[i])
         {
             if (a.values[clock + 1] != a.values[clock]) a.values[clock + 1] = a.values[clock];
         }
-        else if (enters) PutClock(a, clock, child, seconds, passes, depth);
+        else if (enters) PutClock(a, clock, child, seconds, passes, now, depth);
         else
         {
-            if (entered && m.goes != Goes.All) PutClock(a, clock, child, at, 0, depth);
+            if (entered && m.goes != Goes.All) PutClock(a, clock, child, at, 0, now, depth);
             var time = a.values[clock];
-            if (HasClocks(c, child)) SetClock(a, clock, StepClocks(a, child, 0, passes, false, depth + 1), time, 0);
+            if (HasClocks(c, child)) SetClock(a, clock, StepClocks(a, child, 0, passes, false, now, depth + 1), time, 0);
             else
             {
                 var length = MotionLength(c, a.values, child, 0);
                 mut float error = a.values[clock + 2];
-                var now = length > 0 ? AdvanceClock(time, passes / length, error) : time;
-                SetClock(a, clock, now, time, error);
+                var goes = length > 0 ? AdvanceClock(time, passes / length, error) : time;
+                SetClock(a, clock, goes, time, error);
             }
         }
     }
-    a.values[clocks] = enters ? -(most + 1) : most + 1;
+    a.values[clocks] = enters && !now ? -(most + 1) : most + 1;
     return a.values[ClockOf(clocks, most)];
 }
 
 // A state's time where it's a blend of those, which is that of the one it shows most: as it's entered at a normalized time,
-// or after a step of some seconds
-float EnteredClocks(mut Animated a, int state, float time)
+// or after a step of some seconds. `now`: as code starts it, of a step of `scale` seconds
+float EnteredClocks(mut Animated a, int state, float time, float scale = 0, bool now = false)
 {
     var c = a.controller;
     var motion = state < 0 ? -1 : Timed(c.states[state]);
@@ -203,7 +203,7 @@ float EnteredClocks(mut Animated a, int state, float time)
         ChildWeights(c, a.values, m, w);
         at = time * MotionLength(c, a.values, c.children[m.firstChild + MostShown(m, w)].motion, 0);
     }
-    return StepClocks(a, motion, at, 0, true);
+    return StepClocks(a, motion, at, scale * StateSpeed(c, a.values, state), true, now);
 }
 
 float SteppedClocks(mut Animated a, int state, float time, float scale)

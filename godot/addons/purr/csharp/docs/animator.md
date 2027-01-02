@@ -98,7 +98,8 @@ public partial class Automaton : SimulatedIdentity
 Take `PurrAnimator` as a parameter of a `[Simulate]` or `[On<T>]` method, or keep it in a field set with
 `GetNode<PurrAnimator>("PurrAnimator")` when the node spawns. It has `SetFloat`, `SetBool`, `SetInteger`, `SetTrigger`,
 `ResetTrigger`, `GetCurrentAnimatorStateInfo`, `GetNextAnimatorStateInfo`, `GetAnimatorTransitionInfo`,
-`IsInTransition`, `Play`, `CrossFade` and layer weights.
+`IsInTransition`, `Play`, `CrossFade` and layer weights. A state that `Play` or `CrossFade` starts shows its first frame
+for that tick and moves on in the next.
 
 ### Reading it from this machine's code
 

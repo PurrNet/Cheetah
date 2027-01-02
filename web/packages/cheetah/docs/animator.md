@@ -83,7 +83,7 @@ export const AutomatonEntity = defineEntity({
 Take `PurrAnimator` as a parameter of a `@simulate`, `@on` or `@command` method; spawn the entity with
 `AutomatonEntity.spawn({ automaton: {} })`. It has `setFloat`, `setBool`, `setInteger`, `setTrigger`, `resetTrigger`,
 `getCurrentStateInfo`, `getNextStateInfo`, `getTransitionInfo`, `isInTransition`, `play`, `crossFade` and layer
-weights.
+weights. A state that `play` or `crossFade` starts shows its first frame for that tick and moves on in the next.
 
 ### Reading it from this machine's code
 

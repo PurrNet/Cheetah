@@ -39,7 +39,7 @@ namespace EngineAgainstMatch
                 case "playing":
                     if (!Application.isPlaying || scenarios != null) return;
                     scenarios = Kept.Read().scenarios;
-                    Time.captureDeltaTime = Time.fixedDeltaTime;
+                    Cases.FrameATick();
                     Loops.First<UnityEngine.PlayerLoop.FixedUpdate>(new UnityEngine.LowLevel.PlayerLoopSystem.UpdateFunction(Run.OrFail(Step)));
                     Next();
                     return;

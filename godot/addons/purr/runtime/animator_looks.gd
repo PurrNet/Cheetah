@@ -273,8 +273,8 @@ func _play(it: _Figure) -> void:
 		for i in range(from, end, ROW):
 			if rows.decode_s32(i + 16) == group:
 				_add(it, rows, i, -1, steps if end - from > ROW else null)
-	# (of two that were met together, the state's that it goes to: that started then)
-	steps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] if a[0] != b[0] else a[1] < b[1] if a[1] != b[1] else a[2] < b[2])
+	# (of two that were met together, the state's that's left: Godot plays it after the one that it goes to)
+	steps.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] if a[0] != b[0] else a[1] > b[1] if a[1] != b[1] else a[2] < b[2])
 	for step: Array in steps:
 		it.plays.put(step[3], step[4], step[5])
 	it.tree.advance(0.0)

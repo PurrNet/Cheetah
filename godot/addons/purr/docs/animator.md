@@ -98,7 +98,7 @@ func _on_swing_hit() -> void:
 Read the child with `@onready var anim: PurrAnimator = $PurrAnimator`, or take an `anim: PurrAnimator` parameter in a
 `SimulatedSystem` function. It has `set_float`, `set_bool`, `set_integer`, `set_trigger`, `reset_trigger`,
 `get_current_state_info`, `get_next_state_info`, `get_transition_info`, `is_in_transition`, `play`, `cross_fade` and
-layer weights.
+layer weights. A state that `play` or `cross_fade` starts shows its first frame for that tick and moves on in the next.
 
 ### Reading it from this machine's code
 

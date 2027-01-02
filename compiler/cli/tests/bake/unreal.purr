@@ -22,9 +22,9 @@ data Animator.Controller Anim_Fighter
 {
     parameters = [Animator.Parameter { hash = 254213878 }, Animator.Parameter { value = 1 }, Animator.Parameter { kind = Animator.ParameterKind.Bool, hash = 1084884419 }],
     parameterNames = ["Speed", "", "Aiming"],
-    layers = [Animator.Layer { hash = -1061880223 }, Animator.Layer { blending = Animator.LayerBlending.OverrideOnMesh, machine = 1, weightParameter = 2, jumps = true, firstShare = 0, hash = 1851776924 }, Animator.Layer { blending = Animator.LayerBlending.AdditiveOnParent, synced = 0, quiet = true, hash = -1818141700 }],
+    layers = [Animator.Layer { hash = -1061880223 }, Animator.Layer { blending = Animator.LayerBlending.OverrideOnMesh, machine = 1, weightParameter = 2, firstShare = 0, hash = 1851776924 }, Animator.Layer { blending = Animator.LayerBlending.AdditiveOnParent, synced = 0, quiet = true, hash = -1818141700 }],
     layerNames = ["Base", "Upper", "Again"],
-    machines = [Animator.Machine { defaultState = 0 }, Animator.Machine { defaultState = 1, waits = true }],
+    machines = [Animator.Machine { defaultState = 0 }, Animator.Machine { defaultState = 1, waits = true, jumps = true }],
     states = [Animator.State { motion = 0, group = 0, transitions = 2, hash = -281135240, pathHash = -1108397833 }, Animator.State { machine = 1, motion = 2, hash = 828945678, pathHash = 1240091352 }, Animator.State { motion = 1, timeParameter = 0, timeScale = 0.5, added = 2, addedOnMesh = true, way = Animator.Way.Nearest, startsFrom = 0.25, hash = -1185540426, pathHash = -343469767 }],
     stateNames = ["Move", "Aim", "Stop"],
     statePaths = ["Base.Move", "Upper.Aim", "Base.Stop"],

@@ -80,10 +80,10 @@ PURR_TEST(what_a_state_left_stays_as_it_was)
     PURR_CHECK(shows(&w, UNITYS, "0B 1@4 1B 1@4"));
     // One that sets the sprite: the colour alone stays
     go(&w, UNITYS, SPRITE, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1B 1@4"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@0 1B 1@4"));
     ticks(&w, 2);
     go(&w, UNITYS, COLOUR, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@3 1C 1@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@2 1C 1@0"));
     // One that writes defaults puts them back
     go(&w, UNITYS, PUTS_BACK, 0);
     PURR_CHECK(shows(&w, UNITYS, ""));
@@ -96,23 +96,23 @@ PURR_TEST(a_blend_to_a_state_that_leaves_a_value_be)
     start(&w);
     go(&w, UNITYS, COLOUR, 0.5f);
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@3 1B 0.75@3 1C 0.25@2"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@3 1B 0.75@3 1C 0.25@1"));
     // The sprite goes by what shows more: none is swapped in, so the last one seen is that of the middle
     ticks(&w, 2);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1B 0.5@5 1C 0.5@4"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1B 0.5@5 1C 0.5@3"));
     ticks(&w, 2);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1B 0.25@7 1C 0.75@6"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1B 0.25@7 1C 0.75@5"));
     ticks(&w, 2);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@8"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@7"));
     // To one that sets nothing, the colour goes on to the blend's end
     go(&w, UNITYS, NOTHING, 0.25f);
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@10"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@9"));
     ticks(&w, 4);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@12"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@5 1C 1@11"));
     // To one that does, its own comes in over what was left: the colour as each frame of Unity's goes a part of the way there
     go(&w, UNITYS, BOTH, 0.25f);
-    PURR_CHECK(shows(&w, UNITYS, "0B 0.25@1 0B 0.75@5 1C 0.518@12 1B 0.482@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 0.25@0 0B 0.75@5 1C 0.518@11 1B 0.482@0"));
     for (int i = 2; i < 4; i++) {
         float stays = 1;
         for (int k = 1; k <= 15 * i / 4; k++) stays *= 1 - (float)k / 15; // (a quarter of a second has 15 of them)
@@ -123,14 +123,14 @@ PURR_TEST(a_blend_to_a_state_that_leaves_a_value_be)
     ticks(&w, 5);
     // To one that writes defaults, they come in
     go(&w, UNITYS, PUTS_BACK, 0.25f);
-    PURR_CHECK(shows(&w, UNITYS, "0B 0.75@9 1B 0.75@9"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 0.75@8 1B 0.75@8"));
     ticks(&w, 5);
     PURR_CHECK(shows(&w, UNITYS, ""));
     // ...and out of it evenly, over what the scene has
     go(&w, UNITYS, COLOUR, 0.25f);
-    PURR_CHECK(shows(&w, UNITYS, "1C 0.25@1"));
+    PURR_CHECK(shows(&w, UNITYS, "1C 0.25@0"));
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, UNITYS, "1C 0.5@2"));
+    PURR_CHECK(shows(&w, UNITYS, "1C 0.5@1"));
     purr_world_free(&w);
 }
 
@@ -143,15 +143,15 @@ PURR_TEST(a_layer_turned_down)
     w.Asked.layer = 1;
     w.Asked.weight = 0.5f;
     go(&w, UNITYS, OVER_COLOUR, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@2 1C 1@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1C 1@0"));
     w.Asked.weight = 0;
     ticks(&w, 3);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@5 1C 1@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@4 1C 1@0"));
     go(&w, UNITYS, PUTS_BACK, 0);
     PURR_CHECK(shows(&w, UNITYS, ""));
     w.Asked.weight = 0.5f;
     go(&w, UNITYS, OVER_COLOUR, 0);
-    PURR_CHECK(shows(&w, UNITYS, "1C 0.5@1"));
+    PURR_CHECK(shows(&w, UNITYS, "1C 0.5@0"));
     w.Asked.weight = 0;
     ticks(&w, 1);
     PURR_CHECK(shows(&w, UNITYS, ""));
@@ -162,9 +162,9 @@ PURR_TEST(a_layer_turned_down)
     ticks(&w, 3);
     w.Asked.weight = 0;
     go(&w, UNITYS, OVER_NOTHING, 0.25f);
-    PURR_CHECK(shows(&w, UNITYS, "1C 1@4"));
+    PURR_CHECK(shows(&w, UNITYS, "1C 1@3"));
     ticks(&w, 6);
-    PURR_CHECK(shows(&w, UNITYS, "1C 1@4"));
+    PURR_CHECK(shows(&w, UNITYS, "1C 1@3"));
     purr_world_free(&w);
 }
 
@@ -175,7 +175,7 @@ PURR_TEST(a_state_left_as_it_ends)
     start(&w);
     go(&w, UNITYS, BOTH_ENDS, 0);
     ticks(&w, 14);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@15 1B 1@15"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@14 1B 1@14"));
     ticks(&w, 5);
     PURR_CHECK(w.Seen.kept == 2 && w.Seen.last < 1 && w.Seen.last > 0.999f);
     purr_world_free(&w);
@@ -186,10 +186,10 @@ PURR_TEST(a_tree_has_what_its_clips_do)
     static purr_world w;
     start(&w);
     go(&w, UNITYS, TREE, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1C 1@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@0 1C 1@0"));
     w.Asked.x = 1;
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@1 1C 1@2"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@1 1C 1@1"));
     purr_world_free(&w);
 }
 
@@ -200,16 +200,16 @@ PURR_TEST(layers_over_one_another)
     w.Asked.layer = 1;
     w.Asked.weight = 0.5f;
     go(&w, UNITYS, OVER_COLOUR, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0B 1@2 1B 0.5@2 1C 0.5@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0B 1@2 1B 0.5@2 1C 0.5@0"));
     // Over nothing that has it, all of it; and off, what it left stays
     go(&w, UNITYS, SPRITE, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1C 1@2"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@0 1C 1@1"));
     go(&w, UNITYS, OVER_NOTHING, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@2 1C 1@2"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1C 1@1"));
     // One that adds is told by itself
     w.Asked.layer = 2;
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@3 1C 1@2 2B 0.5@5 3B 0.5@5"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@2 1C 1@1 2B 0.5@5 3B 0.5@5"));
     purr_world_free(&w);
 }
 
@@ -219,11 +219,11 @@ PURR_TEST(a_tree_that_mixes_them_itself_is_told_what_was_left)
     start(&w);
     go(&w, GODOTS, COLOUR, 0.25f);
     ticks(&w, 2);
-    PURR_CHECK(shows(&w, GODOTS, "0B 0.25@4 0.1C 0.75@3"));
+    PURR_CHECK(shows(&w, GODOTS, "0B 0.25@4 0.1C 0.75@2"));
     ticks(&w, 1);
-    PURR_CHECK(shows(&w, GODOTS, "-1B 1@5 0C 1@4"));
+    PURR_CHECK(shows(&w, GODOTS, "-1B 1@5 0C 1@3"));
     go(&w, GODOTS, NOTHING, 0);
-    PURR_CHECK(shows(&w, GODOTS, "-1B 1@5 -1.1C 1@4 0N 1@1"));
+    PURR_CHECK(shows(&w, GODOTS, "-1B 1@5 -1.1C 1@3 0N 1@0"));
     purr_world_free(&w);
 }
 
@@ -237,7 +237,7 @@ PURR_TEST(what_was_left_is_taken_back)
     PURR_CHECK(shows(&w, UNITYS, "0B 1@1 1B 1@1"));
     go(&w, UNITYS, SPRITE, 0);
     go(&w, UNITYS, NOTHING, 0);
-    PURR_CHECK(shows(&w, UNITYS, "0S 1@1 1B 1@1"));
+    PURR_CHECK(shows(&w, UNITYS, "0S 1@0 1B 1@1"));
     purr_world_copy(&w, &before);
     PURR_CHECK(shows(&w, UNITYS, "0B 1@1 1B 1@1"));
     purr_world_free(&w);

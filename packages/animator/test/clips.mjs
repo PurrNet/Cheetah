@@ -70,6 +70,8 @@ clip("Reach", 2, [[[[0, 1, 1], yaw(90), [2, 2, 2]]]]);
 const swing = Array.from({ length: 60 }, (_, b) => Array.from({ length: 61 }, (_, f) => [[b * 0.01, f * 0.01, 0], yaw(f + b)]));
 clip("Swing", 61, swing);
 clip("Sway", 61, swing.map(track => track.map(([p, q]) => [[p[0], -p[1], 0], q])));
+// No bone moves; the root goes 1 forward in its first half and 3 in its second (plays.purr)
+clip("Faster", 5, [], [0, 0.5, 1, 2.5, 4].map(z => [[0, 0, z]]));
 // Two bones, 16 right in a second: at 16 ticks a second one a tick (between.purr). ...and the same up, from 100
 clip("Right", 5, [0, 1].map(() => [0, 1, 2, 3, 4].map(k => [[k * 4, 0, 0]])));
 clip("Up", 5, [0, 1].map(() => [0, 1, 2, 3, 4].map(k => [[0, 100 + k * 4, 0]])));

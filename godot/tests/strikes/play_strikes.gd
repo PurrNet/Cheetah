@@ -52,7 +52,8 @@ func at(striker: Node, track: String, tick: int, rest: Variant) -> Variant:
 		var anim := player.get_animation(PLAYS[i])
 		var t := anim.find_track(path, Animation.TYPE_VALUE)
 		if t >= 0:
-			return anim.value_track_interpolate(t, fposmod((tick - TIMES[i] + 1) / 60.0, anim.length))
+			# (what code plays shows its start for a tick, and the one they begin in goes on at once)
+			return anim.value_track_interpolate(t, fposmod((tick - TIMES[i] + (1 if i == 0 else 0)) / 60.0, anim.length))
 		if forced:
 			var reset := player.get_animation("RESET") if player.has_animation("RESET") else null
 			t = reset.find_track(path, Animation.TYPE_VALUE) if reset != null else -1

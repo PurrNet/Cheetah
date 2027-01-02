@@ -144,7 +144,7 @@ export function judge(s, known, engine, match) {
     if (!engine) return is("the engine says nothing of it");
     if (engine.error) return is(`the engine's own run failed: ${engine.error}`);
     if (!match) return is("the match says nothing of it");
-    if (match.broken) [now, what] = ["broken", `the game doesn't build or play, and the front end said nothing of it: ${match.broken}`];
+    if (match.broken !== undefined) [now, what] = ["broken", `the game doesn't build or play, and the front end said nothing of it: ${match.broken}`];
     else if (match.refused) [now, what] = ["refused", `the build refuses it by ${said(match.refused)}`];
     else {
         const far = list => [list.filter(v => v.first).length, Math.max(...list.map(v => Math.min(v.share, 1e6)))];

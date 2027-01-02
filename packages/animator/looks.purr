@@ -100,7 +100,7 @@ float SinceHalf(Controller c, Animated a, int layer, LayerPlay l)
 {
     var length = StateLength(c, a, layer, l.state);
     if (l.next < 0 || l.held || length <= 0 || c.states[l.state].timeParameter >= 0) return 0;
-    return Math.Max(l.elapsed - l.duration / 2, 0) * StateSpeed(c, a.values, l.state) / length;
+    return Math.Max(l.elapsed - l.duration / 2, 0) * SecondsOf(c, a, layer, l) * StateSpeed(c, a.values, l.state) / length;
 }
 
 // A layer's state is left for another, `back` of its own time ago: what it showed and the other doesn't set stays
@@ -187,7 +187,7 @@ bool MixSet(Controller c, Animated a, int layer, LayerPlay l, int set, float sha
     AddLeft(c, a, layer, l, set, to.count == 0 && c.mixesLooks && Swaps(c, set) ? Math.Max(back, SinceHalf(c, a, layer, l)) : back, from);
     // A state's values stay whole on the way to one that leaves them be, and come in over what's there
     var fades = to.count > 0 || (l.next >= 0 && PutsBack(c, a, layer, l.next));
-    if (from.count == 0 && fades && c.mixesLooks && !Swaps(c, set) && !PutsBack(c, a, layer, l.state)) w = FrameByFrame(w, l.duration);
+    if (from.count == 0 && fades && c.mixesLooks && !Swaps(c, set) && !PutsBack(c, a, layer, l.state)) w = FrameByFrame(w, l.duration * SecondsOf(c, a, layer, l));
     var stays = from.count > 0 ? 1 - share : fades ? 1 - w * share : 1;
     for (var i = now.count - 1; i >= 0; i--)
     {

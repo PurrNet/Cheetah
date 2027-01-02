@@ -197,6 +197,24 @@ purr_add_game(purr_animator_between SOURCES animator/animator_bridge.c animator/
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/between_test.c)
 target_include_directories(purr_animator_between PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_between COMMAND purr_animator_between)
+# ...and the states that code plays and fades into, tick by tick
+purr_add_game(purr_animator_plays SOURCES animator/animator_bridge.c animator/test/plays.purr NAME plays
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/plays_test.c)
+target_include_directories(purr_animator_plays PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_plays COMMAND purr_animator_plays)
+# ...and machines in states, beside Unreal's own rules written again
+purr_add_game(purr_animator_nested SOURCES animator/animator_bridge.c animator/test/nested.purr NAME nested
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/nested_test.c)
+target_include_directories(purr_animator_nested PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_nested COMMAND purr_animator_nested)
+# ...and how many blends are kept of those
+purr_add_game(purr_animator_chains SOURCES animator/animator_bridge.c animator/test/chains.purr NAME chains
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/chains_test.c)
+target_include_directories(purr_animator_chains PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_chains COMMAND purr_animator_chains)
 # ...and what stays of the looks a state changed, where a controller has one that leaves them be
 purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/test/looks.purr NAME looks
     PACKAGES Animator animator/animator.purr animator/looks.purr

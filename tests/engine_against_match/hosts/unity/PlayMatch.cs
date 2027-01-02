@@ -22,7 +22,8 @@ namespace EngineAgainstMatch
     [InitializeOnLoad]
     static class PlayMatch
     {
-        const int LongFrames = 3000;            // A match that hasn't come to its next tick by then won't
+        const int LongFrames = 3000;            // A match that hasn't come to its next tick by then won't,
+        const double LongSeconds = 30;          // ...where that took a while too: a busy PC loads a scene in many quick frames
 
         static string Refusals => Run.Folder + "/refusals.txt"; // <script>\t<error or warning>\t<code>\t<message>, each the compiler gave
         static readonly List<CompilerMessage> compiled = new List<CompilerMessage>();
@@ -31,6 +32,7 @@ namespace EngineAgainstMatch
         static Trace trace;
         static PurrRunner runner;
         static int at = -1, waited;
+        static double since;
         static uint last;
         static string state = "";
 
@@ -95,7 +97,6 @@ namespace EngineAgainstMatch
             {
                 foreach (var m in messages)
                 {
-                    var code = Regex.Match(m.message, @"\b(error|warning) ([A-Z]+\d+): (.*)$", RegexOptions.Singleline);
                     var script = ScriptOf(m.file);
                     var error = m.type == CompilerMessageType.Error;
                     if (script == null)
@@ -103,7 +104,8 @@ namespace EngineAgainstMatch
                         if (error) { Run.Fail("the compiler refuses what is no scenario's script: " + m.message); return; }
                         continue;
                     }
-                    said.WriteLine(Refusal(script, error, code.Groups[2].Value, code.Groups[3].Value));
+                    var (code, text) = Coded(m.message);
+                    said.WriteLine(Refusal(script, error, code, text));
                     if (error) gone.Add(script);
                 }
             }
@@ -114,6 +116,19 @@ namespace EngineAgainstMatch
             }
             Run.Say($"the compiler refuses {gone.Count} scripts: {string.Join(", ", gone)}");
             Without(gone);
+        }
+
+        // A compiler's message as its code and its text. Unity 7 says the text alone, and has the code in its log
+        static (string, string) Coded(string message)
+        {
+            const string both = @"\b(error|warning) ([A-Z]+\d+): (.*)$";
+            var its = Regex.Match(message, both, RegexOptions.Singleline);
+            if (its.Success) return (its.Groups[2].Value, its.Groups[3].Value);
+            using var log = new StreamReader(new FileStream(Application.consoleLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            var first = ": " + message.Split('\n')[0].TrimEnd();
+            while (log.ReadLine() is { } line)
+                if (line.TrimEnd().EndsWith(first, StringComparison.Ordinal) && Regex.Match(line, both) is { Success: true } logged) return (logged.Groups[2].Value, message);
+            return ("", message);
         }
 
         // Compiles again with these scripts gone
@@ -130,9 +145,9 @@ namespace EngineAgainstMatch
 
         static string ScriptOf(string file)
         {
-            file = (file ?? "").Replace('\\', '/');
+            file = "/" + (file ?? "").Replace('\\', '/'); // (Unity 7 says Game/Holder.cs of what Unity 6 says Assets/Game/Holder.cs of)
             var name = Path.GetFileNameWithoutExtension(file);
-            return !file.Contains("Assets/Game/") ? null : name.EndsWith("Read", StringComparison.Ordinal) ? name.Substring(0, name.Length - 4) : name;
+            return !file.Contains("/Game/") ? null : name.EndsWith("Read", StringComparison.Ordinal) ? name.Substring(0, name.Length - 4) : name;
         }
 
         // Each scenario that has a script the compiler refused, which its scene was made without
@@ -230,7 +245,7 @@ namespace EngineAgainstMatch
                 kept = Kept.Read();
                 var later = typeof(PurrRunner).GetField("LaterRunners", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
                 later.SetValue(null, false); // Each match's runner is made here
-                Time.captureDeltaTime = Time.fixedDeltaTime;
+                Cases.FrameATick();
                 Loops.First<UnityEngine.PlayerLoop.PostLateUpdate>(new UnityEngine.LowLevel.PlayerLoopSystem.UpdateFunction(Run.OrFail(Frame)));
                 Next();
             }
@@ -242,6 +257,7 @@ namespace EngineAgainstMatch
             runner = null;
             trace = null;
             waited = 0;
+            since = EditorApplication.timeSinceStartup;
             if (++at == kept.scenarios.Count)
             {
                 state = "";
@@ -256,7 +272,7 @@ namespace EngineAgainstMatch
         static void Frame()
         {
             if (state.Length == 0) return;
-            if (++waited > LongFrames)
+            if (++waited > LongFrames && EditorApplication.timeSinceStartup - since > LongSeconds)
             {
                 Broken($"the match didn't come to {(trace == null ? "its first tick" : $"tick {trace.Ticks + 1}")}: {(runner == null ? "no runner" : $"{runner.message} {runner.state} {runner.travel.state} {runner.travel.why}")}");
                 return;
@@ -292,6 +308,7 @@ namespace EngineAgainstMatch
                     }
                     last = travel.shown;
                     waited = 0;
+                    since = EditorApplication.timeSinceStartup;
                     // A scene with nothing simulated has no match of its own: the game's first scene is opened beside it, and
                     // what it stands on is that one's (docs/pages/scenes.md)
                     if (SceneManager.sceneCount > 1)

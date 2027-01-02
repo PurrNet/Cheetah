@@ -6,7 +6,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 
-public class Animators : CasesGame
+public partial class Animators : CasesGame
 {
         protected override void Make()
     {
@@ -20,6 +20,8 @@ public class Animators : CasesGame
         Bones();
         People();
         Plain();
+        Plays();
+        Fades();
     }
 
     // A scenario of one animated object. `drive` is what its Stepper is given; none has no Stepper
@@ -367,7 +369,7 @@ public class Animators : CasesGame
         Heard("speed_3", "At a Speed of 3.", (c, a) => a.speed = 3, new[] { 0.5f, 0.9f });
         Heard("backwards", "At a Speed of -1.", (c, a) => a.speed = -1, new[] { 0.3f });
         Heard("leaving", "Events of a clip that is passed over from, and of the next.", (c, a) => To(a.AddTransition(State(c, "B", Lifts(1, true, 0.1f, 0.2f, 0.3f))), 0.4f), new[] { 0.45f, 0.55f, 0.65f }, new object[] { "goAt", 20 });
-        Heard("cut", "The same with nothing to pass over.", (c, a) => To(a.AddTransition(State(c, "B", Lifts(1, true, 0f, 0.2f, 0.3f))), 0), new[] { 0.4f, 0.42f, 0.55f }, new object[] { "goAt", 20 });
+        Heard("cut", "The same with nothing to pass over.", (c, a) => To(a.AddTransition(State(c, "B", Lifts(1, true, 0f, 0.21f, 0.31f))), 0), new[] { 0.39f, 0.41f, 0.55f }, new object[] { "goAt", 20 });
         Heard("cycle_offset", "With a Cycle Offset of 0.6.", (c, a) => a.cycleOffset = 0.6f, new[] { 0.5f, 0.6f });
         Heard("blended", "Events of two clips of a blend, one of no weight.", (c, a) =>
         {

@@ -1,0 +1,138 @@
+// What a controller that goes on keeps of its blends (chains_test.c): three machines, each in the first state of the one before,
+// where each state is gone to by a number; and a machine alone, which code fades too
+
+using Animator;
+scene Main { }
+
+data Clip C0 { length = 1, loop = true, hash = 1 }
+data Clip C1 { length = 1, loop = true, hash = 2 }
+data Clip C2 { length = 1, loop = true, hash = 3 }
+data Clip C3 { length = 1, loop = true, hash = 4 }
+data Clip C4 { length = 1, loop = true, hash = 5 }
+data Clip C5 { length = 1, loop = true, hash = 6 }
+data Clip C6 { length = 1, loop = true, hash = 7 }
+
+component Goes { bool alone; }
+
+singleton Chains
+{
+    int a; // what the test sends each machine to
+    int b;
+    int c;
+    bool fades; // code goes to the second state of the one alone
+    int under; // how many entries the three machines have
+    float all; // ...and how much their states show together
+    List<float> shows; // how much each state of the one alone does
+}
+
+event(EarlySpawned) Begin(with Main)
+{
+    Spawn(Goes { }, Animated { controller = Controller.Deep });
+    Spawn(Goes { alone = true }, Animated { controller = Controller.Alone });
+}
+
+[Before(AnimatorStages.Step)]
+system Drive(mut Animated a, Goes g, Chains t)
+{
+    SetValue(a, 0, t.a);
+    SetValue(a, 1, t.b);
+    SetValue(a, 2, t.c);
+    if (g.alone && t.fades) CrossFade(a, 1, 0.5, true, 0, 0);
+}
+
+[After(AnimatorStages.Step)]
+system Watch(mut Chains t, Animated a, Goes g)
+{
+    mut var played = Playing { };
+    LayerLeaves(a.controller, a, 0, played);
+    if (!g.alone)
+    {
+        t.under = a.under.count;
+        t.all = 0;
+        foreach (var leaf in played.leaves) t.all += leaf.weight;
+        return;
+    }
+    t.shows.Clear();
+    for (var i = 0; i < 3; i++) t.shows.Add(0);
+    foreach (var leaf in played.leaves) t.shows[leaf.clip.hash - 1] += leaf.weight;
+}
+
+data Controller Deep
+{
+    parameters = [Parameter { kind = ParameterKind.Int }, Parameter { kind = ParameterKind.Int }, Parameter { kind = ParameterKind.Int }],
+    parameterNames = ["P0", "P1", "P2"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { parent = -1, defaultState = 0 }, Machine { parent = 0, defaultState = 0 }, Machine { parent = 1, defaultState = 0 }],
+    states = [
+        State { machine = 2, motion = 0, firstTransition = 0, transitions = 6 },
+        State { machine = 2, motion = 1, firstTransition = 6, transitions = 6 },
+        State { machine = 2, motion = 2, firstTransition = 12, transitions = 6 },
+        State { machine = 1, motion = 3, firstTransition = 18, transitions = 4 },
+        State { machine = 1, motion = 4, firstTransition = 22, transitions = 4 },
+        State { machine = 0, motion = 5, firstTransition = 26, transitions = 2 },
+        State { machine = 0, motion = 6, firstTransition = 28, transitions = 2 }
+    ],
+    transitions = [
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 3, firstCondition = 4, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 4, firstCondition = 5, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 1, firstCondition = 7, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 2, firstCondition = 8, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 3, firstCondition = 4, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 4, firstCondition = 5, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 0, firstCondition = 6, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 2, firstCondition = 8, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 3, firstCondition = 4, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 4, firstCondition = 5, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 0, firstCondition = 6, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 1, firstCondition = 7, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destinationMachine = 2, firstCondition = 3, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 4, firstCondition = 5, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destinationMachine = 2, firstCondition = 3, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 3, firstCondition = 4, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destinationMachine = 1, firstCondition = 0, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 6, firstCondition = 2, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destinationMachine = 1, firstCondition = 0, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 5, firstCondition = 1, conditions = 1, duration = 0.5, ease = 0, takes = Takes.Cubic }
+    ],
+    conditions = [
+        Condition { parameter = 0, mode = ConditionMode.Equals, threshold = 0 },
+        Condition { parameter = 0, mode = ConditionMode.Equals, threshold = 1 },
+        Condition { parameter = 0, mode = ConditionMode.Equals, threshold = 2 },
+        Condition { parameter = 1, mode = ConditionMode.Equals, threshold = 0 },
+        Condition { parameter = 1, mode = ConditionMode.Equals, threshold = 1 },
+        Condition { parameter = 1, mode = ConditionMode.Equals, threshold = 2 },
+        Condition { parameter = 2, mode = ConditionMode.Equals, threshold = 0 },
+        Condition { parameter = 2, mode = ConditionMode.Equals, threshold = 1 },
+        Condition { parameter = 2, mode = ConditionMode.Equals, threshold = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.C0 }, MotionNode { clip = Clip.C1 }, MotionNode { clip = Clip.C2 }, MotionNode { clip = Clip.C3 }, MotionNode { clip = Clip.C4 }, MotionNode { clip = Clip.C5 }, MotionNode { clip = Clip.C6 }],
+    eases = [0, 0.00286865, 0.0112305, 0.0247192, 0.0429688, 0.0656128, 0.0922852, 0.12262, 0.15625, 0.19281, 0.231934, 0.273254, 0.316406, 0.361023, 0.406738, 0.453186, 0.5, 0.546814, 0.593262, 0.638977, 0.683594, 0.726746, 0.768066, 0.80719, 0.84375, 0.87738, 0.907715, 0.934387, 0.957031, 0.975281, 0.98877, 0.997131, 1],
+    goesOn = true
+}
+
+data Controller Alone
+{
+    parameters = [Parameter { kind = ParameterKind.Int }, Parameter { kind = ParameterKind.Int }, Parameter { kind = ParameterKind.Int }],
+    parameterNames = ["P0", "P1", "P2"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { parent = -1, defaultState = 0 }],
+    states = [State { motion = 0, firstTransition = 0, transitions = 1 }, State { motion = 1, firstTransition = 1, transitions = 1 }, State { motion = 2 }],
+    transitions = [
+        Transition { destination = 1, firstCondition = 0, conditions = 1, duration = 0.4005, ease = 0, takes = Takes.Cubic },
+        Transition { destination = 2, firstCondition = 1, conditions = 1, duration = 0.2 }
+    ],
+    conditions = [Condition { parameter = 0, mode = ConditionMode.Equals, threshold = 1 }, Condition { parameter = 0, mode = ConditionMode.Equals, threshold = 2 }],
+    motions = [MotionNode { clip = Clip.C0 }, MotionNode { clip = Clip.C1 }, MotionNode { clip = Clip.C2 }],
+    eases = [0, 0.00286865, 0.0112305, 0.0247192, 0.0429688, 0.0656128, 0.0922852, 0.12262, 0.15625, 0.19281, 0.231934, 0.273254, 0.316406, 0.361023, 0.406738, 0.453186, 0.5, 0.546814, 0.593262, 0.638977, 0.683594, 0.726746, 0.768066, 0.80719, 0.84375, 0.87738, 0.907715, 0.934387, 0.957031, 0.975281, 0.98877, 0.997131, 1],
+    goesOn = true
+}

@@ -87,14 +87,15 @@ PURR_TEST(a_cut_isnt_mixed)
     PURR_CHECK(frame(0.5f, AT(4.5f, 0, 0), AT(4.5f, 0, 0)));
     play(UP, 0, 0);
     tick();
+    // Its start for that tick, from which it goes on
     PURR_CHECK(frame(0.0f, AT(0, 100, 0), AT(0, 100, 0)));
-    PURR_CHECK(frame(0.5f, AT(0, 100.5f, 0), AT(0, 100.5f, 0)));
+    PURR_CHECK(frame(0.5f, AT(0, 100, 0), AT(0, 100, 0)));
     tick();
-    PURR_CHECK(frame(0.5f, AT(0, 101.5f, 0), AT(0, 101.5f, 0)));
+    PURR_CHECK(frame(0.5f, AT(0, 100.5f, 0), AT(0, 100.5f, 0)));
     // The same state from another time
     play(UP, 0, 0.5f);
     tick();
-    PURR_CHECK(frame(0.25f, AT(0, 108.25f, 0), AT(0, 108.25f, 0)));
+    PURR_CHECK(frame(0.25f, AT(0, 108, 0), AT(0, 108, 0)));
     play(RIGHT, 0, 0);
     tick();
     now.Asked.cut = true; // A transition that takes no time
@@ -111,9 +112,9 @@ PURR_TEST(a_cut_of_a_layer_is_that_layers_alone)
     for (int i = 0; i < 4; i++) tick();
     play(UP_OVER, 1, 0);
     tick();
-    PURR_CHECK(frame(0.5f, AT(5.5f, 0, 0), AT(0, 100.5f, 0)));
+    PURR_CHECK(frame(0.5f, AT(5.5f, 0, 0), AT(0, 100, 0)));
     tick();
-    PURR_CHECK(frame(0.25f, AT(6.25f, 0, 0), AT(0, 101.25f, 0)));
+    PURR_CHECK(frame(0.25f, AT(6.25f, 0, 0), AT(0, 100.25f, 0)));
     stop();
 }
 
@@ -216,9 +217,9 @@ PURR_TEST(a_rollback_shows_what_was_played_again)
     purr_world_copy(&now, &was);
     play(UP, 0, 0.25f);
     tick();
-    PURR_CHECK(frame(0.5f, AT(0, 104.5f, 0), AT(0, 104.5f, 0)));
+    PURR_CHECK(frame(0.5f, AT(0, 104, 0), AT(0, 104, 0)));
     tick();
-    PURR_CHECK(frame(0.5f, AT(0, 105.5f, 0), AT(0, 105.5f, 0)));
+    PURR_CHECK(frame(0.5f, AT(0, 104.5f, 0), AT(0, 104.5f, 0)));
     // ...and back
     purr_world_free(&now);
     purr_world_copy(&now, &was);
@@ -266,7 +267,7 @@ PURR_TEST(a_layers_weight_is_told_beside_its_clips)
     play(2, 1, 0); // A cut in it, and then out with it
     tick();
     purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
-    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 1) && told(2, 1, 0.5f, 1) && shares(2, 1));
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 1) && told(2, 1, 0, 1) && shares(2, 1));
     now.Asked.weight = 0;
     tick();
     purr_frame(&now, &before, 0.25f, NULL, NULL, 1.0f, &local, &views);
@@ -284,16 +285,16 @@ PURR_TEST(the_clips_told_are_between_ticks_too)
     PURR_CHECK(frame(0.5f, AT(4.5f, 0, 0), AT(4.5f, 0, 0)) && purr_list_count(local.Screen.clips) == 1 && told(0, 1, 4.5f, 1));
     play(UP, 0, 0);
     tick();
-    PURR_CHECK(frame(0.5f, AT(0, 100.5f, 0), AT(0, 100.5f, 0)) && purr_list_count(local.Screen.clips) == 1 && told(0, 2, 0.5f, 1));
+    PURR_CHECK(frame(0.5f, AT(0, 100, 0), AT(0, 100, 0)) && purr_list_count(local.Screen.clips) == 1 && told(0, 2, 0, 1));
     play(RIGHT, 0, 0);
     tick();
     now.Asked.fade = true; // To the same clip, from its start, in four ticks
     tick();
     tick();
     purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
-    PURR_CHECK(purr_list_count(local.Screen.clips) == 2 && told(0, 1, 2.5f, 0.875f) && told(1, 1, 0.5f, 0.125f));
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 2 && told(0, 1, 1.5f, 0.875f) && told(1, 1, 0.5f, 0.125f));
     tick();
     purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
-    PURR_CHECK(purr_list_count(local.Screen.clips) == 2 && told(0, 1, 3.5f, 0.625f) && told(1, 1, 1.5f, 0.375f));
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 2 && told(0, 1, 2.5f, 0.625f) && told(1, 1, 1.5f, 0.375f));
     stop();
 }

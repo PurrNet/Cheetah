@@ -148,7 +148,7 @@ namespace Yard2D.Tests
             }
 
             // By the calls the match's had before this tick's step, and a step as long. A state that Play or a cross fade has just
-            // begun is where the match has it: a tick further on, as Unity's goes on from the next frame
+            // begun is where the match has it: at its start, as Unity's goes on from the next frame
             public void Follow(Hitting2D to)
             {
                 unitys.SetLayerWeight(1, to.cover);

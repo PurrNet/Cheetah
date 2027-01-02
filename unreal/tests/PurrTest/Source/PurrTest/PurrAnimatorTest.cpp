@@ -425,7 +425,7 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	USkeletalMesh* On = Body();
 	UAnimBlueprint* Drawing = Drawn(On);
 	const FTransform Place(FRotator(0, 30, 0), FVector(500, 60000, 90));
-	AFencer* Fencer = World->SpawnActor<AFencer>(AFencer::StaticClass(), Place);
+	AFencer* Fencer = World->SpawnActor<AOrderedFencer>(AOrderedFencer::StaticClass(), Place);
 	Fencer->Mesh->SetSkeletalMeshAsset(On);
 	Fencer->Mesh->SetAnimInstanceClass(Drawing->GeneratedClass);
 	Fencer->DispatchBeginPlay();
@@ -541,6 +541,12 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Check(Fencer->Rests == 2, TEXT("and so is a state's Left State Event"));
 	Check(Fencer->Bone == TEXT("head"), TEXT("a trace meets the bone where the pose has it, and says which"));
 	Check(!Cast<UAnimBlueprintGeneratedClass>(Fencer->Mesh->GetAnimInstance()->GetClass()) && Fencer->Animator->GetCurrentStateName() == Fencer->Playing, TEXT("and its animator reads on this machine too"));
+	const int32 Before = Fencer->Steps;
+	for (int32 i = 0; i < 1000 && Fencer->Steps < AOrderedFencer::PlaysAt + 10; i++)
+	{
+		Match->Advance(1 / 60.0f);
+	}
+	Check(Before < AOrderedFencer::PlaysAt && Fencer->Steps >= AOrderedFencer::PlaysAt + 10 && Fencer->Rests == 3, *FString::Printf(TEXT("a state that Play leaves tells of it once too (%d of 3)"), Fencer->Rests));
 	Match->Stop();
 	Fencer->Destroy();
 	Tapper->Destroy();

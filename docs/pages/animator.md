@@ -395,21 +395,22 @@ Test it for `null` first: where there is none, the line does nothing and logs an
 Read the child with `@onready var anim: PurrAnimator = $PurrAnimator`, or take an `anim: PurrAnimator` parameter in a
 `SimulatedSystem` function. It has `set_float`, `set_bool`, `set_integer`, `set_trigger`, `reset_trigger`,
 `get_current_state_info`, `get_next_state_info`, `get_transition_info`, `is_in_transition`, `play`, `cross_fade` and
-layer weights.
+layer weights. A state that `play` or `cross_fade` starts shows its first frame for that tick and moves on in the next.
 :::
 
 :::godot-csharp
 Take `PurrAnimator` as a parameter of a `[Simulate]` or `[On<T>]` method, or keep it in a field set with
 `GetNode<PurrAnimator>("PurrAnimator")` when the node spawns. It has `SetFloat`, `SetBool`, `SetInteger`, `SetTrigger`,
 `ResetTrigger`, `GetCurrentAnimatorStateInfo`, `GetNextAnimatorStateInfo`, `GetAnimatorTransitionInfo`,
-`IsInTransition`, `Play`, `CrossFade` and layer weights.
+`IsInTransition`, `Play`, `CrossFade` and layer weights. A state that `Play` or `CrossFade` starts shows its first frame
+for that tick and moves on in the next.
 :::
 
 :::web
 Take `PurrAnimator` as a parameter of a `@simulate`, `@on` or `@command` method; spawn the entity with
 `AutomatonEntity.spawn({ automaton: {} })`. It has `setFloat`, `setBool`, `setInteger`, `setTrigger`, `resetTrigger`,
 `getCurrentStateInfo`, `getNextStateInfo`, `getTransitionInfo`, `isInTransition`, `play`, `crossFade` and layer
-weights.
+weights. A state that `play` or `crossFade` starts shows its first frame for that tick and moves on in the next.
 :::
 
 :::unreal
@@ -472,18 +473,20 @@ At normal speed and 40 ticks per second, if `Drive` sets the trigger before the 
 Swing starts at time zero on tick 30 and `OnSwingHit` runs on tick 40. If another system queues the swing
 after `Drive`, the trigger waits until tick 31 and the hit lands on tick 41.
 
-A direct `CrossFade` before the animator steps can advance the destination on that same tick.
-For example, at 60 Hz with normal speed and a zero start offset, a marker at 0.25 seconds needs
-15 steps. If the fade starts on tick 30, that tick counts as step one and the marker fires on
-tick 44. A zero-duration trigger transition selected on tick 30 starts at time zero and reaches
-the same marker on tick 45. On a looping clip with markers at both endpoints, the time-zero
-marker is delivered first when both fire on the same tick.
+A state that `Play` or `CrossFade` starts shows its first frame for that tick and moves on in the next, as in
+Unity. For example, at 60 Hz with normal speed and a zero start offset, a marker at 0.25 seconds needs
+15 steps. If the state starts on tick 30, by either of them or by a zero-duration transition, the marker
+fires on tick 45. On a looping clip with markers at both endpoints, the time-zero marker is delivered first
+when both fire on the same tick.
+
+Call them before the animator steps, as `[Simulate]` methods do. If several do so for one layer in a tick, the last one
+counts, and `GetCurrentAnimatorStateInfo` names the new state once the animator has stepped.
 
 A trigger set inside a clip event handler has to wait for the next animator step. For example, take an
 Any State transition with **Can Transition To Self** enabled, zero duration and zero offset. If a marker
 on tick 26 triggers the same clip, it restarts at time zero on tick 27. A marker that takes 24 steps
-to reach fires again on tick 51. A zero-duration transition replaces the outgoing clip before the
-animator collects events, so the old clip's remaining markers are skipped.
+to reach fires again on tick 51. In the tick of a zero-duration transition the old clip still plays its step, and the
+markers in that step fire, as in Unity. Its later ones are skipped.
 
 That zero duration applies once the transition starts. During an active blend, the animator skips
 Any State transitions. If you need to cancel the blend immediately, call `anim.Play("Idle", 0, 0f)`

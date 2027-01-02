@@ -1,0 +1,182 @@
+// States that code plays and fades into, tick by tick (plays_test.c): each animation goes 16 a second, so at 16 ticks a
+// second one a tick. Code sends three the same ways: one as Unity has it, one with no engine's own rules, and one that goes
+// on at once, as in Unreal.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> RightSamples = "clips/Right.clip";
+asset List<byte> UpSamples = "clips/Up.clip";
+asset List<byte> FasterSamples = "clips/Faster.clip";
+
+data Clip Right { length = 1, loop = true, rate = 4, frames = 5, tracks = 2, trackOf = [0, 1], samples = RightSamples, hash = 1 }
+// Its events are at its start, in the middle of its fifth tick and at its end but half a tick
+data Clip Up
+{
+    length = 1, loop = true, rate = 4, frames = 5, tracks = 2, trackOf = [0, 1], samples = UpSamples, hash = 2,
+    events = [ClipEvent { time = 0, kind = 1 }, ClipEvent { time = 0.28125, kind = 2 }, ClipEvent { time = 0.96875, kind = 3 }]
+}
+// The same in half the time
+data Clip Short { length = 0.5, loop = true, rate = 8, frames = 5, tracks = 2, trackOf = [0, 1], samples = RightSamples, hash = 3 }
+// The object goes 2 a second in its first half and 6 in its second
+data Clip Faster { length = 1, loop = true, rate = 4, frames = 5, samples = FasterSamples, rooted = true, hash = 4 }
+
+data Controller AsInUnity
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 2, transitions = 1 }, State { motion = 1, transitions = 2 }, State { motion = 2 }, State { motion = 3 },
+        State { motion = 1, cycleOffset = 0.25 }, State { motion = 0, speed = 2, speedParameter = 3 }
+    ],
+    // The second's two: at once, and in half of it. The first's lets those of where it goes interrupt it
+    transitions = [
+        Transition { destination = 2, conditions = 1 },
+        Transition { destination = 2, firstCondition = 1, conditions = 1, duration = 0.5, fixedDuration = false },
+        Transition { destination = 1, firstCondition = 2, conditions = 1, duration = 0.25, interruption = Interruption.Destination }
+    ],
+    conditions = [
+        Condition { parameter = 0, mode = ConditionMode.If }, Condition { parameter = 1, mode = ConditionMode.If },
+        Condition { parameter = 2, mode = ConditionMode.If }
+    ],
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { }],
+    motions = [MotionNode { clip = Clip.Right }, MotionNode { clip = Clip.Up }, MotionNode { clip = Clip.Short }, MotionNode { clip = Clip.Faster }],
+    bones = [Bone { }, Bone { }],
+    unityStates = true
+}
+
+data Controller Plain
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 2, transitions = 1 }, State { motion = 1, transitions = 2 }, State { motion = 2 }, State { motion = 3 },
+        State { motion = 1, cycleOffset = 0.25 }, State { motion = 0, speed = 2, speedParameter = 3 }
+    ],
+    // The second's two: at once, and in half of it. The first's lets those of where it goes interrupt it
+    transitions = [
+        Transition { destination = 2, conditions = 1 },
+        Transition { destination = 2, firstCondition = 1, conditions = 1, duration = 0.5, fixedDuration = false },
+        Transition { destination = 1, firstCondition = 2, conditions = 1, duration = 0.25, interruption = Interruption.Destination }
+    ],
+    conditions = [
+        Condition { parameter = 0, mode = ConditionMode.If }, Condition { parameter = 1, mode = ConditionMode.If },
+        Condition { parameter = 2, mode = ConditionMode.If }
+    ],
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { }],
+    motions = [MotionNode { clip = Clip.Right }, MotionNode { clip = Clip.Up }, MotionNode { clip = Clip.Short }, MotionNode { clip = Clip.Faster }],
+    bones = [Bone { }, Bone { }]
+}
+
+data Controller GoesOn
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = 0, firstTransition = 2, transitions = 1 }, State { motion = 1, transitions = 2 }, State { motion = 2 }, State { motion = 3 },
+        State { motion = 1, cycleOffset = 0.25 }, State { motion = 0, speed = 2, speedParameter = 3 }
+    ],
+    // The second's two: at once, and in half of it. The first's lets those of where it goes interrupt it
+    transitions = [
+        Transition { destination = 2, conditions = 1 },
+        Transition { destination = 2, firstCondition = 1, conditions = 1, duration = 0.5, fixedDuration = false },
+        Transition { destination = 1, firstCondition = 2, conditions = 1, duration = 0.25, interruption = Interruption.Destination }
+    ],
+    conditions = [
+        Condition { parameter = 0, mode = ConditionMode.If }, Condition { parameter = 1, mode = ConditionMode.If },
+        Condition { parameter = 2, mode = ConditionMode.If }
+    ],
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { }],
+    motions = [MotionNode { clip = Clip.Right }, MotionNode { clip = Clip.Up }, MotionNode { clip = Clip.Short }, MotionNode { clip = Clip.Faster }],
+    bones = [Bone { }, Bone { }],
+    goesOn = true
+}
+
+// One thing code does: Play, or CrossFade where there's a `fade`
+struct Want { bool asked; int state; bool timed; float time; float fade; bool lengths; }
+
+// What the test has code do in a tick, one after the other
+singleton Asked { Want first; Want second; bool late; bool on; bool over; bool way; float pace = 1; }
+
+// What a tick showed
+struct Looked
+{
+    int state;
+    int next;
+    float time;
+    float nextTime;
+    float part;
+    float3 place;
+    float walked;
+    int events; // each its decimal: 101 is the first and the third
+    int entered;
+    int left;
+}
+singleton Seen { Looked unity; Looked plain; Looked goesOn; }
+
+component Who { int index; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Who { }, Animated { controller = Controller.AsInUnity });
+    Spawn(Who { index = 1 }, Animated { controller = Controller.Plain });
+    Spawn(Who { index = 2 }, Animated { controller = Controller.GoesOn });
+}
+
+void Do(mut Animated a, Want want, float none)
+{
+    if (!want.asked) return;
+    if (want.fade > 0) CrossFade(a, want.state, want.fade, !want.lengths, -1, want.time);
+    else Play(a, want.state, -1, want.timed ? want.time : none);
+}
+
+[Before(AnimatorStages.Step)]
+system Ask(Asked asked, mut Animated a, with Who)
+{
+    SetValue(a, 0, asked.on ? 1 : 0);
+    SetValue(a, 1, asked.over ? 1 : 0);
+    SetValue(a, 2, asked.way ? 1 : 0);
+    SetValue(a, 3, asked.pace);
+    if (asked.late) return;
+    mut float zero = 0;
+    Do(a, asked.first, zero / zero);
+    Do(a, asked.second, zero / zero);
+}
+
+[After(AnimatorStages.Step)]
+system See(Animated a, Who who, mut Seen seen)
+{
+    var now = Info(a, 0, false);
+    var then = Info(a, 0, true);
+    mut var looked = Looked { state = now.state, next = then.state, time = now.normalizedTime, nextTime = then.normalizedTime, part = Transitioning(a, 0).normalizedTime,
+        place = ModelPose(a, 0).position, walked = a.rootPosition.z };
+    foreach (var e in a.fired) looked.events += e.kind == 1 ? 1 : e.kind == 2 ? 10 : 100;
+    foreach (var change in a.changes)
+    {
+        var digit = change.state == 0 ? 1 : change.state == 1 ? 10 : 100;
+        if (change.entered) looked.entered += digit;
+        else looked.left += digit;
+    }
+    if (who.index == 0) seen.unity = looked;
+    else if (who.index == 1) seen.plain = looked;
+    else seen.goesOn = looked;
+}
+
+// Code that runs after the animator is heard in its next step
+[After(See)]
+system AskLate(Asked asked, mut Animated a, with Who)
+{
+    if (!asked.late) return;
+    mut float zero = 0;
+    Do(a, asked.first, zero / zero);
+    Do(a, asked.second, zero / zero);
+}
+
+[After(AskLate)]
+system Forget(mut Asked asked)
+{
+    asked.first = Want { };
+    asked.second = Want { };
+    asked.late = false;
+}

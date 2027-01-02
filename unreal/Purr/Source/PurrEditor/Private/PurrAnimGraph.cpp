@@ -961,7 +961,6 @@ FPurrAnimGraph::FMixed FPurrAnimReader::Source(const UAnimGraphNode_Base* Node, 
 	if (const int32* Steps = Setting<int32>(Node, TEXT("MaxTransitionsPerFrame")))
 	{
 		Into.Layers[Layer].Steps = *Steps;
-		Into.Layers[Layer].bJumps = HasBool(Node, TEXT("bSkipFirstUpdateTransition"));
 		Into.Layers[Layer].bStartsOver = HasBool(Node, TEXT("bReinitializeOnBecomingRelevant"));
 	}
 	return With(Layer);
@@ -1170,7 +1169,7 @@ void FPurrAnimReader::FillStates(int32 Machine, const UAnimGraphNode_StateMachin
 	}
 	// Where it begins, which a conduit may choose
 	const UEdGraphNode* First = Graph->EntryNode ? Graph->EntryNode->GetOutputNode() : nullptr;
-	const bool bSkips = HasBool(Node, TEXT("bSkipFirstUpdateTransition"));
+	Into.Machines[Machine].bJumps = HasBool(Node, TEXT("bSkipFirstUpdateTransition"));
 	if (const UAnimStateConduitNode* Conduit = Cast<UAnimStateConduitNode>(First))
 	{
 		TArray<UAnimStateTransitionNode*> Ways;
@@ -1185,35 +1184,17 @@ void FPurrAnimReader::FillStates(int32 Machine, const UAnimGraphNode_StateMachin
 	}
 	else if (const FPlace* Place = Its.Find(Cast<UAnimStateNodeBase>(First)))
 	{
-		Begin(Machine, *Place, Outs[Cast<UAnimStateNodeBase>(First)], bSkips);
+		FPurrAnimGraph::FMachine& Begins = Into.Machines[Machine];
+		Begins.Default = Place->State;
+		if (Place->Machine != INDEX_NONE)
+		{
+			Begins.Entries.AddDefaulted_GetRef().To = *Place;
+			Begins.Default = Into.Machines[Place->Machine].Default;
+		}
 	}
 	else if (States.Num())
 	{
 		Fail(Node, TEXT("The state machine begins at no state. Draw a wire from its Entry to one."));
-	}
-}
-
-// Where a machine begins, and the ways out it takes before anything of it shows
-void FPurrAnimReader::Begin(int32 Machine, const FPlace& At, const TArray<FTransition>& Out, bool bSkips)
-{
-	FPurrAnimGraph::FMachine& Its = Into.Machines[Machine];
-	for (const FTransition& One : bSkips ? Out : TArray<FTransition>())
-	{
-		if (!One.When.ContainsByPredicate([](const FPurrAnimGraph::FCondition& Is) { return Is.Of != EMeasure::Parameter; }))
-		{
-			Its.Entries.Add(One);
-		}
-	}
-	if (At.Machine != INDEX_NONE)
-	{
-		FTransition In;
-		In.To = At;
-		Its.Entries.Add(In);
-		Its.Default = Into.Machines[At.Machine].Default;
-	}
-	else
-	{
-		Its.Default = At.State;
 	}
 }
 
@@ -1284,6 +1265,8 @@ void FPurrAnimReader::Follow(const UAnimStateTransitionNode* By, const UAnimStat
 	Unsent(By->TransitionStart, By);
 	Unsent(By->TransitionEnd, By);
 	Unsent(By->TransitionInterrupt, By);
+	const FBoolProperty* Active = FindFProperty<FBoolProperty>(UAnimStateTransitionNode::StaticClass(), TEXT("bOnlyEvaluateWhenActive"));
+	const TGuardValue<bool> Only(bOnlyActive, bOnlyActive || (Active && Active->GetPropertyValue_InContainer(By)));
 	FClauses When = And(So, RuleOf(By, From), By);
 	const UAnimStateNodeBase* To = By->GetNextState();
 	if (const UAnimStateAliasNode* Alias = Cast<UAnimStateAliasNode>(To))
@@ -1332,6 +1315,7 @@ void FPurrAnimReader::Follow(const UAnimStateTransitionNode* By, const UAnimStat
 		Is.Duration = By->CrossfadeDuration;
 		const bool bInert = By->LogicType == ETransitionLogicType::TLT_Inertialization || bResets;
 		Is.bAgain = bAgain;
+		Is.bOnlyActive = bOnlyActive;
 		Is.Ease = Ease(bInert ? EAlphaBlendOption::HermiteCubic : By->BlendMode, By->CustomBlendCurve);
 		Is.Takes = bInert ? FPurrAnimGraph::ETakes::Whole : By->BlendMode == EAlphaBlendOption::HermiteCubic ? FPurrAnimGraph::ETakes::Cubic : FPurrAnimGraph::ETakes::Part;
 		Is.bEarly = bEnds && !bInert;
