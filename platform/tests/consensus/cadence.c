@@ -44,6 +44,10 @@ typedef struct trial {
     uint32_t ping;
     uint32_t trip; // What the adapter says the hello took, in milliseconds: 0 for one that says nothing
     bool welcomed, sealed, margin, told, warned;
+    uint32_t cost; // What each tick run takes of this machine's time, in thousandths of a tick
+    uint32_t taps, tap_at; // ...and then it taps a key now and then, which the next input it samples has
+    bool tapped;
+    uint32_t held[32], holds; // The inputs its link keeps till the frame's end, or till it's told to send them
     attempt inputs[ROUNDS];
     uint64_t reported[ROUNDS], replay[ROUNDS];
     uint8_t data[ROUNDS * ROW], chain[32];
@@ -65,6 +69,50 @@ static uint32_t uplink(path_kind path, uint32_t now)
     return 650;
 }
 
+// A machine whose ticks take time, which its clock shows
+static trial *busy;
+
+static void costly_tick(void *world, const purr_jobs *jobs)
+{
+    purr_game_api.tick(world, jobs);
+    busy->now += busy->cost;
+}
+
+static void costly_events(void *world, const purr_jobs *jobs, purr_event_log *log)
+{
+    purr_game_api.tick_events(world, jobs, log);
+    busy->now += busy->cost;
+}
+
+static uint64_t costly_now(void)
+{
+    return (uint64_t)busy->now * 1000000000u / (RATE * STEP);
+}
+
+// The taps the match has, as its record is run again
+static uint32_t taps_heard;
+static bool tap_down;
+
+static void count_tap(const void *world)
+{
+    Stride input = {0};
+    purr_game_api.world_input(world, 0, &input);
+    if (input.sprint && !tap_down) taps_heard++;
+    tap_down = input.sprint;
+}
+
+static void counted_tick(void *world, const purr_jobs *jobs)
+{
+    count_tap(world);
+    purr_game_api.tick(world, jobs);
+}
+
+static void counted_events(void *world, const purr_jobs *jobs, purr_event_log *log)
+{
+    count_tap(world);
+    purr_game_api.tick_events(world, jobs, log);
+}
+
 static void capture(void *self, uint32_t tick, void *out)
 {
     trial *r = self;
@@ -73,7 +121,20 @@ static void capture(void *self, uint32_t tick, void *out)
     r->last_sample = tick + 1u;
     r->inputs[tick].taken = true;
     r->inputs[tick].sampled = r->now;
-    *(Stride *)out = (Stride){.pace = (int32_t)(tick / 7 % 10), .sprint = tick % 31 == 0};
+    *(Stride *)out = (Stride){.pace = (int32_t)(tick / 7 % 10), .sprint = r->cost ? r->tapped : tick % 31 == 0};
+    r->tapped = false;
+}
+
+static void send_held(void *self)
+{
+    trial *r = self;
+    for (uint32_t i = 0; i < r->holds; i++) {
+        const uint32_t arrival = r->now + uplink(r->path, r->now);
+        if (arrival > r->last_up) r->last_up = arrival;
+        r->inputs[r->held[i]].arrival = r->last_up;
+        ++r->sent;
+    }
+    r->holds = 0;
 }
 
 static void transmit(void *self, purr_address to, const void *data, uint32_t size)
@@ -92,13 +153,11 @@ static void transmit(void *self, purr_address to, const void *data, uint32_t siz
     }
     REQUIRE(kind == 0x10 && size > 5 && size <= 69);
     attempt *a = &r->inputs[tick];
-    REQUIRE(a->taken && !a->length && a->sampled == r->now);
+    REQUIRE(a->taken && !a->length && (a->sampled == r->now || r->cost));
     a->length = size - 5;
     memcpy(a->bytes, rd.data + 5, a->length);
-    const uint32_t arrival = r->now + uplink(r->path, r->now);
-    if (arrival > r->last_up) r->last_up = arrival;
-    a->arrival = r->last_up;
-    ++r->sent;
+    REQUIRE(r->holds < sizeof r->held / sizeof *r->held);
+    r->held[r->holds++] = tick;
 }
 
 static uint32_t deliver(void *self, purr_address *from, void *data, uint32_t capacity)
@@ -207,6 +266,8 @@ static int compare_latency(const void *x, const void *y)
     return (*(const uint32_t *)x > *(const uint32_t *)y) - (*(const uint32_t *)x < *(const uint32_t *)y);
 }
 
+static uint32_t link_cost; // trial.cost of the next one
+
 static trial *measure_link(path_kind path, uint32_t lead, uint32_t interval, uint32_t offset, bool margin, uint32_t trip)
 {
     trial *r = calloc(1, sizeof *r);
@@ -215,19 +276,35 @@ static trial *measure_link(path_kind path, uint32_t lead, uint32_t interval, uin
     r->path = path;
     r->margin = margin;
     r->now = offset;
-    const purr_game *game = &purr_game_api;
-    purr_session *s = purr_session_create(&(purr_session_desc){.game = game, .sample = capture, .user = r});
+    r->cost = link_cost;
+    purr_game costly = purr_game_api, counted = purr_game_api;
+    costly.tick = costly_tick;
+    counted.tick = counted_tick;
+    if (costly.tick_events) costly.tick_events = costly_events, counted.tick_events = counted_events;
+    busy = r;
+    const purr_game *game = r->cost ? &costly : &purr_game_api;
+    purr_session *s = purr_session_create(&(purr_session_desc){.game = game, .sample = capture, .user = r,
+                                                               .now_ns = r->cost ? costly_now : NULL});
     REQUIRE(s);
-    const purr_transport link = {.self = r, .send = transmit, .receive = deliver, .datagram = PURR_NET_MTU};
+    const purr_transport link = {.self = r, .send = transmit, .receive = deliver, .datagram = PURR_NET_MTU,
+                                 .flush = send_held};
     purr_session_join_consensus(s, link, purr_loopback_address(1), NULL, 0);
     REQUIRE(s->client && s->client->consensus);
     s->client->consensus->lead.fixed = lead != 0;
     if (lead) s->client->desc.lead = lead;
     purr_client_status status = {0};
     uint32_t live = 0;
-    for (; r->now < (ROUNDS + 200) * STEP && r->reports < ROUNDS; r->now += interval) {
+    uint32_t due = r->now;
+    for (; r->now < (ROUNDS + 200) * STEP * (r->cost ? 2u : 1u) && r->reports < ROUNDS; r->now = due > r->now ? due : r->now) {
+        due = r->now + interval;
+        if (r->cost && r->next && r->next < ROUNDS - 60 && r->now >= r->tap_at) {
+            r->tapped = true;
+            r->taps++;
+            r->tap_at = r->now + 24 * STEP;
+        }
         if (path == SENDER_STALL && r->now >= 400 * STEP && r->now < 415 * STEP) continue;
         purr_session_update(s, (double)r->now / (RATE * STEP));
+        send_held(r);
         status = purr_session_status_of(s).client;
         REQUIRE(status.state == PURR_SESSION_CONNECTED && status.predicted_tick >= status.verified_tick);
         const uint32_t depth = status.predicted_tick - status.verified_tick;
@@ -249,7 +326,9 @@ static trial *measure_link(path_kind path, uint32_t lead, uint32_t interval, uin
         .size = r->size, .players = 2, .seed = 1847, .ticks = ROUNDS};
     void *world = calloc(1, game->world_size);
     uint32_t applied = 0;
-    REQUIRE(world && purr_consensus_verify(game, &archive, world, r->replay, &applied));
+    taps_heard = 0;
+    tap_down = false;
+    REQUIRE(world && purr_consensus_verify(&counted, &archive, world, r->replay, &applied));
     REQUIRE(applied == ROUNDS && !memcmp(r->reported, r->replay, sizeof r->reported));
     free_world(game, world);
     free(world);
@@ -367,6 +446,24 @@ static void far_links(void)
     }
 }
 
+// A machine whose ticks take so long that it runs several in a frame. Its inputs go before those ticks, or they'd be late
+// by what the ticks take, and a tap goes into the first input that can still be in time.
+static void slow_machines(void)
+{
+    const struct { uint32_t cost, ms, missed; } slow[] = {
+        {400, 20, 100}, {400, 160, 160}, {500, 60, 200}, {500, 160, 200}, {600, 60, 500},
+        {700, 160, 900}, {900, 60, 1300}, {900, 160, 1300}, {1100, 60, 1300},
+    };
+    for (uint32_t i = 0; i < sizeof slow / sizeof *slow; i++) {
+        link_cost = slow[i].cost;
+        trial *t = far_trial(FAR, slow[i].ms, 0, 0, STEP, true);
+        link_cost = 0;
+        printf("  a tick takes %u thousandths of its time: %u of %u taps heard\n", t->cost, taps_heard, t->taps);
+        REQUIRE(t->taps > 50 && taps_heard + 2u >= t->taps && t->missed <= slow[i].missed);
+        free(t);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3 || strcmp(argv[1], "--frames") || strcmp(argv[2], "1800")) return 2;
@@ -377,6 +474,7 @@ int main(int argc, char **argv)
         {STEP / 2, 0}, {STEP, 0}, {STEP * 2, 0}, {STEP * 2, STEP},
     };
     far_links();
+    slow_machines();
     for (size_t i = 0; i < sizeof frames / sizeof *frames; i++) {
         const uint32_t interval = frames[i].interval, offset = frames[i].offset;
         const bool late_phase = interval == STEP * 2 && !offset;

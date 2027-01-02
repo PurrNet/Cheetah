@@ -12102,6 +12102,8 @@ static void mirror_play(purr_client *c)
 }
 
 static void send_client(purr_client *c, uint32_t fresh);
+static void consensus_send_inputs(purr_client *c);
+static void consensus_leave_out(purr_client *c);
 
 // A moment begins: what its ticks may take of it, and whether it's behind what the server ran
 static void begin_moment(purr_client *c)
@@ -12177,14 +12179,17 @@ static bool runs_long(const purr_client *c)
 // (note_early): its clock may have been a little late when it fell behind.
 static void inputs_first(purr_client *c)
 {
-    if (settled_finish(c)) return;
-    const uint32_t fresh = c->sampled;
+    if (!runs_long(c) || settled_finish(c)) return;
+    const uint32_t fresh = c->sampled_last = c->sampled;
     const bool had_samples = fresh > c->sampled_from;
     begin_moment(c);
     if (c->catching_up) keep_early(c);
+    if (c->consensus) consensus_leave_out(c);
     sample_due(c, fresh, had_samples);
     c->sampled_first = true;
-    send_client(c, fresh);
+    if (c->consensus) consensus_send_inputs(c);
+    else send_client(c, fresh);
+    if (c->desc.transport.flush) c->desc.transport.flush(c->desc.transport.self);
 }
 
 // A late consensus admission must apply the first live frame before any
@@ -12434,9 +12439,18 @@ static void play_through(purr_client *c, const uint32_t minimum)
     anew_go_on(c, c->ahead - before);
 }
 
+// Plays, and adds up how long that takes: it says whether the next update's inputs go first (runs_long)
+static void play_timed(purr_client *c, const uint32_t minimum)
+{
+    const uint64_t began = c->desc.now_ns ? c->desc.now_ns() : 0u;
+    play_through(c, minimum);
+    c->sampled_first = false;
+    if (c->desc.now_ns) c->ticks_took += (double)(c->desc.now_ns() - began) * 1e-9;
+}
+
 static void play(purr_client *c)
 {
-    play_through(c, 0);
+    play_timed(c, 0);
 }
 
 // Its input delay (purr_prediction): how many ticks short of the ones it has inputs for it runs.
@@ -13290,13 +13304,9 @@ static void run_client(purr_client *c, const double now)
         if (now - c->last_hello >= HELLO_EVERY) send_hello(c);
         return;
     }
-    c->sampled_first = false;
-    c->sampled_last = c->sampled;
-    if (c->loaded && runs_long(c)) inputs_first(c);
+    if (c->loaded) inputs_first(c);
     const uint32_t fresh = c->sampled;
-    const uint64_t began = c->desc.now_ns ? c->desc.now_ns() : 0u;
     if (c->loaded) play(c);
-    if (c->desc.now_ns) c->ticks_took += (double)(c->desc.now_ns() - began) * 1e-9;
     if (c->loaded) settle_verified_view(c);
     send_client(c, fresh);
     send_commands(c);

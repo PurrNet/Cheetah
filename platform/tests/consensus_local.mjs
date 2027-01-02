@@ -55,11 +55,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // seats: whether somebody new gets the seat of whoever left for good first once every one had a player, as a relay from
 // before 2026-12-31 doesn't: `reseated` then counts them. One who was lost keeps theirs, as they do there for two minutes.
 // free: how many seats of a room are there for who comes, the others being somebody's who is away, or null for all.
+// margins: whether it says how early each input really came, as the relay does, or the same of all. `changes`: when each seat's
+// inputs came that weren't as the one before.
 // lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, hosts: {}, unlisted: 0, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, silence: true, silent: 0, seats: true, reseated: 0, free: null, timeouts: [], loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
+        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, silence: true, silent: 0, seats: true, reseated: 0, free: null, timeouts: [], changes: [], margins: false, loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -197,6 +199,8 @@ export async function createConsensus(options = {}) {
         for (const c of active) {
             const input = c.inputs.get(tick);
             if (tick % 300 === 0) c.before = null;
+            c.margin = !input ? 255 : !lay.margins ? 40 : Math.min(254, Math.floor((performance.now() - c.times.get(tick)) * 16 * room.rate / 1000));
+            c.times.delete(tick);
             if (!input) late.push(c);
             else if (c.before?.equals(input)) same.push(c);
             else changed.push({ c, input, told: c.told.get(tick) === input });
@@ -219,7 +223,7 @@ export async function createConsensus(options = {}) {
             const heard = c.live === 'away' ? Infinity : c.hearsFrom ??= room.toldThrough + 1;
             const without = tick >= heard ? left : [];
             lay.leftOut += without.length;
-            say(c, Buffer.concat([Buffer.from([0x92, 40]), row(without, more)]));
+            say(c, Buffer.concat([Buffer.from([0x92, lay.margins ? c.margin ?? 255 : 40]), row(without, more)]));
         }
     }
 
@@ -312,7 +316,7 @@ export async function createConsensus(options = {}) {
         }
         lay.lates.push(hello.late);
         // (One that never came to be in the match leaves its seat to somebody new all the same)
-        Object.assign(conn, { room, slot, anew: anew || room.seats[slot]?.anew, came: room.came++, inputs: new Map(), live: false, quiet: 0, lost: false, farewell: false, history: room.tick,
+        Object.assign(conn, { room, slot, anew: anew || room.seats[slot]?.anew, came: room.came++, inputs: new Map(), times: new Map(), live: false, quiet: 0, lost: false, farewell: false, history: room.tick,
             batches: lay.batches && hello.batch === 1, tools: lay.tools && hello.tools === 1, hears: lay.packets && hello.packets === 1 ? [] : null, runs: null, told: new Map(), toldOnce: new Set(), before: null, hearsFrom: undefined });
         room.seats[slot] = conn;
         lay.over[conn.over]++;
@@ -378,6 +382,9 @@ export async function createConsensus(options = {}) {
                 if (tick < room.tick || conn.inputs.has(tick)) lay.again++;
             }
             if (tick < room.tick || conn.inputs.get(tick)?.equals(input)) return;
+            conn.times.set(tick, performance.now());
+            if (!conn.newest?.equals(input)) (lay.changes[conn.slot] ??= []).push(Date.now());
+            conn.newest = input;
             conn.inputs.set(tick, input);
             hear(conn, tick, input, guessed);
         };

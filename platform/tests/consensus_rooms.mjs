@@ -861,6 +861,17 @@ if (web) test('a page whose offer is never answered is on its WebSocket', { webr
     await meet(lay, player);
     came(lay, 'websocket', 2);
 });
+// Ticks that take most of their time come several in a frame, as the others' presses have them run again. What's pressed goes
+// before them, not with the rest of the frame: it would be late by all they take
+for (const udp of web ? [null] : [null, {}]) test(`a machine whose ticks take long sends its inputs first (${udp ? 'UDP' : 'WebSocket'})`, { udp, margins: true, alone: true }, async (lay, player) => {
+    const a = player('quick', [...mode, '--host'], ['in', 'players:2', 'drums:100', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('slow', [...mode, '--join', code], ['in', 'players:2', 'busy:16', 'wait:1000', 'drums:400', 'wait:8000', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    const long = b.lines.map(l => /^drum (\d+) (\d+)/.exec(l)).filter(m => m && m[2] - m[1] >= 50).map(m => [+m[1], +m[2]]);
+    const first = long.filter(([from, to]) => lay.changes[1].some(at => at >= from - 1 && at < (from + to) / 2)).length;
+    check(long.length >= 5 && first * 2 > long.length, `${first} of ${long.length} presses in long frames came before their ticks were over`);
+});
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'udp', 2);
