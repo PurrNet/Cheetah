@@ -13,7 +13,7 @@
 //   node web/tests/app.mjs --purr <an installed purr> [--browser <chrome or edge>]
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { until as eventually } from '../../tools/test_program.mjs';
@@ -114,6 +114,26 @@ const bundle = readdirSync(join(app, 'dist', 'assets')).filter(name => name.ends
     .map(name => readFileSync(join(app, 'dist', 'assets', name), 'utf8')).join('\n');
 check('the built page counts its matches, with no ID of who built it', /installation:\s*(""|``|'')/.test(bundle) && bundle.includes('/telemetry/event'));
 check('the bundle has Runner\'s view', bundle.includes('stride'));
+// The page names the game's files itself, so they come beside its scripts and not after them
+const indexPage = readFileSync(join(app, 'dist', 'index.html'), 'utf8');
+const ahead = [...indexPage.matchAll(/<link rel="preload"[^>]*>/g)].map(link => link[0]);
+const named = name => ahead.filter(link => link.includes(`href="/assets/${name}"`));
+const wasmName = assets.find(name => name.endsWith('.wasm')), runtimeName = assets.find(name => /^purr-.*\.js$/.test(name));
+check('the page loads the game\'s program and purr.js ahead', ahead.length === 2
+    && named(wasmName)[0]?.includes('as="fetch"') && named(wasmName)[0].includes('crossorigin') && named(runtimeName)[0]?.includes('as="script"'), ahead.join('\n'));
+// A page that imports the game later (after a menu) leaves it till then; one in a folder, with a relative base, finds the files
+const entryFile = join(app, 'src', 'later.ts'), indexFile = join(app, 'index.html'), index = readFileSync(indexFile, 'utf8');
+writeFileSync(entryFile, 'document.addEventListener("click", () => { void import("./main.ts"); });\n');
+writeFileSync(indexFile, index.replace('/src/main.ts', '/src/later.ts'));
+mkdirSync(join(app, 'play'), { recursive: true });
+writeFileSync(join(app, 'play', 'index.html'), index);
+await build({ ...quiet, base: './', build: { outDir: 'dist-later', rollupOptions: { input: { index: indexFile, play: join(app, 'play', 'index.html') } } } });
+writeFileSync(indexFile, index);
+rmSync(entryFile);
+rmSync(join(app, 'play'), { recursive: true });
+check('...not one that imports the game later', !readFileSync(join(app, 'dist-later', 'index.html'), 'utf8').includes('rel="preload"'));
+const inFolder = [...readFileSync(join(app, 'dist-later', 'play', 'index.html'), 'utf8').matchAll(/<link rel="preload"[^>]*href="([^"]*)"/g)].map(link => link[1]);
+check('...and one in a folder names them from there', inFolder.length === 2 && inFolder.every(href => existsSync(join(app, 'dist-later', 'play', href))), inFolder.join(', '));
 check('a shipped page shares no edits', !/purr:edits|purr-edits/.test(bundle));
 const shipped = WebAssembly.Module.exports(new WebAssembly.Module(readFileSync(join(app, 'dist', 'assets', assets.find(name => name.endsWith('.wasm'))))));
 check('the page can say the camera it draws with, and keep an input over a reload',
@@ -129,7 +149,11 @@ const reporter = `<script>
   addEventListener('unhandledrejection', e => end(1, 'FAILED: the page threw ' + (e.reason && e.reason.stack || e.reason)));
   const wait = setInterval(() => {
     const hud = document.querySelector('#hud').textContent;
-    if (hud.startsWith('1 playing')) { clearInterval(wait); end(0, 'the page shows: ' + hud); }
+    if (!hud.startsWith('1 playing')) return;
+    clearInterval(wait);
+    const came = performance.getEntriesByType('resource').filter(r => /\\.wasm$|\\/purr-[^/]*\\.js$/.test(r.name));
+    if (came.length !== 2 || came.some(r => r.initiatorType !== 'link')) end(1, 'FAILED: the game\\'s files came as ' + came.map(r => r.name + ' by ' + r.initiatorType).join(', '));
+    else end(0, 'the page shows: ' + hud);
   }, 50);
 </script>`;
 const pageFile = join(web, 'tests', '.out', 'app-page.html');
