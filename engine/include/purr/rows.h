@@ -159,8 +159,31 @@ static inline bool purr_rows_page_own(purr_page *page)
 // component whose size isn't a multiple of 4, and for C that works a struct at
 // a time. purr_rows_set writes the lanes that differ from what's there, so
 // putting back what was read costs nothing.
+//
+// `value` is as large as the component: one that a field was added to copies past the end of a struct that wasn't given it.
+// A build with assertions stops over that, where the compiler knows how large what `value` points to is.
 void purr_rows_get(const purr_rows *rows, uint32_t component, uint32_t row, void *value);
 void purr_rows_set(purr_rows *rows, uint32_t component, uint32_t row, const void *value);
+
+// Stops over a component larger than the `room` its row is copied into or from (SIZE_MAX: the compiler can't tell)
+void purr_rows_fits(const purr_rows *rows, const char *function, uint32_t component, size_t room);
+
+#ifndef NDEBUG
+static inline void purr_rows_get_fitting(const purr_rows *rows, const uint32_t component, const uint32_t row, void *value, const size_t room)
+{
+    purr_rows_fits(rows, "purr_rows_get", component, room);
+    purr_rows_get(rows, component, row, value);
+}
+
+static inline void purr_rows_set_fitting(purr_rows *rows, const uint32_t component, const uint32_t row, const void *value, const size_t room)
+{
+    purr_rows_fits(rows, "purr_rows_set", component, room);
+    purr_rows_set(rows, component, row, value);
+}
+
+#define purr_rows_get(rows, component, row, value) purr_rows_get_fitting(rows, component, row, value, __builtin_object_size(value, 0))
+#define purr_rows_set(rows, component, row, value) purr_rows_set_fitting(rows, component, row, value, __builtin_object_size(value, 0))
+#endif
 
 // ---------------------------------------------------------------------------
 // Rows nothing wrote

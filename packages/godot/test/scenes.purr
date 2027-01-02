@@ -26,6 +26,12 @@ singleton Seen
 
 component Above { }
 
+// On a camp's turret, whose box isn't about its middle: where its weight is, as it's spawned. A game that asks has its bodies
+// weigh their shapes by then, which once kept what it found where a body keeps how much larger its scene is
+component Lopsided { float3 center; }
+
+event(Spawned) AskCenter(Box3D.Physics physics, Box3D.Body body, mut Lopsided its) { its.center = physics.LocalCenterOf(body); }
+
 system Run(mut Seen seen, mut World world, query (with Owner) owners, query (Box3D.Joint joint) joints)
 {
     seen.step += 1;

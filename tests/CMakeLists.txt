@@ -55,3 +55,5 @@ purr_rows_stop(same_entities "purr_rows_same, in the system 'Game.Move': entitie
 purr_rows_stop(touch "purr_rows_touch, in the system 'Game.Move': component 0 is read-only")
 purr_rows_stop(touch_piece "purr_rows_touch, in the system 'Game.Move': this system runs on several threads, so it can't touch a page.*mut. singleton")
 purr_rows_stop(row "purr_rows_get, in the system 'Game.Move': row 4 doesn't exist. the run has 4 rows")
+purr_rows_stop(get_fits "purr_rows_get, in the system 'Game.Move': component 0 is 8 bytes, and the struct given for it has 4.*every field")
+purr_rows_stop(set_fits "purr_rows_set, in the system 'Game.Move': component 1 is 8 bytes, and the struct given for it has 4.*every field")
