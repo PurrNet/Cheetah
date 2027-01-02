@@ -8401,6 +8401,7 @@ struct purr_client {
     double rerun_firsts[REPLAY_SAMPLES];
     uint32_t rerun_count;
     double rerun_at;
+    double rolled_back_at;  // ...as rollback_due counts from: not by ticks run beside the ones in use
     double resim_now;
     double rolled_at;       // The moment (`now`) of the last rollback a host's profile counted
     double resim_load;
@@ -8418,7 +8419,6 @@ struct purr_client {
     uint32_t miss_streak;   // Consecutive confirmed ticks that differed from predicted
     bool stale_pending;     // Confirmed ticks diverged and rollback is deferred by adaptive pacing
     uint32_t stale_ticks;   // Confirmed ticks accumulated since the last rollback
-    double stale_since;     // Client time when `stale_pending` was armed
     void *replay_work;      // Owned scratch world stepped in place across intermediate rollback ticks
     uint32_t skipped_from;  // Ring ticks [skipped_from, skipped_to) stepped in place without keeping snapshots
     uint32_t skipped_to;
@@ -11124,17 +11124,26 @@ static uint32_t rollback_afforded(const purr_client *c)
     return 1u;
 }
 
-// How many confirmed ticks a predicting client batches before re-running its
-// predicted frontier: 1 (every tick) when rollbacks are light or guesses hold,
-// rising to 2 (30 Hz at 60 Hz) where one rollback costs half the budget, and 3
+// How many ticks a predicting client leaves between rollbacks, whatever they're for: confirmed ticks that came out
+// otherwise, others' inputs that came early, and guesses that let go (rollback_due). 1 (every tick) when rollbacks are
+// light, rising to 2 (30 Hz at 60 Hz) where one rollback costs half the budget, and 3
 // (20 Hz) where it costs all of it, while keeping 0 ms local input delay: what
 // others do is shown late where a machine can't afford better, and only there. Discrete commands, events, and
 // local late inputs flush immediately regardless of pace, and so does a repair, of which one comes a round trip at most.
+// The first after a while without one waits for nothing.
 // The same rule for every game: one that hides state, or predicts only what's near its player, waits as any other.
 static uint32_t rollback_pace(const purr_client *c)
 {
     if (!c->desc.now_ns || !c->predicts || c->catching_up) return 1u;
-    return c->miss_streak < 2u || c->ahead <= c->verified + 2u ? 1u : rollback_afforded(c);
+    return c->ahead <= c->verified + 2u ? 1u : rollback_afforded(c);
+}
+
+// Whether the last rollback is as long ago as this machine needs between two
+static bool rollback_due(const purr_client *c)
+{
+    const uint32_t pace = rollback_pace(c);
+    const double since = c->now - c->rolled_back_at;
+    return pace <= 1u || since < 0.0 || !c->tick_rate || since >= ((double)pace - 0.1) / (double)c->tick_rate;
 }
 
 // A finish belongs to this snapshot. Do not disconnect or stop receiving
@@ -11188,7 +11197,7 @@ static void predict_rest(purr_client *c, uint32_t from)
     // go by (note_tick_cost): its first tick apart from the rest
     c->rerunning = c->desc.now_ns != NULL;
     c->rerun_tick = 0u;
-    if (from < c->ahead) c->rerun_at = c->now;
+    if (from < c->ahead) c->rerun_at = c->rolled_back_at = c->now;
     // A host's profile counts them apart from the ticks run the first time (purr_profile.ticks_again)
     purr_profile *profile = c->desc.jobs ? c->desc.jobs->profile : NULL;
     const bool rolls = profile && from < c->ahead;
@@ -11283,6 +11292,7 @@ static uint32_t guessed_otherwise(purr_client *c, const uint32_t news)
 
 static void keep_guessing(purr_client *c)
 {
+    if (!rollback_due(c)) return;
     const bool let_go = guessed_otherwise(c, UINT32_MAX) != UINT32_MAX;
     const uint32_t from = guessed_otherwise(c, early_predict_from(c, let_go));
     if (from != UINT32_MAX) predict_rest(c, from);
@@ -11904,7 +11914,7 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
         c->delay = c->predicts ? 0u : delay < c->delay_cap ? delay : c->delay_cap;
         c->tick_cost = 0.0;
         c->rerun_count = 0u;
-        c->rerun_at = 0.0;
+        c->rerun_at = c->rolled_back_at = 0.0;
         c->rerunning = false;
         c->resim_now = 0.0;
         c->resim_load = 0.0;
@@ -12454,10 +12464,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
                     c->far_from = tick + 1u;
                     far_as_new(c, tick + 1u);
                 }
-                else { // By its hash alone. What was guessed in the ticks after it hasn't been looked at: none of them goes unrun
-                    if (c->input_guessed <= tick) c->input_guessed = tick + 1u;
-                    if (c->let_go <= tick) c->let_go = tick + 1u;
-                }
+                // By its hash alone. What was guessed in the ticks after it hasn't been looked at: none of them goes unrun
+                else if (c->input_guessed <= tick) c->input_guessed = tick + 1u;
+                // Nor those run as if the others had let go, which can still wait for their turn (rollback_due)
+                if (c->let_go <= tick) c->let_go = tick + 1u;
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
                 kept = near_kept;
@@ -12532,18 +12542,12 @@ static void play_through(purr_client *c, const uint32_t minimum)
         if (stale && c->ahead > c->verified) {
             if (!c->stale_pending) {
                 c->stale_pending = true;
-                c->stale_since = c->now;
                 c->stale_ticks = 0u;
             }
             c->stale_ticks += stale_count;
         }
         if (c->stale_pending && c->ahead > c->verified) {
-            const uint32_t pace = rollback_pace(c);
-            const double limit = c->tick_rate ? ((double)pace - 0.1) / (double)c->tick_rate : 0.0;
-            if (urgent || pace <= 1u || c->stale_ticks >= pace
-                || c->now < c->stale_since || c->now - c->stale_since >= limit) {
-                predict_again(c);
-            }
+            if (urgent || c->stale_ticks >= rollback_pace(c) || rollback_due(c)) predict_again(c);
         }
         if (!c->stale_pending) keep_guessing(c);
         keep_early(c);
