@@ -14,6 +14,7 @@
 #include "sys.h"
 #include "purr_test.h"
 #include "unity_assets.h"
+#include "unity_doll.h"
 #include "unity_layer_matrix.h"
 #include "unity_settings_unread.h"
 #include "unity_twins.h"
@@ -791,6 +792,44 @@ PURR_TEST(unity_own_physics_joints_the_code_measures_and_connects)
     PURR_CHECK(times(joints, "Box3D.Measured") == 1);
     unity_sources_free(&s);
 #undef JOINT_FACTS
+    free(assets);
+    free(root);
+}
+
+// A prefab's joints to its own root (unity_doll.h): in its own text, which code spawns, the root is `this.root`, as it has no
+// name there; in a scene that has the prefab it is the object's name. All four joints are in both, and so where the code
+// connects joints elsewhere, each with a body of its own
+PURR_TEST(unity_own_physics_joints_to_their_prefabs_root)
+{
+    char *root = scratch("doll");
+    static const unity_doll doll = {PURR_RIGIDBODY_YAML, PURR_HINGE_JOINT_YAML, PURR_FIXED_JOINT_YAML, "m_ConnectedBody"};
+    put(root, "Assets/Doll.prefab", doll_prefab(&doll));
+    put(root, "Assets/Doll.prefab.meta", DOLL_META);
+    put(root, "Assets/Shelf.unity", doll_scene);
+    put(root, "Assets/Shelf.unity.meta", DOLL_SCENE_META);
+    char *assets = path_join(root, "Assets");
+    for (int reconnected = 0; reconnected < 2; reconnected++) {
+        if (reconnected) {
+            put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [], "
+                                                                         "\"shapes\": [], \"enums\": [], \"jointsReconnected\": true}\n");
+        }
+        unity_sources s;
+        static char said[8192];
+        PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+        PURR_CHECK(lacks(said, "Joint"));
+        const char *prefab = text_of(&s, "Assets/Doll.prefab"), *scene = text_of(&s, "Assets/Shelf.unity");
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = Head, b = this.root, anchorA = float3(0, 1, 0) };\n"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = this.root, b = Torso, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = Torso, b = Torso.Arm, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = this.root, b = Torso.Arm, anchorA = float3(0, -2, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll.Head, b = Doll, anchorA = float3(0, 1, 0) };\n"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll, b = Doll.Torso, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll.Torso, b = Doll.Torso.Arm, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll, b = Doll.Torso.Arm, anchorA = float3(0, -2, 0)"));
+        PURR_CHECK(times(prefab, "Box3D.Joint {") == 4 && times(scene, "Box3D.Joint {") == 4);
+        PURR_CHECK(!reconnected || (each_joint_has_a_body(prefab) && each_joint_has_a_body(scene)));
+        unity_sources_free(&s);
+    }
     free(assets);
     free(root);
 }

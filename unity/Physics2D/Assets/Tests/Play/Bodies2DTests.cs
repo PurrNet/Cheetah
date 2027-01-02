@@ -3,7 +3,8 @@
 // package's 2D joints. purr bakes each into the Box2D package's Body and joints as it does Unity's, the simulation's
 // physics moves it, and Unity's own has no body for it: a Stone with no script falls onto the floor and rests; the
 // game's own code pushes and turns a disc through GetComponent<PurrRigidbody2D>() (Puck2D); a ball swings on a
-// PurrHingeJoint2D; and two boxes fall as one on a PurrFixedJoint2D. The scene is not in Build Settings (the match
+// PurrHingeJoint2D; two boxes fall as one on a PurrFixedJoint2D; and a doll's limb hangs from its prefab's root, placed
+// and spawned. The scene is not in Build Settings (the match
 // starts in the Physics2D scene), so it is opened by its path, which an editor does and a player doesn't: these are an
 // editor's tests.
 
@@ -231,6 +232,31 @@ namespace Yard2D.Tests
             Assert.Less(widest, 0.02f, "the weld keeps the boxes 1.5 meters apart, falling and at rest");
             Assert.AreEqual(0.5f, welded.transform.position.y, 0.02f, "a box a meter across rests with its center half a meter above the floor");
             Assert.AreEqual(0.5f, weldedTo.transform.position.y, 0.02f);
+        }
+
+        // A doll's limb is on a PurrHingeJoint2D to the body of its prefab's root. In the one placed in the scene and in the
+        // one code spawns (DollMaker2D) its own code has the hinge in every tick (Limb2D), connected to the root's body, and
+        // it swings about the root, its arm as long throughout
+        [UnityTest]
+        public IEnumerator ALimbHangsFromTheRootOfItsPrefab([Values("PlacedDoll", "Doll2D(Clone)")] string name)
+        {
+            yield return Until(() => GameObject.Find(name) is GameObject shown && Shown(shown), 20, $"the match to show {name}");
+            var root = GameObject.Find(name).transform;
+            var limb = root.GetComponentInChildren<Limb2D>();
+            float lowest = 0, longest = 0;
+            var started = Time.realtimeSinceStartup;
+            while (limb.transform.position.x > root.position.x - 0.5f)
+            {
+                if (Time.realtimeSinceStartup - started > 20) Assert.Fail($"{name}'s limb didn't swing past its root in 20 seconds: it's at {limb.transform.position}, the root at {root.position}");
+                yield return null;
+                var arm = limb.transform.position - root.position;
+                lowest = Mathf.Min(lowest, arm.y);
+                longest = Mathf.Max(longest, Mathf.Abs(arm.magnitude - 1));
+            }
+            Assert.Less(longest, 0.02f, "the hinge keeps the limb on its arm");
+            Assert.AreEqual(-1f, lowest, 0.05f, "it swings through the bottom, a meter under its root");
+            Assert.Greater(limb.ticks, 0);
+            Assert.AreEqual(limb.ticks, limb.held, "its code has its hinge, connected to the root's body, in every tick");
         }
     }
 }
