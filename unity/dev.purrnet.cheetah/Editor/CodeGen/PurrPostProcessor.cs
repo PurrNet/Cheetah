@@ -128,7 +128,9 @@ namespace PurrNet.Cheetah.CodeGen
                 // (PurrPlayerBuild.IsDevelopment)
                 bool Defined(string symbol) => Array.IndexOf(defines, symbol) >= 0;
                 var release = !editors && !Defined("DEVELOPMENT_BUILD") && !(Defined("UNITY_7000_0_OR_NEWER") && Defined("DEBUG"));
-                if (!IdentityWeaver.Weave(assembly.MainModule, facts, said, others, release, player: !editors)) return null;
+                // (the facts' folder is Library/Purr/csharp of the project)
+                var project = folder == null ? null : Path.GetFullPath(Path.Combine(folder, "..", "..", ".."));
+                if (!IdentityWeaver.Weave(assembly.MainModule, facts, said, others, release, player: !editors, project: project)) return null;
                 // (what is woven adds little to what was compiled)
                 var pe = new MemoryStream(compiled.InMemoryAssembly.PeData.Length * 5 / 4);
                 var written = new MemoryStream(symbols ? pdb.Length * 5 / 4 : 0);

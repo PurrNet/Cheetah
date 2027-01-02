@@ -171,12 +171,14 @@ namespace PurrNet.Cheetah.CodeGen
         // [RequireComponent], and named as the lowering names a class with no facts to say otherwise. `others` is what
         // the other assemblies' files say (IdentityFacts.Others), for an assembly with none of its own. True where the
         // module was changed. `player` is a player's compile, `release` one that is no Development Build.
-        public static bool Weave(ModuleDefinition module, IdentityFacts facts, List<WeaveMessage> said, IdentityFacts others = null, bool release = false, bool player = false)
+        // `project` is Unity's project folder, whole: what is said of a file in it names the file from there.
+        public static bool Weave(ModuleDefinition module, IdentityFacts facts, List<WeaveMessage> said, IdentityFacts others = null, bool release = false, bool player = false, string project = null)
         {
-            var woven = new IdentityWeaver(module, facts, said, others) { release = release }.Run();
+            var woven = new IdentityWeaver(module, facts, said, others) { release = release, project = project }.Run();
             return (player && LeaveOutMarks(module)) || woven;
         }
 
+        string project; // Unity's project folder, which the files of what is said are named from
         bool release; // A player's compile that is no Development Build: nothing of what is [Dev] (IdentityWeaver.Dev.cs)
 
         bool Run()
@@ -2607,12 +2609,22 @@ namespace PurrNet.Cheetah.CodeGen
                 }
                 if (best != null)
                 {
-                    message.File = best.Document.Url;
+                    message.File = InProject(best.Document.Url);
                     message.Line = best.StartLine;
                     message.Column = best.StartColumn;
                 }
             }
             said.Add(message);
+        }
+
+        // A file by its path in Unity's project, with '/', as the C# compiler's own messages have it: Unity looks it up in
+        // the AssetDatabase, which warns of a whole path, and the symbols have no other. One outside the project stays whole
+        string InProject(string file)
+        {
+            if (string.IsNullOrEmpty(project) || string.IsNullOrEmpty(file)) return file;
+            var path = file.Replace('\\', '/');
+            var folder = project.Replace('\\', '/').TrimEnd('/') + "/";
+            return path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? path.Substring(folder.Length) : file;
         }
     }
 }
