@@ -12020,6 +12020,9 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
     // The ticks before it were never confirmed one by one: what they sent stays unsaid
     purr_hearing_skip_to(&c->hearing, tick);
     c->loaded = true;
+    // One for the very tick it had just prepared, with that still to do (the match went back to there): it prepares it
+    // again, and what the first time sent is gone with the world it was in
+    if (g->prepare_pending && g->prepare_pending(world)) purr_event_log_clear(&c->preparation_events);
     c->first_tick = tick;
     c->kept_from = 0; // Nothing before first_tick is asked for
     c->need_snapshot = false;

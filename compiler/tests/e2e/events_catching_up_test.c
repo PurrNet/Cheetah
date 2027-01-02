@@ -77,6 +77,62 @@ static void run(purr_server *server, const double seconds, const bool still)
 // `last`: how many of them the match had sent before this machine was this far
 static bool all_heard(const Count c, const int last) { return c.first > 0 && c.wrong == 0 && c.last >= last; }
 
+// The match goes back to where its scene wasn't made yet, and the other player's machine had made that scene for the
+// very same tick: it makes it again, and what it sent the first time is gone with the world it was in
+PURR_TEST(events_of_a_scene_made_again_for_the_same_tick_are_heard_once)
+{
+    for (uint32_t back = 0; back < 2u; back++) {
+        now = 0.0;
+        memset(machines, 0, sizeof machines);
+        net = purr_loopback_create(5u);
+        for (uint32_t i = 0; i < 2u; i++) {
+            machine *m = &machines[i];
+            purr_local_init(&m->local);
+            m->session = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = sample, .user = m});
+            m->link = purr_loopback_endpoint(net, i + 1u);
+            purr_session_events(m->session);
+            const purr_transport link = {.self = m, .send = send_cut, .receive = receive_cut, .close = close_cut};
+            if (i == 0u) {
+                purr_session_start(m->session, NULL, now);
+                purr_session_open(m->session, link);
+            } else purr_session_join(m->session, link, purr_loopback_address(1), now);
+        }
+        uint32_t went_back = 0;
+        for (int frames = 0; frames < 600; frames++) {
+            now += 1.0 / 60.0;
+            purr_loopback_set_time(net, now);
+            frame(&machines[0]);
+            purr_world then = {0};
+            const purr_world *at = purr_server_world(purr_session_server(machines[0].session));
+            const bool unmade = frames > 120 && purr_game_api.prepare_pending(at);
+            if (unmade) purr_world_copy(&then, at);
+            frame(&machines[1]);
+            const purr_world *other = purr_session_view(machines[1].session).verified;
+            if (back && unmade && other && other->Time.tick == then.Time.tick && !purr_game_api.prepare_pending(other)) {
+                PURR_REQUIRE(purr_session_rewind(machines[0].session, &then));
+                went_back++;
+            }
+            purr_world_free(&then);
+        }
+        PURR_CHECK(back ? went_back > 3u : went_back == 0u);
+        const Match sent = ((const purr_world *)purr_server_world(purr_session_server(machines[0].session)))->Match;
+        for (uint32_t i = 0; i < 2u; i++) {
+            const Ears *e = &machines[i].local.Ears;
+            const bool heard = all_heard(e->sure, sent.beats - 30) && all_heard(e->sureGuests, sent.guests - 1);
+            PURR_CHECK(heard);
+            if (heard) continue;
+            printf("went back %u times, machine %u: of %d beats %d..%d (%d not the next one) confirmed; of %d guests %d..%d (%d)\n",
+                   went_back, i, sent.beats, e->sure.first, e->sure.last, e->sure.wrong, sent.guests, e->sureGuests.first,
+                   e->sureGuests.last, e->sureGuests.wrong);
+        }
+        for (uint32_t i = 2; i-- > 0;) {
+            purr_session_destroy(machines[i].session);
+            purr_local_free(&machines[i].local);
+        }
+        purr_loopback_destroy(net);
+    }
+}
+
 PURR_TEST(events_catching_up_are_each_heard_once)
 {
     for (uint32_t seed = 1; seed <= 12u; seed++) {
