@@ -99,6 +99,9 @@ namespace PurrNet.Cheetah.Editor
         // Whether it's a folder's. JsonUtility has "" for none, and every name ends with that
         internal bool Folder => !string.IsNullOrEmpty(kinds) || file.EndsWith("/", StringComparison.Ordinal);
 
+        // Whether it's a folder of Unity's assets: the project's, or one of its packages'
+        internal bool Assets => !string.IsNullOrEmpty(kinds) && kinds.Contains(".unity");
+
         // Whether the file at `path`, whole and with '/', is one of these
         internal bool Has(string path)
         {

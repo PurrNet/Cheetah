@@ -101,10 +101,17 @@ export function bundled(editor, name, otherwise) {
     return tarball ? tarball.slice(name.length + 1, -".tgz".length) : otherwise;
 }
 
+// The folders of the packages in a project's Packages folder, but PurrNet's (withPurrNet) and what purr writes
+function ownPackages(folder) {
+    const packages = join(folder, "Packages");
+    if (!existsSync(packages)) return [];
+    return readdirSync(packages, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith("dev.purrnet.")).map((e) => join(packages, e.name));
+}
+
 // The identities project as the repository has it, in <work>/<the editor's version>/Identities, or the project `from`
 // names in a folder of its own name beside it (run.mjs --project): what an earlier run left of Assets goes, its Library
 // stays for the next import (`clean`: it goes too, for a first import). The package is the project's by its folder,
-// the test framework and Mathematics as the editor has them, the modules of Unity's own the project's manifest
+// those in its own Packages folder are copied, the test framework and Mathematics as the editor has them, the modules of Unity's own the project's manifest
 // lists (the physics project's, com.unity.modules.physics) as it lists them, and the IDE packages it lists (the
 // porter's project's, com.unity.ide.rider and com.unity.ide.visualstudio), the Input System and AI Navigation as the
 // editor brings them. `purr`, the command
@@ -124,6 +131,8 @@ export function copyProject(editor, workFolder, clean, from, purr, role = "") {
     mkdirSync(join(copy, "Packages"), { recursive: true });
     cpSync(join(source, "Assets"), join(copy, "Assets"), { recursive: true });
     cpSync(join(source, "ProjectSettings"), join(copy, "ProjectSettings"), { recursive: true });
+    for (const old of ownPackages(copy)) rmSync(old, { recursive: true });
+    for (const own of ownPackages(source)) cpSync(own, join(copy, "Packages", basename(own)), { recursive: true });
     if (isOlder(version)) writeOlder(copy);
     if (isNewer(version)) writeNewer(copy);
     const listed = join(source, "Packages", "manifest.json");

@@ -72,7 +72,8 @@ takes that long goes over several ticks.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
 - A tile's **Default Game Object** isn't in the match. Spawn a prefab for a tile that needs an object
   ([Tilemaps](tilemaps.md#not-in-the-match)).
-- A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.
+- A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`, or in a
+  package whose prefabs your scenes, prefabs or data assets use.
 - [Turning objects off](active.md#not-yet) has the cases `SetActive` doesn't cover yet.
 :::
 

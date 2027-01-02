@@ -48,6 +48,8 @@ func changed_by(node, inside := "", locals := {}) -> Dictionary:
 
 # ...and a node's place, turn and size by each of their names
 static func _by_all_names(out: Dictionary) -> Dictionary:
+	if out.is_empty():
+		return out
 	for names in ONE.filter(func(those: Array) -> bool: return those.any(func(n: String) -> bool: return out.has(n))):
 		for name in names:
 			out[name] = out.get(name, 0) | SET
