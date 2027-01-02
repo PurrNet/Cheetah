@@ -755,6 +755,15 @@ target_include_directories(purr_box2d_weight_speeds PRIVATE "${PROJECT_SOURCE_DI
 target_link_libraries(purr_box2d_weight_speeds PRIVATE purr_box2d)
 add_test(NAME purr_box2d_weight_speeds COMMAND purr_box2d_weight_speeds)
 
+# A spinning body whose weight is off its place goes as fast as code said from the tick it's made in, and its center is
+# known in that tick; what changes its shapes, or has it off, changes its speed as in Unity, or never, as in Godot
+# (box2d/test/lopsided_test.c)
+purr_add_game(purr_box2d_lopsided SOURCES box2d/bridge.c box2d/test/lopsided.purr NAME lopsided PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/lopsided_test.c)
+target_include_directories(purr_box2d_lopsided PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_lopsided PRIVATE purr_box2d)
+add_test(NAME purr_box2d_lopsided COMMAND purr_box2d_lopsided)
+
 # What the package's Weigh costs a tick where no body has a Weight, built with the package as it is and with Weigh taken
 # out of it, each with and without a weighed body's archetype (WEIGHABLE): `node packages/box2d/test/weigh_cost.mjs`
 # builds them in the release preset and runs them turn about. Not part of the suites
@@ -1219,6 +1228,15 @@ target_include_directories(purr_box3d_switched PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_switched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_switched COMMAND purr_box3d_switched)
 set_tests_properties(purr_box3d_switched PROPERTIES TIMEOUT 120)
+
+# A spinning body whose weight is off its place goes as fast as code said from the tick it's made in, whatever becomes of its
+# shapes, and its center is known in that tick (box3d/test/lopsided_test.c)
+purr_add_game(purr_box3d_lopsided SOURCES box3d/bridge.c box3d/test/lopsided.purr NAME lopsided PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/lopsided_test.c)
+target_include_directories(purr_box3d_lopsided PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_lopsided PRIVATE purr_box3d)
+add_test(NAME purr_box3d_lopsided COMMAND purr_box3d_lopsided)
+set_tests_properties(purr_box3d_lopsided PROPERTIES TIMEOUT 120)
 
 # A push given in the tick that changes what a body is, or puts it back in the world (box3d/test/pushes_test.c)
 purr_add_game(purr_box3d_pushes SOURCES box3d/bridge.c box3d/test/pushes.purr NAME pushes PACKAGES Box3D box3d/box3d.purr
@@ -1967,6 +1985,18 @@ foreach(dimension 2 3)
     target_compile_definitions(purr_box${dimension}d_unity_nested PRIVATE UNITY_GLUE_${dimension}D=1)
     target_link_libraries(purr_box${dimension}d_unity_nested PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_nested COMMAND purr_box${dimension}d_unity_nested)
+endforeach()
+# ...and in one that asks where a body's weight is in the tick it's made in (box3d/test/unity_weighs.purr and box2d's)
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_unity_weighs
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_weighs.purr
+        NAME unity_weighs PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_weighs_test.c)
+    target_include_directories(purr_box${dimension}d_unity_weighs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_weighs PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_weighs PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_weighs COMMAND purr_box${dimension}d_unity_weighs)
 endforeach()
 
 # What a game whose code sets its colliders' own sizes has of unity.json, for the suites that run one
