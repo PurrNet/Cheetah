@@ -75,6 +75,50 @@ static bool far_direct_owner(const gen *g, const int a, int *owner_col, int *spa
     return true;
 }
 
+// Whether rows of archetype `a` have a field that names what they're part of ([PartOf])
+static bool far_part(const gen *g, const int a)
+{
+    for (int i = 0; i < g->prog->parts.count; i++) {
+        const decl *d = g->prog->parts.items[i].component;
+        if (shard_uses(g->prog, d) && arch_stores(g, a, d->index)) return true;
+    }
+    return false;
+}
+
+// Whether Prediction.Owned goes by such a field here: with what's under nothing, whose it is being that of what it's part of
+static bool far_parts(const gen *g)
+{
+    const program *prog = g->prog;
+    if (!prog->owned_prediction || !prog->parts.count || !prog->owner || prog->owner->index < 0
+        || comp_stored_count(g, prog->owner->index) <= 0) return false;
+    for (int a = 0; a < prog->archetypes.count; a++) if (!arch_local(g, a) && far_part(g, a)) return true;
+    return false;
+}
+
+// ...and whether it may for rows of archetype `a`: one with an Owner of its own goes by that, but for what filters say first
+static bool far_by_part(const gen *g, const int a)
+{
+    const int owner = g->prog->owner->index;
+    return far_part(g, a) && (filters_on(g) || !arch_stores(g, a, owner) || comp_sparse(g, owner));
+}
+
+// The i-th such field, where rows have it: which of its component's lanes an Entity's four begin at (each of four bytes)
+typedef struct far_field { const char *name; int from; bool sparse; } far_field;
+static bool far_field_of(const gen *g, const int i, far_field *f)
+{
+    const field_mark *m = &g->prog->parts.items[i];
+    const decl *d = m->component;
+    if (!shard_uses(g->prog, d) || comp_stored_count(g, d->index) <= 0) return false;
+    *f = (far_field){type_cname(d), writes_field_offset(d, &d->fields.items[m->field]) / 4, comp_sparse(g, d->index)};
+    return true;
+}
+
+// What gives the entity one goes by after itself, or NULL where there's none
+static const char *far_over(const gen *g)
+{
+    return far_parts(g) ? "purr_far_over" : g->prog->hierarchy[0] ? "purr_far_parent" : NULL;
+}
+
 // The start of a loop over archetype `a`'s rows chunk by chunk, with `ent`,
 // `i` and, where its rows have a position of their own, `p` and `placed`:
 // read from its lanes, a child in a hierarchy by its root's (purr_far_where).
@@ -914,6 +958,17 @@ static void gen_near_links(gen *g)
               "        }\n    }\n    return true;\n}\n\n");
 }
 
+// purr_near_parts(p, q, player): that nothing the predicted ticks left out is part of something by now that has it predicted
+static void gen_near_parts(gen *g)
+{
+    sb_put(&g->c, "PURR_HELPER bool purr_near_parts(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
+                  "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
+                  "    purr_far_moves at = {0};\n"
+                  "    for (purr_entity e; !purr_entity_is_null(e = purr_far_moved(q, p, &at));) {\n"
+                  "        if (purr_has_purr_far(p, e) && !purr_beyond(q, e, &box)) return false;\n"
+                  "    }\n    return true;\n}\n\n");
+}
+
 // Whether the game says when what's left out is as confirmed (purr_game.near_whole). A shard's ghosts come as the others
 // send them, and predicted ticks are given the ones since as they run again
 static bool near_wholes(const gen *g)
@@ -930,6 +985,7 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
     if (waits) sb_printf(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player%s};\n    (void)edge;\n", near_wholes(g) ? ", .exact = exact" : "");
     if (filters_on(g)) sb_put(o, "    if (purr_filters_turned(p, q, player)) return false;\n");
+    if (stored_far && far_parts(g)) sb_put(o, "    if (!purr_near_parts(p, q, player)) return false;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
@@ -1297,6 +1353,7 @@ static void gen_near_same(gen *g)
     gen_row_waits(g);
     if (stored_far) gen_same_live(g, &types);
     if (stored_far && prog->hierarchy[0]) gen_near_links(g);
+    if (stored_far && far_parts(g)) gen_near_parts(g);
     if (carries_shard(g)) gen_near_shard(g, &types);
     // Emit per-component row comparator for Owner (which also checks far rows given to player
     // and near rows owned outside `near`), and for components that cannot be compared raw
@@ -1512,6 +1569,68 @@ static void gen_far_bounds_type(gen *g)
 
 #include "filter_codegen.inc"
 
+// purr_far_whole(w, at): what a row says it's part of, or null. purr_far_over(w, e): what an entity is under, and where that's
+// nothing what it's part of
+static void gen_far_parts(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_HELPER purr_entity purr_far_whole(const purr_world *w, const purr_location at)\n{\n"
+              "    purr_entity of = {0};\n"
+              "    if (at.archetype >= PURR_ARCHETYPE_COUNT) return of;\n");
+    for (int i = 0; i < prog->parts.count; i++) {
+        far_field f;
+        if (!far_field_of(g, i, &f)) continue;
+        sb_printf(o, f.sparse ? "    if (purr_has_%s_at(w, at)) {\n" : "    if (purr_comp_col_%s[at.archetype] != UINT16_MAX) {\n", f.name);
+        sb_printf(o, "        purr_table_gather(purr_arch_table_c(w, at.archetype), purr_arches[at.archetype].columns, at.row, purr_comp_col_%s[at.archetype] + %du, 4u, 4u, &of);\n"
+                     "        if (!purr_entity_is_null(of)) return of;\n    }\n", f.name, f.from);
+    }
+    sb_put(o, "    return of;\n}\n\n"
+              "// Which archetypes' rows may go by that: what they're tagged can change with nothing of theirs\n"
+              "static const bool purr_far_part[PURR_ARCHETYPE_COUNT] = {");
+    for (int a = 0; a < prog->archetypes.count; a++) sb_printf(o, "%s%d", a ? ", " : "", !arch_local(g, a) && far_by_part(g, a));
+    sb_put(o, "};\n"
+              "// The fields: each one's component, which of its lanes the field's four begin at, and whether a row may be without it\n"
+              "static const struct { const uint16_t *col; uint16_t from; bool sparse; } purr_far_fields[] = {\n");
+    for (int i = 0; i < prog->parts.count; i++) {
+        far_field f;
+        if (far_field_of(g, i, &f)) sb_printf(o, "    {purr_comp_col_%s, %du, %s},\n", f.name, f.from, f.sparse ? "true" : "false");
+    }
+    sb_put(o, "};\n\n"
+              "// The next of `w`'s, from `at` on, that says it's part of something and not of the same in `p`, as one that's only in\n"
+              "// `w` does. Null after the last\n"
+              "typedef struct purr_far_moves { uint32_t field, arch, chunk, row; } purr_far_moves;\n"
+              "PURR_HELPER purr_entity purr_far_moved(const purr_world *w, const purr_world *p, purr_far_moves *at)\n{\n"
+              "    for (; at->field < sizeof purr_far_fields / sizeof purr_far_fields[0]; at->field++, at->arch = 0u) {\n"
+              "        const uint16_t *const col = purr_far_fields[at->field].col;\n"
+              "        for (; at->arch < PURR_ARCHETYPE_COUNT; at->arch++, at->chunk = 0u) {\n"
+              "            if (!purr_far_part[at->arch] || col[at->arch] == UINT16_MAX) continue;\n"
+              "            const purr_table *const t = purr_arch_table_c(w, at->arch), *const had = purr_arch_table_c(p, at->arch);\n"
+              "            const purr_columns *const cols = purr_arches[at->arch].columns;\n"
+              "            const uint32_t has = purr_far_fields[at->field].sparse ? col[at->arch] - 1u : UINT32_MAX;\n"
+              "            const uint32_t first = col[at->arch] + (uint32_t)purr_far_fields[at->field].from;\n"
+              "            for (; at->chunk < t->chunks; at->chunk++, at->row = 0u) {\n"
+              "                if (!at->row && purr_predict_same_chunk(t, had, cols, at->chunk, has, first, 4u)) continue;\n"
+              "                const uint32_t n = purr_table_rows(t, cols->shift, at->chunk);\n"
+              "                const purr_entity *const ent = purr_table_column(t, cols, at->chunk, 0u);\n"
+              "                while ((at->row = purr_predict_row_changed(t, had, cols, at->chunk, at->row, has, first, 4u)) < n) {\n"
+              "                    const purr_entity e = ent[at->row++];\n"
+              "                    if (purr_row_gone(&e)) continue;\n"
+              "                    const purr_entity of = purr_far_whole(w, purr_entity_location(&w->entities, e));\n"
+              "                    if (!purr_entity_equal(of, purr_far_whole(p, purr_entity_location(&p->entities, e)))) return e;\n"
+              "                }\n            }\n        }\n    }\n"
+              "    return (purr_entity){0};\n}\n\n"
+              "// Whether all that `p` has is part of the same in `w`\n"
+              "PURR_HELPER bool purr_far_parts_stay(const purr_world *w, const purr_world *p)\n{\n"
+              "    purr_far_moves was = {0}, is = {0};\n"
+              "    if (!purr_entity_is_null(purr_far_moved(p, w, &was))) return false; // Or gone, with what was part of it\n"
+              "    for (purr_entity e; !purr_entity_is_null(e = purr_far_moved(w, p, &is));) if (purr_entity_alive(&p->entities, e)) return false;\n"
+              "    return true;\n}\n\n");
+    sb_put(o, "PURR_HELPER purr_entity purr_far_over(const purr_world *w, const purr_entity e)\n{\n");
+    if (prog->hierarchy[0]) sb_put(o, "    const purr_entity parent = purr_far_parent(w, e);\n    if (!purr_entity_is_null(parent)) return parent;\n");
+    sb_put(o, "    return purr_far_whole(w, purr_entity_location(&w->entities, e));\n}\n\n");
+}
+
 // What purr_predict_row asks: the filters, and where none has an answer who an entity is owned by, itself or what it's
 // under, or where its root is
 static void gen_far_asks(gen *g)
@@ -1539,6 +1658,8 @@ static void gen_far_asks(gen *g)
                      "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
                      "    return v;\n}\n\n", prog->hierarchy[0]->fields.items[0].type.decl->index);
     }
+    const bool parts = far_parts(g);
+    if (parts) gen_far_parts(g);
     if (prog->filters.count) {
         if (filters_on(g)) gen_far_bounds_type(g);
         gen_filter_bodies(g);
@@ -1552,9 +1673,8 @@ static void gen_far_asks(gen *g)
             sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) {\n");
             sb_printf(o, "        if (purr_has_%s(w, e)) return purr_player_equal(purr_get_%s(w, e).%s, player);\n",
                       type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
-            if (prog->hierarchy[0]) {
-                sb_put(o, "        e = purr_far_parent(w, e);\n        if (purr_entity_is_null(e)) break;\n");
-            } else sb_put(o, "        break;\n");
+            if (far_over(g)) sb_printf(o, "        e = %s(w, e);\n        if (purr_entity_is_null(e)) break;\n", far_over(g));
+            else sb_put(o, "        break;\n");
             sb_put(o, "    }\n");
         }
         sb_put(o, "    return false;\n}\n\n");
@@ -1661,11 +1781,11 @@ static void gen_far_bounds(gen *g)
                          "        if (purr_load_%s_at(w, (purr_location){s->archetype, s->row}, &of)) return !purr_player_equal(of.%s, box->player);\n"
                          "    }\n",
                       type_cname(p->owner), type_cname(p->owner), field_cname(&p->owner->fields.items[0]));
-            if (p->hierarchy[0]) {
-                sb_put(o, "    if (w->purr_hierarchy.nodes.live) {\n"
-                          "        const purr_entity parent = purr_far_parent(w, s->entity);\n"
-                          "        if (!purr_entity_is_null(parent)) return !purr_predict_owned(w, parent, box->player);\n"
-                          "    }\n");
+            if (far_over(g)) {
+                sb_printf(o, "    %s{\n"
+                             "        const purr_entity over = %s(w, s->entity);\n"
+                             "        if (!purr_entity_is_null(over)) return !purr_predict_owned(w, over, box->player);\n"
+                             "    }\n", far_parts(g) ? "" : "if (w->purr_hierarchy.nodes.live) ", far_over(g));
             }
             sb_put(o, "    return true;\n}\n\n");
         } else {
@@ -1734,6 +1854,7 @@ static void gen_far_skip_end(sb *o, const bool said)
 static void gen_far_said_above(gen *g, const int hmap, const bool owner_stored)
 {
     const program *prog = g->prog;
+    const bool parts = far_parts(g);
     sb *o = &g->c;
     sb_printf(o, "            int says = purr_filters_kept(w, (purr_location){a, row});\n"
                  "%s {\n"
@@ -1744,14 +1865,16 @@ static void gen_far_said_above(gen *g, const int hmap, const bool owner_stored)
                  "                        const purr_location at = purr_entity_location(&w->entities, up);\n"
                  "                        said = purr_filters_kept(w, at);\n"
                  "                        if (said >= 0) break;\n"
-                 "                        if (at.archetype < PURR_ARCHETYPE_COUNT ? !arch_kids[at.archetype] : !purr_entity_alive(&w->entities, up)) break;\n"
-                 "                        up = purr_map%d_cget(&purr_said_links, w->purr_hierarchy.nodes, up).parent;\n"
+                 "                        if (at.archetype < PURR_ARCHETYPE_COUNT ? !arch_kids[at.archetype] : !purr_entity_alive(&w->entities, up)) %s\n"
+                 "                        %sup = purr_map%d_cget(&purr_said_links, w->purr_hierarchy.nodes, up).parent;\n%s"
                  "                        if (purr_entity_is_null(up)) break;\n"
                  "                    }\n                }\n                says = said;\n            }\n"
                  "            if (says >= 0) {\n"
                  "                const bool is_far = says == 0;\n                any |= is_far;\n",
               prog->owned_prediction ? "            if (says < 0)" : "            if (says < 0 && box->known) says = purr_filters_say(w, kids[ki].e, box);\n"
-                                                                "            else if (says < 0)", hmap);
+                                                                "            else if (says < 0)",
+              parts ? "up = (purr_entity){0};" : "break;", parts ? "else " : "", hmap,
+              parts ? "                        if (purr_entity_is_null(up)) up = purr_far_whole(w, at);\n" : "");
     if (owner_stored) {
         const decl *od = prog->owner;
         sb_printf(o, "                %s whose;\n"
@@ -1826,6 +1949,51 @@ static void gen_far_again_loose(gen *g, const int hmap)
                      "        }\n    }\n", hmap, hmap, hmap, hmap);
 }
 
+// purr_far_parts_go(w, box, near): after the loops, which tag each row by what it has itself, what's part of something goes by
+// that. Only what's part of something predicted can have the wrong tag, and with filters what's predicted itself, where one
+// says no to what it's part of. Those are few, and asked one by one: again for what's part of one that turned
+static void gen_far_parts_pass(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_printf(o, "static void purr_far_parts_go(purr_world *w, const purr_far_bounds *box, purr_player_set *near)\n{\n"
+                 "    (void)near;\n"
+                 "    const uint64_t mark = purr_scratch_mark();\n"
+                 "    purr_far_set *const set = purr_scratch_memory(sizeof *set);\n"
+                 "    memset(set, 0, sizeof *set);\n"
+                 "    for (uint32_t a = 0u; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+                 "        if (purr_comp_col_purr_far[a] != UINT16_MAX) purr_predict_far_near(purr_arch_table_c(w, a), purr_arches[a].columns, purr_comp_col_purr_far[a] - 1u, set);\n"
+                 "    }\n"
+                 "    for (bool both = %s, more = true; more; both = false) {\n"
+                 "        more = false;\n"
+                 "        for (uint32_t i = 0u; i < sizeof purr_far_fields / sizeof purr_far_fields[0]; i++) {\n"
+                 "            for (uint32_t a = 0u; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+                 "                if (!purr_far_part[a] || purr_far_fields[i].col[a] == UINT16_MAX || purr_comp_col_purr_far[a] == UINT16_MAX) continue;\n"
+                 "                purr_table *const t = purr_arch_table(w, a);\n"
+                 "                const purr_columns *const cols = purr_arches[a].columns;\n"
+                 "                const uint32_t far_col = purr_comp_col_purr_far[a] - 1u, first = purr_far_fields[i].col[a] + (uint32_t)purr_far_fields[i].from;\n"
+                 "                for (uint32_t row = 0u; (row = purr_predict_far_part(t, cols, far_col, first, set, both, row)) < t->count; row++) {\n"
+                 "                    const purr_entity e = *(const purr_entity *)purr_table_get(t, cols, row, 0u);\n"
+                 "                    const bool is_far = purr_beyond(w, e, box);\n",
+              filters_on(g) ? "true" : "false");
+    if (filters_on(g)) { // (Without them one that has an Owner goes by that, and was)
+        const decl *od = prog->owner;
+        sb_printf(o, "                    %s of;\n"
+                     "                    if (!is_far && near && purr_load_%s_at(w, (purr_location){a, row}, &of)) {\n"
+                     "                        const int32_t who = purr_player_index(of.%s);\n"
+                     "                        if (who >= 0) purr_players_add(near, (uint32_t)who);\n"
+                     "                    }\n",
+                  type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
+    }
+    sb_put(o, "                    if (is_far == (*(const uint8_t *)purr_table_get(t, cols, row, far_col) != 0u)) continue;\n"
+              "                    *(uint8_t *)purr_table_cell(t, cols, row, far_col) = is_far ? 1u : 0u;\n"
+              "                    if (is_far) continue;\n"
+              "                    purr_far_set_add(set, e);\n"
+              "                    more = true;\n"
+              "                }\n            }\n        }\n    }\n"
+              "    purr_scratch_reset(mark);\n}\n\n");
+}
+
 // By whole chunks, which a game with filters does where the world has their answers beside it, or each row by itself. _AGAIN is
 // that for Prediction.Owned's look in the middle of a run: what's as in the confirmed world, `box->known`, keeps its tags
 typedef enum far_way { FAR_BY_CHUNKS, FAR_BY_ROWS, FAR_AGAIN } far_way;
@@ -1838,6 +2006,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr, const far_way way)
     const bool fast_chunk = way == FAR_BY_CHUNKS, said = fast_chunk && filters_on(g), ranged = prog->predict_range > 0.0;
     const bool hier = prog->hierarchy[0] != NULL && way != FAR_BY_ROWS && comp_stored_count(g, far) > 0; // (Or nothing can be far)
     const bool owner_stored = prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index) > 0;
+    const bool parts = far_parts(g);
     const int hmap = hier ? prog->hierarchy[0]->fields.items[0].type.decl->index : -1;
     const char *bref = box_ptr ? "box" : "&box";
     const char *bdot = box_ptr ? "box->" : "box.";
@@ -2110,11 +2279,11 @@ static void gen_predict_far_body(gen *g, const bool box_ptr, const far_way way)
                              "                            %s aof;\n"
                              "                            if (purr_load_%s_at(w, aloc, &aof)) { is_far = !purr_player_equal(aof.%s, player); break; }\n"
                              "                        }\n"
-                             "                        if (!arch_kids[aloc.archetype]) break;\n"
+                             "%s"
                              "                    } else if (aloc.archetype == PURR_ARCHETYPE_NONE && !purr_entity_alive(&w->entities, at)) {\n"
                              "                        break;\n"
                              "                    }\n"
-                             "                    at = purr_map%d_cget(&purr_far_links, w->purr_hierarchy.nodes, at).parent;\n"
+                             "                    at = purr_map%d_cget(&purr_far_links, w->purr_hierarchy.nodes, at).parent;\n%s"
                              "                    if (purr_entity_is_null(at)) break;\n"
                              "                }\n"
                              "                last_parent = kids[ki].parent;\n"
@@ -2135,7 +2304,13 @@ static void gen_predict_far_body(gen *g, const bool box_ptr, const far_way way)
                              "        }\n",
                           type_cname(od), type_cname(od), type_cname(od), field_cname(&od->fields.items[0]),
                           type_cname(od), type_cname(od), type_cname(od), field_cname(&od->fields.items[0]),
-                          hmap, field_cname(&od->fields.items[0]));
+                          parts ? "                        if (!arch_kids[aloc.archetype]) {\n"
+                                  "                            at = purr_far_whole(w, aloc);\n"
+                                  "                            if (purr_entity_is_null(at)) break;\n"
+                                  "                            continue;\n                        }\n"
+                                : "                        if (!arch_kids[aloc.archetype]) break;\n",
+                          hmap, parts ? "                    if (purr_entity_is_null(at)) at = purr_far_whole(w, aloc);\n" : "",
+                          field_cname(&od->fields.items[0]));
             } else {
                 sb_put(o, "        for (uint32_t ki = 0u; ki < kid_count; ki++) {\n"
                           "            const uint32_t a = kids[ki].arch, row = kids[ki].row;\n"
@@ -2231,6 +2406,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr, const far_way way)
                   "    purr_scratch_reset(purr_far_mark);\n");
         if (way == FAR_AGAIN) gen_far_again_loose(g, hmap);
     }
+    if (parts && way != FAR_BY_ROWS && comp_stored_count(g, far) > 0) sb_printf(o, "    purr_far_parts_go(w, %s, near);\n", bref);
     if (always_near_own.count) {
         const decl *od = prog->owner;
         sb_put(o, "    if (near) {\n        static const uint16_t purr_near_own[] = {");
@@ -2270,6 +2446,7 @@ static void gen_predict_far(gen *g)
     const int far = prog->predict_far->index;
     const bool stored = comp_stored_count(g, far) > 0; // Something can be far
     const bool globals = prediction_plan_of(g)->skips_globals;
+    if (stored && far_parts(g)) gen_far_parts_pass(g);
     if (stored && !prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_far_run(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    bool any = false;\n    (void)w; (void)box; (void)player;\n");
@@ -2411,6 +2588,7 @@ static void gen_predict_far(gen *g)
                               type_cname(prog->owner), comp_sparse(g, oi) ? "ocol - 1u" : "UINT32_MAX", (uint32_t)comp_lanes(prog->owner));
                 }
             }
+            if (far_parts(g)) sb_put(o, "    if (!purr_far_parts_stay(w, p)) return false;\n");
             if (prog->hierarchy[0]) {
                 const int mid = prog->hierarchy[0]->fields.items[0].type.decl->index;
                 sb_printf(o, "    if (!purr_predict_same_list(&w->heap, w->purr_hierarchy.nodes.entries, &p->heap, p->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry))) return false;\n", mid);
