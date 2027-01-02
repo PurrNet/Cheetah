@@ -3772,6 +3772,13 @@ static bool game_declares_main(const compile_input *inputs, const int count)
     return false;
 }
 
+// A Unity project's source: what its compile lowered of the game's C#, or Purr made of its assets and settings
+static compile_input unity_input(const unity_source *s)
+{
+    return (compile_input){.path = s->path, .package = s->package, .text = s->text,
+                           .game_text = !s->package && strncmp(s->path, UNITY_CSHARP_FOLDER, strlen(UNITY_CSHARP_FOLDER)) == 0};
+}
+
 // Adds the scene the match starts in to a Unity project's `inputs`, which have room for one more, where the game
 // declares none and no other start was asked for (--scene: an entry point nobody asked for would be a second).
 // True where it did.
@@ -3808,6 +3815,7 @@ static bool play_inputs(const build *b, compile_input *inputs, int *count, file_
                 if (!owned->items) abort();
                 owned->items[owned->count++] = text;
                 inputs[kept - 1].text = text;
+                inputs[kept - 1].game_text = true;
             } else {
                 say_error("can't read the editor's temporary copy of %s", name);
                 ok = false;
@@ -4119,7 +4127,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
         }
         inputs = realloc(inputs, sizeof(compile_input) * (size_t)(count + unity.count + 2));
         if (!inputs) abort();
-        for (int i = 0; i < unity.count; i++) inputs[count++] = (compile_input){.path = unity.items[i].path, .package = unity.items[i].package, .text = unity.items[i].text};
+        for (int i = 0; i < unity.count; i++) inputs[count++] = unity_input(&unity.items[i]);
         // The scene the match starts in, where the game declares none: beside the build too, where a message that
         // names it finds it
         char *main_path = b->opts->unity && b->opts->output ? path_join(b->opts->output, UNITY_MAIN_FILE) : NULL;
@@ -8977,7 +8985,7 @@ bool purr_schedule(const build_options *opts)
         }
         inputs = realloc(inputs, sizeof(compile_input) * (size_t)(count + unity.count + 2));
         if (!inputs) abort();
-        for (int i = 0; i < unity.count; i++) inputs[count++] = (compile_input){.path = unity.items[i].path, .package = unity.items[i].package, .text = unity.items[i].text};
+        for (int i = 0; i < unity.count; i++) inputs[count++] = unity_input(&unity.items[i]);
         unity_add_main(inputs, &count, opts); // As purr unity has it
     }
     // What a game has at most, its `dev` declarations among it, as purr run runs it. A Unity project's (--assets)
