@@ -128,7 +128,7 @@ component Body
     float maxAngularVelocity = -1; // The fastest it spins as a step starts, in radians a second: Physics.maxAngularVelocity where negative
 #endif
 #if WEIGHS_EARLY
-    float3 earlyCenter; // The package's own: where its shapes center its weight, before its first step (WeighEarly)
+    float3 earlyCenter; // The package's own: where its shapes center its weight, times what they weigh, before its first step (WeighEarly)
 #endif
 }
 
@@ -618,7 +618,7 @@ singleton Physics
     {
         if (!body.automaticCenterOfMass) return body.centerOfMass;
 #if WEIGHS_EARLY
-        if ((body.weighed & 8) != 0) return body.type == BodyType.Kinematic && !kinematic ? body.centerOfMass : body.earlyCenter;
+        if ((body.weighed & 8) != 0) return body.type == BodyType.Kinematic && !kinematic ? body.centerOfMass : EarlyCenter(body);
 #endif
         if (body.id == 0 || !Ready()) return float3(0, 0, 0);
         if (body.type == BodyType.Kinematic && kinematic) return BodyCenter(stamp, body.id, true);
@@ -1204,11 +1204,12 @@ extern Entity MadeEntity(int index);
 
 #if WEIGHS_EARLY
 // What a body weighs before its first step, which is when Box3D works it out of its shapes: code asks it in the tick an
-// object is made (Begin Play, Start). Its entity's shapes and its parts' are each added as they're made: `earlyCenter`
-// is where what's solid is centered, and `stepAngularVelocity`, which is nothing until a step was taken and goes as Box3D
-// has the body (sync_body, bridge.c), what weighs in all: of what's solid, of sensors, and of what's off, of which only
-// the first there is counts (b3ShapeWeighsAs). `stepVelocity` isn't free for it: until the step it's how much larger than
-// its scene's a body's root is, in a Godot game (godot/scenes.purr).
+// object is made (Begin Play, Start). Its entity's shapes and its parts' are each added as they're made (at the end):
+// `earlyCenter` is where what's solid is, each times what it weighs, summed as Box3D does, so that it comes to the numbers
+// the step will have; and `stepAngularVelocity`, which is nothing until a step was taken and goes as Box3D has the body
+// (sync_body, bridge.c), what weighs in all: of what's solid, of sensors, and of what's off, of which only the first there
+// is counts (b3ShapeWeighsAs). `stepVelocity` isn't free for it: until the step it's how much larger than its scene's a
+// body's root is, in a Godot game (godot/scenes.purr).
 struct Weight
 {
     float mass;
@@ -1234,6 +1235,12 @@ float EarlyMass(Body body)
     return all.x > 0 ? all.x : all.y > 0 ? all.y : all.z;
 }
 
+float3 EarlyCenter(Body body)
+{
+    float solid = body.stepAngularVelocity.x;
+    return solid > 0 ? body.earlyCenter * (1.0 / solid) : float3(0, 0, 0);
+}
+
 void WeighShape(mut Body body, Weight its, bool sensor, bool off)
 {
     if (its.mass <= 0) return;
@@ -1242,16 +1249,17 @@ void WeighShape(mut Body body, Weight its, bool sensor, bool off)
     else
     {
         body.stepAngularVelocity.x += its.mass;
-        body.earlyCenter += (its.center - body.earlyCenter) * (its.mass / body.stepAngularVelocity.x);
+        body.earlyCenter += its.center * its.mass;
     }
 }
 
-// Those of `entity`, on `body`: a mesh and a height field weigh nothing
-void WeighShapes(mut Body body, World world, Entity entity)
+// Those of `entity`, on `on`'s `body`: a mesh and a height field weigh nothing, and a part that's off is none of a body
+// that isn't (TakePartsOff)
+void WeighShapes(mut Body body, World world, Entity entity, Entity on)
 {
     if (body.id != 0 || body.type == BodyType.Static || body.stepSleepTime >= 0) return;
     body.weighed |= 8;
-    bool off = world.TryGet<CollisionFilter>(entity, out var filter) && filter.category == 0 && filter.mask == 0 && filter.group <= 0;
+    bool off = world.Has<Off>(entity) && !world.Has<Off>(on) || world.TryGet<CollisionFilter>(entity, out var filter) && filter.category == 0 && filter.mask == 0 && filter.group <= 0;
     if (world.TryGet<Box>(entity, out var box) && box.density > 0) WeighShape(body, BoxWeight(box), box.sensor, off || box.off);
     if (world.TryGet<Sphere>(entity, out var sphere) && sphere.density > 0) WeighShape(body, SphereWeight(sphere), sphere.sensor, off || sphere.off);
     if (world.TryGet<Capsule>(entity, out var capsule) && capsule.density > 0) WeighShape(body, CapsuleWeight(capsule), capsule.sensor, off || capsule.off);
@@ -1260,23 +1268,6 @@ void WeighShapes(mut Body body, World world, Entity entity)
                                     hull.moveScale, hull.moveRotation, hull.moveOffset, hull.density), hull.sensor, off || hull.off);
 }
 
-event(EarlySpawned) WeighEarly(mut Body body, World world, without Part)
-{
-    WeighShapes(body, world, this);
-}
-
-event(EarlySpawned) WeighPartEarly(Part part, mut World world)
-{
-    if (!world.TryGet<Body>(part.of, out var on) || on.id != 0) return;
-    mut Body body = on;
-    WeighShapes(body, world, this);
-    world.Edit<Body>(part.of, its)
-    {
-        its.weighed = body.weighed;
-        its.earlyCenter = body.earlyCenter;
-        its.stepAngularVelocity = body.stepAngularVelocity;
-    }
-}
 #endif
 
 [NativeName("b3t_box")]
@@ -4234,5 +4225,33 @@ bool SameScale(float3 now, float3 was)
 bool KeepsCooked(quaternion rotation, float3 by)
 {
     return (by.x == by.y && by.x == by.z) || (rotation.value.x == 0 && rotation.value.y == 0 && rotation.value.z == 0);
+}
+#endif
+
+#if WEIGHS_EARLY
+// What a body weighs before its first step (above), once its shapes have the sizes their Transforms give them: each event's
+// handlers run in the order they're written in, on a body's entity before its parts'
+event(EarlySpawned) WeighEarly(mut Body body, World world, without Part)
+{
+    WeighShapes(body, world, this, this);
+}
+
+event(EarlySpawned) WeighPartEarly(Part part, mut World world)
+{
+    WeighPart(world, this, part.of);
+}
+
+// (Unity's glue has parts that name no body, and says whose they are itself)
+void WeighPart(mut World world, Entity part, Entity on)
+{
+    if (!world.TryGet<Body>(on, out var its) || its.id != 0) return;
+    mut Body body = its;
+    WeighShapes(body, world, part, on);
+    world.Edit<Body>(on, kept)
+    {
+        kept.weighed = body.weighed;
+        kept.earlyCenter = body.earlyCenter;
+        kept.stepAngularVelocity = body.stepAngularVelocity;
+    }
 }
 #endif

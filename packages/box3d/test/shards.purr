@@ -83,4 +83,9 @@ event(EarlySpawned) Make(with Main, mut Physics physics)
     var stand = Spawn(Crate { id = 30 }, Body { type = BodyType.Static, position = float3(-2, 0, 130) }, Box);
     Spawn(Crate { id = 31 }, Part { of = stand }, Box { size = float3(12, 1, 4), offset = float3(6, -0.5, 0) }, Belt { velocity = float3(1, 0, 0) });
     Spawn(Crate { id = 32 }, Body { position = float3(3, 3, 130), velocity = float3(0, -3, 0) }, Box, Pressed);
+    // Two that spin, whose weight is off their place, one with a part: each goes as fast after the border, where its body is
+    // made again, as before it, and so does the copy the other shard has of it
+    Spawn(Crate { id = 33 }, Body { position = float3(-12, 0, 140), velocity = float3(6, 0, 0), angularVelocity = float3(0, 3, 0) }, Box { offset = float3(0.5, 0, 0) });
+    var spun = Spawn(Crate { id = 34 }, Body { position = float3(-1, 0, 150), velocity = float3(6, 0, 0), angularVelocity = float3(0, 0, -3) }, Box);
+    Spawn(Crate { id = 35 }, Part { of = spun }, Box { offset = float3(0, 1, 0) });
 }

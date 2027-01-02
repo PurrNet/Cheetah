@@ -303,15 +303,16 @@ test('each player says how it joins, and how far it is', {}, async (lay, player)
 
 // A program that stands still says nothing: after the timeout of whoever opened the room its player leaves the match for
 // everybody, and is back by themselves as the program goes on, as the same player with what they say from then on
+// Eight seconds of standing still, as the relay counts three of them and none in which it stood still itself
 for (const beside of web ? [] : [false, true]) test('a player who stands still leaves the match and is back' + (beside ? ', with a thread for the match' : ''), {}, async (lay, player) => {
     const env = beside ? { PURR_TEST_BESIDE: '1' } : {};
     const a = player('opener', [...mode, '--timeout', '3', '--host'], ['in', 'players:2', 'bumps:1', 'players:1', 'players:2', 'bumps:2', 'bump', 'bumps:3', 'players:1', 'leave'], env);
     const [, code] = await a.line(/^room (\w{6})/);
-    const b = player('joiner', [...mode, '--timeout', '4', '--join', code], ['in', 'players:2', 'bump', 'bumps:1', 'frames:4500', 'frames:0', 'players:2', 'bump', 'bumps:3', 'leave'], env);
+    const b = player('joiner', [...mode, '--timeout', '4', '--join', code], ['in', 'players:2', 'bump', 'bumps:1', 'frames:8000', 'frames:0', 'players:2', 'bump', 'bumps:3', 'leave'], env);
     await Promise.all([a.done(), b.done()]);
     check(lay.silent === 1, `${lay.silent} players fell silent`);
     check(lay.timeouts.join() === '3,4', `the hellos said ${lay.timeouts}`);
-    check(b.lines.some(l => /this machine stood still for 4\.\d seconds.* An online room can take a machine this silent out of the match until/.test(l)), 'no word of why');
+    check(b.lines.some(l => /this machine stood still for \d+\.\d seconds.* An online room can take a machine this silent out of the match until/.test(l)), 'no word of why');
     check(!b.lines.some(l => l.startsWith('gone')) && lay.over.udp + lay.over.websocket === 2, 'it joined again');
 });
 
@@ -409,12 +410,13 @@ for (const [why, says] of [[1, /^This match has gone on too long to check from i
     });
 }
 
+// (Nobody leaves before the opener has seen what it waits for, which it says with the fourth bump)
 test("what the game's filter says no to isn't predicted, and every machine has the same match", {}, async (lay, player) => {
-    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'runs:40', 'players:3', 'runs:40', 'bumps:3', 'players:1', 'leave']);
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'runs:40', 'players:3', 'runs:40', 'bump', 'bumps:4', 'players:1', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);
-    const b = player('joiner', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'players:3', 'bumps:3', 'leave']);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'players:3', 'bumps:4', 'leave']);
     await b.line(/^did bump/);
-    const c = player('late', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'bump', 'bumps:3', 'leave']);
+    const c = player('late', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'bump', 'bumps:4', 'leave']);
     await Promise.all([a.done(), b.done(), c.done()]);
     for (const p of [a, b, c]) for (const l of p.lines.filter(l => l.startsWith('ran '))) check(/^ran [1-9]\d* steps, 0 frames/.test(l), l);
     check(!lay.apart, `worlds differ: ${lay.apart}`);
@@ -649,8 +651,8 @@ for (const says of [false, true]) test(`the next nearest region${says ? ', from 
     });
 
 // Both have answered by the next frame, the one listed first after the other. One frame can take longer than they have to answer
-for (const [how, ms, wait] of [['is busy', 600, 1500], ['stands still', 5500, 6000]]) test(`the nearest region for a program that ${how}`,
-    { regions: ['far', 'near'], away: { far: 250, near: 20 }, alone: true }, async (lay, player) => {
+for (const [how, ms, wait, far] of [['is busy', 900, 1500, 600], ['stands still', 5500, 6000, 3000]]) test(`the nearest region for a program that ${how}`,
+    { regions: ['far', 'near'], away: { far, near: 20 }, alone: true }, async (lay, player) => {
     const a = player('opener', mode, [`frames:${ms}`, 'open', `wait:${wait}`, 'frames:0', 'in', 'leave']);
     await a.done();
     const asked = lay.asked.filter(x => x.path === '/consensus/allocate').map(x => x.headers.region);
@@ -851,9 +853,10 @@ const meet = async (lay, player) => {
 };
 const came = (lay, way, n) => check(lay.over[way] === n && Object.values(lay.over).reduce((a, b) => a + b) === n,
     `they came by ${JSON.stringify(lay.over)}, not ${n} by ${way}`);
-// Every input beside the stream but the first ones, before the relay said it takes them so, and each again with later ones
-const besides = lay => check(lay.loosely > 100 && lay.again > lay.loosely / 3 && lay.inOrder < 20,
-    `${lay.loosely} inputs came beside the stream, ${lay.again} of them again, and ${lay.inOrder} on it`);
+// Every input beside the stream but the first ones, before the relay said it takes them so, and each message with those of the
+// three ticks before it too, which were in time yet. A busy machine sends few messages, each with a whole frame's ticks
+const besides = lay => check(lay.loosely > 40 && !lay.thin && lay.inOrder < 20, `${lay.loosely} inputs came beside the stream in `
+    + `${lay.letters} messages, ${lay.thin} of them without one said before, and ${lay.inOrder} on it`);
 if (web) test('a page meets others over WebRTC', { webrtc: page.answer }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'webrtc', 2);
@@ -871,6 +874,45 @@ if (web) test('a page whose relay has no gateway free is on its WebSocket', { we
 if (web) test('a page whose offer is never answered is on its WebSocket', { webrtc: () => new Promise(() => {}) }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'websocket', 2);
+});
+// Ticks that take most of their time come several in a frame, as the others' presses have them run again. What's pressed goes
+// before them, not with the rest of the frame: it would be late by all they take
+for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', null], ['UDP', {}], ['a named room', {}, true]]) test(`a machine whose ticks take long sends its inputs first (${way})`, { udp, margins: true, alone: true }, async (lay, player) => {
+    const a = player('quick', named ? network : [...mode, '--host'], [...named ? [to(lay), 'makes:slow'] : [], 'in', 'players:2', 'drums:100', 'players:1', 'leave']);
+    const code = named ? await a.line(/^did in$/) : (await a.line(/^room (\w{6})/))[1];
+    const b = player('slow', named ? network : [...mode, '--join', code], [...named ? [to(lay), 'enters:slow'] : [], 'in', 'players:2', 'busy:16', 'wait:1000', 'drums:400', 'wait:8000', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    // (A program that sends after its ticks has none. Some go with the next frame's all the same, on a busy machine over half)
+    const long = b.lines.map(l => /^drum (\d+) (\d+)/.exec(l)).filter(m => m && m[2] - m[1] >= 50).map(m => [+m[1], +m[2]]);
+    const first = long.filter(([from, to]) => lay.changes[1].some(at => at >= from - 1 && at < (from + to) / 2)).length;
+    check(long.length >= 5 && first * 4 > long.length, `${first} of ${long.length} presses in long frames came before their ticks were over`);
+});
+// The relay closes its players' links a while after a match's last tick, when a slow one has seconds of it left to run
+for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', null], ['UDP', {}], ['a named room', {}, true]]) test(`a machine too slow for its match plays it to the end (${way})`, { udp, ends: 200, alone: true }, async (lay, player) => {
+    const a = player('quick', named ? network : [...mode, '--host'], [...named ? [to(lay), 'makes:slow'] : [], 'in', 'players:2', 'ticks:200', 'gone']);
+    const code = named ? await a.line(/^did in$/) : (await a.line(/^room (\w{6})/))[1];
+    const b = player('slow', named ? network : [...mode, '--join', code], [...named ? [to(lay), 'enters:slow'] : [], 'in', 'players:2', 'busy:45', 'ticks:200', 'gone']);
+    for (const p of [a, b]) {
+        const [, why, said] = await p.line(/^gone (\d+), server \d: (.*)/);
+        check(why === '5', `the match ended with ${why}: ${said}`);
+        await p.done();
+    }
+});
+// ...and one who stops their program's network in those seconds has left
+if (!web) test('a slow player can leave a match whose room is over', { ends: 200 }, async (lay, player) => {
+    const folder = mkdtempSync(join(tmpdir(), 'consensus-over-')), over = join(folder, 'over');
+    try {
+        const a = player('quick', network, [to(lay), 'makes:slow', 'in', 'players:2', 'ticks:200', 'gone']);
+        await a.line(/^did in$/);
+        const b = player('slow', network, [to(lay), 'enters:slow', 'in', 'players:2', 'busy:45', 'until:' + over, 'stops', 'gone']);
+        await a.done();
+        writeFileSync(over, 'go');
+        const [, why, said] = await b.line(/^gone (\d+), server \d: (.*)/);
+        check(why === '0', `it ended with ${why}: ${said}`);
+        await b.done();
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
 });
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);

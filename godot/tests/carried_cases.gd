@@ -168,7 +168,7 @@ func _made_leaves() -> void:
 	_saved(_node(Node3D.new(), "CaseFreeRig", rig, [_node(Node3D.new(), "Arm", arm, [ball.call()])]), path)
 	var by := _makes("CaseFreeRig", [path])
 	_case("a body in a scene code makes leaves with the node there that it's under", _lower(_root([by[0]]), [rig, arm, by[1]]), [
-		"Godot.SceneHolds;", "holder = part_0 };", "holder = part_1 };", "event(Destroyed) Godot_HeldGo("])
+		"holder = part_0 };", "holder = part_1 };", "Godot.TakesParts { parts = [], further = [part_1, part_1.more_0] };", "Godot.TakesParts { parts = [part_1] };", "Godot.TakesParts { parts = [part_1.more_0] };"])
 
 
 func _grows() -> void:

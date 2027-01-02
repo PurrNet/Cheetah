@@ -243,7 +243,6 @@ var _signals := {}
 var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
-var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
 var moves := PurrLowerCarried.moves("")   # what the game's own code moves (PurrLowerCarried.moves)
 var typed := {}   # the types of the nodes it moves or frees, by the words the Purr names each by (PurrLowerWho)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
@@ -831,8 +830,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(follow_body(flat, carried), "", 0)
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries, _parted), "", 0)
-	if _parted:
-		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -5607,30 +5604,6 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 ## Godot.ScenePart.node: which of its scene's parts it is, and the scene's number times this
 const PART_SCENE := 65536
 
-## What stands under the root of a scene code makes goes with it (Godot.ScenePart: packages/godot/scenes.purr). `hold`:
-## whether others go with one that isn't the root, which takes them along (PurrLower.parts_hold)
-static func parts_code(hold: bool) -> String:
-	var out := """// A scene's root destroyed: what goes with it does (a body is placed in the world, under no parent)
-event(Destroyed) Godot_PartsGo(with GodotScene, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	if hold:
-		out += """
-
-event(Destroyed) Godot_HeldGo(with Godot.SceneHolds, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	return out.replace("\r", "")
-
-
 ## A 3D body's Godot settings (PurrBuild._body) as Box3D.Body's fields, [name, value] each, its type first: those it has
 ## from the start, in GDScript's games and in C#'s (PurrBuildCSharp)
 static func body_settings_3d(body: Dictionary) -> Array:
@@ -6662,7 +6635,7 @@ func _prefab(i: int, info: Dictionary) -> PackedStringArray:
 		"values": func(n: Dictionary) -> Array: return _own_values(n) + _component_values(n, scene_comps, {"part_node": shown.size()}),
 		"node_of": func(n: Dictionary) -> String:
 			if _still(n):
-				return part.call(-1)   # not shown; it goes with the root (Godot_PartsGo)
+				return part.call(-1)   # not shown; it goes with the root (Godot.TakesParts)
 			at[n.path] = shown.size()
 			shown.append(_scaled({"path": n.path, "class": PurrLowerObstacle.shown_as(navigation, n), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
 			return part.call(shown.size() - 1),

@@ -300,7 +300,21 @@ public class Bodies2D : Cases2D
         Scenario("told/values_at_once", 1, "The same, given its speed in the first tick.", Number(0.1f, 2));
         it = Body(Box("Body", V(1, 2), Vector2.one, 30), 2.5f, 0);
         Box("Part", V(2, 0), Vector2.one, 0, it);
-        Watch(Script(Script(it, "BodyReader2D"), "Spinner2D", "speed", P(1, 2), "spin", 20f), "at speed center worldCenter pointSpeed mass");
+        Watch(Script(it, "Lopsided2D", "push", P(1, 2), "turn", 20f), "place speed spin center worldCenter pointSpeed mass");
+        string[] lopsided = { "as_made", "collider_off", "child_off", "larger", "woken", "hinged" };
+        for (int how = 0; how < lopsided.Length; how++)
+        {
+            Scenario("lopsided/" + lopsided[how], 1.2f, "A body of two boxes, whose weight isn't about its middle, goes and turns: " + new[] { "nothing else", "one is off for a while", "its child is off for a while",
+                "one is larger for a while", "it's off for a while, and goes and turns anew", "it's on a hinge" }[how] + ".", Number(0.1f, 2), Place(0.1f, 2), Turn(4, 2));
+            it = Body(Box("Body", V(0, 2), Vector2.one, 30), 2.5f, 0);
+            var part = Box("Part", V(1, 2), Vector2.one, 0, it);
+            if (how == 5) it.AddComponent<HingeJoint2D>();
+            // (An object goes off a tick later in the match, and a hinge's spin is as near as its solver has it: so slowly that
+            // either is little)
+            float slowly = how == 2 || how >= 4 ? 0.3f : 1;
+            Watch(Script(it, "Lopsided2D", "push", P(1, 2) * slowly, "turn", 150 * slowly, "part", part, "how", how), "place turn speed spin center");
+            if (how == 4) Script(Thing("Waker"), "Waker2D", "body", it, "push", P(0.6f, 0), "turn", -60f);
+        }
         Scenario("told/rotation", 3, "What a body's rotation says as it turns past 360.", Number(6));
         Watch(Script(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "BodyReader2D"), "Spinner2D", "spin", 200f), "turned");
         Scenario("told/sleeps", 3, "A box lands and falls asleep.", Flag(15));

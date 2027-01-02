@@ -1081,18 +1081,10 @@ void b3UpdateBodyMassData( b3World* world, b3Body* body )
 	}
 
 	// Move center of mass.
-	b3Pos oldCenter = bodySim->center;
+	// Purr: and leave its speed as it is, which is the center's wherever that is (see ../CHANGES.md)
 	bodySim->localCenter = localCenter;
 	bodySim->center = b3TransformWorldPoint( bodySim->transform, bodySim->localCenter );
 	bodySim->center0 = bodySim->center;
-
-	// Update center of mass velocity
-	b3BodyState* state = b3GetBodyState( world, body );
-	if ( state != NULL )
-	{
-		b3Vec3 deltaLinear = b3Cross( state->angularVelocity, b3SubPos( bodySim->center, oldCenter ) );
-		state->linearVelocity = b3Add( state->linearVelocity, deltaLinear );
-	}
 
 	// Compute body extents relative to center of mass
 	shapeId = body->headShapeId;
@@ -2009,19 +2001,11 @@ void b3Body_SetMassData( b3BodyId bodyId, b3MassData massData )
 	body->inertia = massData.inertia;
 	bodySim->localCenter = massData.center;
 
-	b3Pos oldCenter = bodySim->center;
+	// Purr: its speed stays as it is, as in b3UpdateBodyMassData
 	b3Pos center = b3TransformWorldPoint( bodySim->transform, massData.center );
 	bodySim->center = center;
 	bodySim->center0 = center;
 	bodySim->invMass = body->mass > 0.0f ? 1.0f / body->mass : 0.0f;
-
-	// Update center of mass velocity
-	b3BodyState* state = b3GetBodyState( world, body );
-	if ( state != NULL )
-	{
-		b3Vec3 deltaLinear = b3Cross( state->angularVelocity, b3SubPos( bodySim->center, oldCenter ) );
-		state->linearVelocity = b3Add( state->linearVelocity, deltaLinear );
-	}
 
 	float det = b3Det( body->inertia );
 

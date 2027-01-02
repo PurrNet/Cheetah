@@ -45,7 +45,13 @@ void PartStands2D(float4x4 over, out float2 at, out float turn, out float2 grown
 // Which node under a spawned scene's root an entity stands for (-1: none shown). `holder`: what it goes with, where that
 // isn't its parent
 component ScenePart { Entity root; [Number("GodotScene", 65536)] int node = -1; [PartOf] Entity holder; }
-[Sparse] component SceneHolds { } // One under a scene's root that others go with, wherever code puts it
+#if PACKAGE_NAMED_TakesParts
+// A scene's root, or one under it, with all whose `holder` it is: they stand in the world, under no parent, and go with it.
+// Each has its own, for one that's destroyed or kept to look at no others'. `further`: in the root, those of the ones under it
+[Sparse] component TakesParts { List<Entity> parts; List<Entity> further; }
+
+event(Destroyed) PartsGo(TakesParts takes) { foreach (var part in takes.parts) part.Destroy(); }
+#endif
 
 // A body's text says where it is from the scene's root. Until the queue that spawns it has run, it goes where the root is
 // each time it's looked at, from where the root last had it (`stepPosition` and the like, which are the step's from its first
@@ -254,13 +260,15 @@ event(Destroyed) LeavesWith(with TakesAlong, query (GoesWith its) under)
 #endif
 
 #if PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepParts || PACKAGE_NAMED_KeepBesideOwner
-event PartsKept { Entity root; }
+event PartsKept { Entity root; bool made; }
 
-// Keeps a node code has just made when the scene changes (`get_tree().root.add_child`)
+// Keeps a node code has just made when the scene changes (`get_tree().root.add_child`). All that goes with it is of its scene
 void KeepMade(Entity node)
 {
     Scene.Keep(node);
-    KeepParts(node);
+#if PACKAGE_NAMED_TakesParts
+    Send(PartsKept { root = node, made = true });
+#endif
 }
 
 // ...and what goes with one that is kept and is under nothing in the match: the bodies under it, and their further shapes
@@ -271,22 +279,23 @@ void KeepParts(Entity node)
 #endif
 }
 
-#if SCENE_PARTS
-event(PartsKept kept) KeepsParts(query (ScenePart part) parts, World world)
+#if PACKAGE_NAMED_TakesParts
+event(PartsKept kept) KeepsParts(World world)
 {
     if (Scene.Of(kept.root) != default) return; // It is under another node, which it stays with
-    foreach (var each in parts)
-    {
-        if (each.part.root == kept.root && world.Parent(each.entity) == default) Scene.Keep(each.entity);
-    }
+    if (!world.TryGet<TakesParts>(kept.root, out var takes)) return;
+    foreach (var part in takes.parts) KeepPart(world, part);
+    foreach (var part in takes.further) KeepPart(world, part);
 }
+
+void KeepPart(World world, Entity part) { if (world.Exists(part) && world.Parent(part) == default) Scene.Keep(part); }
 #endif
 
 #if PACKAGE_NAMED_GoesWith
 // One may be under another: each that is kept has the next looked at. The one kept is at the top from now on
 event(PartsKept kept) KeepsUnder(query (GoesWith its) under, World world)
 {
-    if (Scene.Of(kept.root) != default) return;
+    if (kept.made || Scene.Of(kept.root) != default) return;
     if (world.Has<GoesWith>(kept.root)) kept.root.Remove(GoesWith);
     mut bool more = false;
     foreach (var each in under)
@@ -300,14 +309,15 @@ event(PartsKept kept) KeepsUnder(query (GoesWith its) under, World world)
 #endif
 
 #if PACKAGE_BOX3D || PACKAGE_BOX2D
-#if SCENE_PARTS
+#if PACKAGE_NAMED_TakesParts
 [After(KeepsParts)]
 #endif
 #if PACKAGE_NAMED_GoesWith
 [After(KeepsUnder)]
 #endif
-event(PartsKept) KeepsShapes()
+event(PartsKept kept) KeepsShapes()
 {
+    if (kept.made) return;
 #if PACKAGE_BOX3D
     Box3D.KeepShapes();
 #endif

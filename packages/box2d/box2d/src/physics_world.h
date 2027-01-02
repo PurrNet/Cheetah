@@ -399,6 +399,9 @@ b2World* b2GetWorldLocked( int index );
 // proxy, so callers don't fold an empty world's origin into a running bounds.
 bool b2ComputeWorldBounds( b2World* world, b2AABB* bounds );
 
+// Purr: whether a body keeps its velocity where its center of mass moves (b2World_KeepSpeeds)
+bool b2KeepsSpeeds( const b2World* world );
+
 void b2ValidateConnectivity( b2World* world );
 void b2ValidateSolverSets( b2World* world );
 void b2ValidateContacts( b2World* world );

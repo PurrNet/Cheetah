@@ -2275,9 +2275,24 @@ purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_
 purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
 purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
+foreach(mode IN ITEMS RANGE OWNED) # ...where what's far, or another player's, isn't predicted
+    string(TOLOWER ${mode} lower)
+    purr_add_game(purrc_e2e_shards_crossing_${lower} SOURCES e2e/shards_crossing.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_crossing_test.c")
+    target_include_directories(purrc_e2e_shards_crossing_${lower} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_shards_crossing_${lower} COMMAND purrc_e2e_shards_crossing_${lower})
+endforeach()
 purr_e2e_test(shards_ticks) # What crosses a border has run every tick once, as in the same world whole
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
 purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
+purr_add_game(purrc_e2e_shards_twice EMBED SOURCES e2e/shards_twice.purr NAME game # What two of the worlds drawn own, drawn once
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_twice_test.c")
+purr_add_game(purrc_e2e_shards_twice_range EMBED SOURCES e2e/shards_twice.purr NAME game DEFINES RANGE # ...with a predictionRange
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_twice_test.c")
+foreach(_test IN ITEMS purrc_e2e_shards_twice purrc_e2e_shards_twice_range)
+    target_include_directories(${_test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME ${_test} COMMAND ${_test})
+endforeach()
 purr_add_game(purrc_e2e_shards_trees_range EMBED SOURCES e2e/shards_trees.purr NAME game DEFINES RANGE # ...with a predictionRange, for an engine
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_trees_range_test.c")
 target_include_directories(purrc_e2e_shards_trees_range PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -2785,6 +2800,20 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random loops over lists that their bodies change, or leave as they are, each against one that asks for every item
+    set(random_loops "${CMAKE_CURRENT_BINARY_DIR}/random_loops/game.purr")
+    add_custom_command(OUTPUT "${random_loops}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" "${random_loops}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS foreach_random.mjs VERBATIM)
+    add_custom_target(purrc_random_loops_game DEPENDS "${random_loops}")
+    purr_add_game(purrc_e2e_foreach_random SOURCES "${random_loops}" NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/foreach_random_test.c")
+    target_include_directories(purrc_e2e_foreach_random PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_dependencies(purrc_e2e_foreach_random purrc_random_loops_game)
+    add_test(NAME purrc_e2e_foreach_random COMMAND purrc_e2e_foreach_random)
+    add_test(NAME purrc_foreach_once # Most of those whose body leaves the list as it is find its items once
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/foreach_random.mjs" --once "${PURRC_PATH}" "${random_loops}"
+            "${CMAKE_CURRENT_BINARY_DIR}/random_loops/once")
     # ...and programs with lists that only a local has, which stay plain, and with each way one can be given a second name
     set(own_objects "${CMAKE_CURRENT_BINARY_DIR}/own_objects/game.purr")
     add_custom_command(OUTPUT "${own_objects}"
@@ -3357,6 +3386,13 @@ add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_h
 purr_e2e_test(objects_index) # A place in an object by an index that makes another, which can move the first
 purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves its `out`s with
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
+purr_e2e_test(objects_hidden_waits) # ...nor what a task that waits keeps of them, and that one a player's machine guessed wrong lets go of its own
+target_compile_definitions(purrc_e2e_objects_hidden_waits PRIVATE PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+purr_add_game(purrc_e2e_objects_hidden_waits_stored OBJECTS_STORED SOURCES e2e/objects_hidden_waits.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_waits_test.c")
+target_include_directories(purrc_e2e_objects_hidden_waits_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_objects_hidden_waits_stored PRIVATE HIDDEN_WAITS_STORED PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+add_test(NAME purrc_e2e_objects_hidden_waits_stored COMMAND purrc_e2e_objects_hidden_waits_stored)
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
 purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game
@@ -3480,7 +3516,7 @@ purr_e2e_test(tasks_flow)
 # where that freed something.
 if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
     foreach(name tasks tasks_flow task_handles function_tasks task_owner task_told_to_end task_queries task_collect task_unstarted task_stops task_visibility visibility_waits
-            task_for_entity task_query_own intake_fields)
+            objects_hidden_waits task_for_entity task_query_own intake_fields)
         add_test(NAME purrc_e2e_${name}_checked COMMAND purrc_e2e_${name})
         set_tests_properties(purrc_e2e_${name}_checked PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1")
     endforeach()
@@ -4483,13 +4519,16 @@ foreach(cut IN ITEMS range filters_range filters_owned ties_range ties_owned tie
         set(seeds "")
         if(cut STREQUAL "range")
             add_test(NAME ${target}_came COMMAND ${target} --seed 5022 --frames 300) # One comes with what it holds, and before it
-            set(seeds 7080 7086 8377) # A tie left out as far goes along to another shard, and is near there as old as it was
+            # A tie left out as far goes along to another shard, and is near there as old as it was. And what a server handed
+            # over and its client hadn't guessed (40023)
+            set(seeds 7080 7086 8377 40023)
         elseif(cut STREQUAL "owned")
             set(seeds 7071 30121) # A server dropped a tick it owed, and what came from a neighbour ran one twice; over and back in predicted ticks
         elseif(cut STREQUAL "filters_owned")
-            # Far as it went over; a length to what a neighbour shows (30142); in one shard's client or another's (30163); and
-            # over and back in predicted ticks (30189)
-            set(seeds 30140 30142 30145 30163 30189)
+            # Far as it went over; a length to what a neighbour shows (30142); in one shard's client or another's (30163); over
+            # and back in predicted ticks (30189); and kept ticks with a neighbour as it was then (40012), or from before the
+            # confirmed world had its thing at all (40005)
+            set(seeds 30140 30142 30145 30163 30189 40005 40012)
         endif()
         foreach(seed IN LISTS seeds)
             add_test(NAME ${target}_over_${seed} COMMAND ${target} --seed ${seed} --frames 300)

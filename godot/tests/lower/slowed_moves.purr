@@ -45,6 +45,7 @@ event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
     physics.dampFirst = true;
     physics.frictionMix = Box2D.Mix.Minimum;
     physics.bounceMix = Box2D.Mix.Added;
+    physics.keepsSpeed = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

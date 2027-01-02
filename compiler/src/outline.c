@@ -637,13 +637,15 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
         sb_printf(out, ", \"line\": %d, \"column\": %d}%s", at.line, at.col, i + 1 < without.count ? "" : "\n]");
     }
     if (helpers) sb_put(out, helpers);
+    if (bindings) sb_put(out, ", \"files\": ["); // Also where the host's code has nothing of them
     for (int i = 0; i < text_count; i++) {
-        sb_put(out, i ? ",\n  {\"path\": " : ", \"files\": [\n  {\"path\": ");
+        sb_put(out, i ? ",\n  {\"path\": " : "\n  {\"path\": ");
         put_json_c(out, texts[i].path);
         sb_put(out, ", \"text\": ");
         put_json_c(out, texts[i].text);
-        sb_put(out, i + 1 < text_count ? "}" : "}\n]");
+        sb_put(out, i + 1 < text_count ? "}" : "}\n");
     }
+    if (bindings) sb_put(out, "]");
     sb_put(out, "}\n");
     free(lines.starts);
 }

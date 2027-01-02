@@ -357,6 +357,18 @@ CASES(bodies)
 	Pushed(TEXT("heavier"), EPush::Heavier, TEXT("Its mass is set to four times as much, and then it's pushed."));
 	Pushed(TEXT("damp"), EPush::Damp, TEXT("Its dampings are set as it flies."), [](APushed& One) { One.Speed = V(300, 0, 300); One.Spin = V(0, 0, 90); });
 	Pushed(TEXT("center"), EPush::Center, TEXT("Its center of mass is moved, and then it's pushed."));
+	const TCHAR* const Lopsided[][2] = { { TEXT("as_made"), TEXT("nothing else") }, { TEXT("shape_off"), TEXT("one is off for a while") }, { TEXT("shape_moved"), TEXT("one is elsewhere for a while") },
+		{ TEXT("larger"), TEXT("one is larger for a while") } };
+	for (int32 i = 0; i < 4; i++)
+	{
+		Scene(FString(TEXT("lopsided/")) + Lopsided[i][0], 1.2, FString::Printf(TEXT("A body of two boxes, whose weight isn't about its middle, goes and turns: %s."), Lopsided[i][1]), [i]
+		{
+			ALopsided* One = Put<ALopsided>(V(0, 0, 200), [&](ALopsided& Is) { Is.How = ELopsided(i); Is.Body->Mass = 0; });
+			for (UPrimitiveComponent* Box : { One->Shape.Get(), One->Part.Get() }) Box->SetPhysMaterialOverride(Material(0.5f, 0, -1, -1, 1, 1));
+			Watch(TEXT("body"), One, TEXT("place turn Goes Turns Middle"));
+			Allow(TEXT("place"), 5, 2);
+		});
+	}
 	Scene(TEXT("tops/given"), 0.7, TEXT("It is given 7000 degrees a second. The project's Max Angular Velocity is Unreal's own, 3600."), []
 	{
 		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); }), TEXT("Turns May"));

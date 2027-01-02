@@ -122,7 +122,8 @@ static void gen_client_changes(gen *g)
     const char *hasher_type = heapy ? "purr_client_hasher *" : "purr_writer *";
     const bool waits = waits_told(g), handles = handles_told(g);
     // A match of objects that says which each is (client_objects_codegen.inc): what goes through the places of those
-    const bool keyed = objects_keyed(prog);
+    const bool keyed = objects_keyed(prog), asks = waits_ask_objects(g, NULL);
+    const char *had_end = asks ? "    purr_client_had_end();\n" : ""; // (What purr_client_compare kept, for what's told of the waits)
     const char *objects_param = keyed ? ", purr_client_objects *objects" : "", *objects_arg = keyed ? ", objects" : "";
     const char *values_back = keyed ? "    purr_value_by = values_by;\n" : "";
     int *deniable = malloc(((size_t)prog->components.count + 1u) * sizeof *deniable);
@@ -395,7 +396,7 @@ static void gen_client_changes(gen *g)
         const char *see_objects = keyed ? ", &objects" : "";
         if (keyed) sb_put(o, "    purr_client_objects_begin(&objects, b, false);\n");
         sb_printf(o, "    hs->heaps = (purr_heaps *)(uintptr_t)&b->heap;\n    purr_client_see(b, recipient, hs%s, &lb, some);\n", see_objects);
-        if (keyed) sb_put(o, "    purr_client_see_objects(&objects, &lb);\n    purr_client_objects_begin(&objects, w, false);\n");
+        if (keyed) sb_put(o, "    purr_client_see_objects(&objects, recipient, &lb);\n    purr_client_objects_begin(&objects, w, false);\n");
         sb_printf(o, "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
                   "    hs->heaps = (purr_heaps *)(uintptr_t)&w->heap;\n"
                   "    // The world the match ticks, as this tick's check left it: what it kept of each row. Kept at another tick\n"
@@ -404,7 +405,7 @@ static void gen_client_changes(gen *g)
                   "    else purr_client_see(w, recipient, hs%s, &ln, some);\n%s"
                   "    free(marks);\n"
                   "    purr_client_memo_unshare(memo);\n    free(hs->out.data);\n    free(hs->reach);\n", see_objects, see_objects,
-                  keyed ? "    purr_client_see_objects(&objects, &ln);\n" : "");
+                  keyed ? "    purr_client_see_objects(&objects, recipient, &ln);\n" : "");
     } else {
         sb_put(o, "    purr_writer scratch = {.grows = true};\n"
                   "    purr_text_use((purr_heaps *)&b->heap, NULL);\n    purr_client_see(b, recipient, &scratch, &lb, NULL);\n"
@@ -572,6 +573,7 @@ static void gen_client_changes(gen *g)
                   "    purr_client_put_ended(&nw, w, recipient, &noted, &known);\n"
                   "    purr_client_handles_free(&noted);\n    purr_client_handles_free(&had);\n    purr_client_handles_free(&known);\n");
     }
+    sb_put(o, had_end);
     gen_client_stores(g, o, "w", "    ");
     sb_put(o, ""
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
@@ -893,7 +895,9 @@ static void gen_client_changes(gen *g)
                   "static void purr_client_doubt_waits(purr_world *w, const purr_world *b, const purr_player_id recipient, const uint8_t *apart,\n"
                   "                                    const uint32_t groups, const purr_world *ran)\n{\n"
                   "    (void)recipient; (void)apart; (void)groups; (void)ran;\n"
-                  "    purr_text_use(&w->heap, NULL);\n    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
+                  "    purr_text_use(&w->heap, NULL);\n");
+        gen_client_stores(g, o, "w", "    "); // (What one that ends had goes from there)
+        sb_put(o, "    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
         for (int i = 0; i < g->tasks.count; i++) {
             if (!task_waits(g->tasks.items[i].fn)) continue;
             const char *id = task_id(g->tasks.items[i].fn);
@@ -934,8 +938,8 @@ static void gen_client_changes(gen *g)
                          "        mine->went = mine->went / PURR_TASK_DOUBTS * PURR_TASK_DOUBTS + times;\n    }\n", id, id, id, id, looks.data ? looks.data : "", i, id, id);
         }
         sb_put(o, "    free(had);\n}\n\n");
-        if (own_only) sb_put(o, "static void purr_game_client_doubt_waits(void *world, const void *own, const void *before, const purr_player_id recipient)\n{\n"
-                                "    purr_client_doubt_waits(world, before, recipient, NULL, 0, own);\n}\n\n");
+        if (own_only) sb_printf(o, "static void purr_game_client_doubt_waits(void *world, const void *own, const void *before, const purr_player_id recipient)\n{\n"
+                                   "    purr_client_doubt_waits(world, before, recipient, NULL, 0, own);\n%s}\n\n", had_end);
     }
     // A player's machine saying what its own run of the ticks after the world it confirmed came to, and putting back the
     // parts of it that came out otherwise. A player's worlds share one memo of what's hashed (its key: gen_client_hashes)
@@ -950,7 +954,9 @@ static void gen_client_changes(gen *g)
               "    // sums are half a byte an entity\n"
               "    sums->count = 1u;\n"
               "    while (sums->count * 2u <= most && (sums->count < 8u || (uint64_t)sums->count * 4u < (uint64_t)c.records + c.gone)) sums->count *= 2u;\n"
-              "    purr_client_sum_up(&c, sums);\n    purr_client_compared_free(&c);\n"
+              "    purr_client_sum_up(&c, sums);\n    purr_client_compared_free(&c);\n");
+    sb_put(o, had_end);
+    sb_put(o, ""
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n    return true;\n}\n\n"
               "static bool purr_game_client_changes_back(void *world, const void *before, const purr_player_id recipient, const uint8_t *apart,\n"
               "                                          const uint32_t groups)\n{\n"
@@ -974,6 +980,7 @@ static void gen_client_changes(gen *g)
     if (waits) sb_put(o, "    purr_client_waits_put(&purr_client_wait_game_of, b, &c.waits, recipient, &now, b->Time.tick, false);\n");
     if (handles) sb_put(o, "    purr_client_noting = NULL;\n    purr_client_waits_note_over(&purr_client_wait_game_of, &c.waits, &noted);\n"
                            "    purr_client_put_ended(&now, b, recipient, &noted, NULL);\n    purr_client_handles_free(&noted);\n");
+    sb_put(o, had_end);
     sb_put(o, ""
               "    purr_text_use(&w->heap, NULL);\n    purr_client_put_shared(&was, w, recipient);\n"
               "    if (plan.overflow || now.overflow || was.overflow) purr_out_of_memory();\n"

@@ -4554,6 +4554,9 @@ func _process(delta: float) -> void:
 		_frame_after(_step_shown, _step_poll_us)
 		return
 	var sampled := _frame_before(delta)
+	# Where the match's ticks take long, this player's inputs go out before they run
+	if _network and simulation.frame_first(sampled[0], sampled[1].x, sampled[1].y):
+		_network.flush(simulation)
 	simulation.frame(sampled[0], sampled[1].x, sampled[1].y)
 	_frame_after(delta, sampled[2])
 

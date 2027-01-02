@@ -4,6 +4,27 @@ prefab Camp
     Marked { mark = 1 };
     Transform;
     Godot.HoldsBodies { first = Turret };
+    Godot.TakesParts { parts = [Turret] };
     loose entity Turret { Box3D.Body { position = float3(4, 0, 0) }; Marked { mark = 2 }; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; }
     entity Flag { Transform { localPosition = float3(0, 9, 0) }; Marked { mark = 3 }; Godot.ScenePart { root = this.root, node = 2 }; }
+}
+
+// ...and one whose bodies go with the node they are under there, which code frees: an arm with a ball, whose further shape goes
+// with that, and a post
+prefab Crane
+{
+    Transform;
+    Godot.HoldsBodies { first = Ball };
+    Godot.TakesParts { parts = [Post], further = [Ball, Ball.Side] };
+    entity Arm { Transform { localPosition = float3(0, 3, 0) }; Arm; Godot.ScenePart { root = this.root, node = 0 }; Godot.TakesParts { parts = [Ball] }; }
+    loose entity Ball
+    {
+        Box3D.Body { position = float3(0, 4, 0), gravityScale = 0 };
+        Ball;
+        Godot.ScenePart { root = this.root, node = 1, holder = Arm };
+        Godot.HeldBody { next = Post };
+        Godot.TakesParts { parts = [Ball.Side] };
+        loose entity Side { Box3D.Part { of = Ball }; Box3D.Sphere { radius = 0.5 }; Side; Godot.ScenePart { root = this.root, node = -1, holder = Ball }; }
+    }
+    loose entity Post { Box3D.Body { position = float3(4, 0, 0), gravityScale = 0 }; Post; Godot.ScenePart { root = this.root, node = 2, holder = this.root }; }
 }

@@ -461,7 +461,8 @@ public class Lander2D : SimulatedIdentity
   two meters above it has its center 0.88 meters up. A Kinematic or Static body's center is its place.
 - `ForceMode2D.Force` (the default) is a tick's push, `Impulse` all at once, as `AddForce` gives them.
 - Each works of the object's own body and of another's (what a ray met, a field), as `AddForce` does. Code that reads
-  a center or a point's speed reads the world the last physics step left, as a query does.
+  a center or a point's speed reads the world the last physics step left, as a query does. A new object's center is known
+  from its `Start` on.
 - A body never asked pays nothing for it: nothing about its center is kept.
 
 ### A body's mass

@@ -3,8 +3,9 @@
 // Included by codegen.c before client_state_codegen.inc.
 //
 // A wait is told to a player who sees its object, each component of the object
-// its code uses that the object has, the scene what it makes joins, and all that
-// what it still needs was worked out from (wait_values.h). What it still needs is
+// its code uses that the object has, the scene what it makes joins, all that
+// what it still needs was worked out from (wait_values.h), and something that has
+// each of the match's objects (shared structs) it still needs. What it still needs is
 // where it stopped, until when it waits, its parameters and variables it reads
 // again before it gives them another value, and how it numbers and rolls what it
 // makes. A place it waits at is never told where it waits for something else than
@@ -24,7 +25,7 @@ static bool wait_type_tells(const type t, const int depth)
 {
     if (t.kind == TY_RESIDENT || t.kind == TY_LOCAL_ENTITY || t.kind == TY_ACTION || t.kind == TY_WORLD || t.kind == TY_QUERY || depth > 16) return false;
     if (!t.decl || t.kind == TY_ENUM || t.kind == TY_ENTITY) return true;
-    if (t.decl->is_shared) return false; // Where the object is among the match's own
+    if (t.decl->is_shared) return true; // By its key, where the player has it: waits_ask_objects
     if (t.decl->task_handle) return !t.decl->task_local;
     if (depth && (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE)) return false;
     if (t.decl->array_of && !wait_type_tells((type){TY_RECORD, t.decl->array_of}, depth + 1)) return false;
@@ -102,6 +103,58 @@ static bool wait_frame_told(gen *g, const task_info *ti)
     return false;
 }
 
+static bool result_told(gen *g, const decl *fn);
+
+// Whether a slot of a frame, which has a T? as two fields, holds objects; the types those are in, added to `kinds`
+static bool slot_objects(const type t, type_list *kinds)
+{
+    if (!slot_holds_object(t)) return false;
+    if (t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) {
+        if (kinds) vec_push(*kinds, t);
+        return true;
+    }
+    for (int i = 0; kinds && i < t.decl->fields.count; i++) if (type_has_shared(t.decl->fields.items[i].type)) vec_push(*kinds, t.decl->fields.items[i].type);
+    return true;
+}
+
+// Whether what's told of some wait, or of what a kept task gave, names objects: who may be told it goes by who has those
+static bool waits_ask_objects(gen *g, type_list *kinds)
+{
+    bool any = false;
+    for (int i = 0; g->wait_values && g->prog->uses_shared && i < g->tasks.count; i++) {
+        const task_info *ti = &g->tasks.items[i];
+        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) any |= slot_objects(ti->fn->result, kinds);
+        if (task_is_completion(ti->fn)) continue;
+        for (int k = 0; k < ti->points.count; k++) {
+            kept_slots needs = {0};
+            comp_mask own;
+            if (!wait_point_told(g, ti, k, &needs, &own)) continue;
+            for (int n = 0; n < needs.count; n++) any |= slot_objects(needs.items[n].type, kinds);
+        }
+    }
+    return any;
+}
+
+// The objects a slot holds, gone through (purr_client_had_of)
+static void gen_slot_refs(gen *g, const kept_slot *s)
+{
+    sb *o = &g->c;
+    sb place = {0};
+    if (s->type.kind != TY_OPTIONAL && s->type.kind != TY_FAILABLE) {
+        sb_printf(&place, "&f->%s", s->name);
+        gen_refs_call(o, s->type, place.data, "        ");
+        return;
+    }
+    for (int part = 0; part < s->type.decl->fields.count; part++) {
+        const type t = s->type.decl->fields.items[part].type;
+        if (!type_has_shared(t)) continue;
+        sb at = {0};
+        sb_printf(o, "        if (%sf->%s_ok)", part ? "!" : "", s->name);
+        sb_printf(&at, "&f->%s_%s", s->name, part ? "error" : "value");
+        gen_refs_call(o, t, at.data, " ");
+    }
+}
+
 static bool wait_kind_told(gen *g, const task_info *ti)
 {
     return g->wait_values && task_waits(ti->fn) && !ti->fn->server_only && wait_frame_told(g, ti);
@@ -124,16 +177,16 @@ static bool waits_told(gen *g)
     return false;
 }
 
-// Whether who may be told a wait of this frame goes by who sees the entities it names
-static bool wait_frame_entities(gen *g, const task_info *ti)
+// Whether who may be told a wait of this frame goes by who sees the entities it names, or with `objects`, by who has those
+static bool wait_frame_names(gen *g, const task_info *ti, const bool objects)
 {
     for (int k = 0; k < ti->points.count; k++) {
         kept_slots needs = {0};
         comp_mask own;
         if (!wait_point_told(g, ti, k, &needs, &own)) continue;
-        for (int i = 0; i < needs.count; i++) if (needs.items[i].from.row) return true;
+        for (int i = 0; i < needs.count; i++) if (objects ? slot_holds_object(needs.items[i].type) : needs.items[i].from.row) return true;
         const task_info *child = wait_point_calls(g, &ti->points.items[k]);
-        if (child && wait_frame_entities(g, child)) return true;
+        if (child && wait_frame_names(g, child, objects)) return true;
     }
     return false;
 }
@@ -240,6 +293,14 @@ static void gen_wait_frame(gen *g, const task_info *ti)
                     sb_printf(&place, "f->%s", needs.items[i].name);
                     gen_wait_sees(g, needs.items[i].type, place.data, 0);
                 }
+                bool objects = false;
+                for (int i = 0; i < needs.count; i++) {
+                    if (!slot_holds_object(needs.items[i].type)) continue;
+                    if (!objects) sb_put(o, "        purr_client_objects *const objects = purr_client_had_of(w, recipient);\n");
+                    objects = true;
+                    gen_slot_refs(g, &needs.items[i]);
+                }
+                if (objects) sb_put(o, "        if (!purr_client_had_all(objects)) return false;\n");
                 if (child) sb_printf(o, "        return purr_wait_holds_%s(w, &f->%s, owner, recipient);\n    }\n", child_frame, inside.data);
                 else sb_put(o, "        return true;\n    }\n");
                 continue;
@@ -292,11 +353,17 @@ static void gen_client_ended(gen *g)
         sb_printf(o, "    case INT64_C(%llu): {\n        *kind = %du;\n", (unsigned long long)task_code(fn), i);
         const value_from from = fn->result.kind == TY_VOID ? (value_from){0} : wait_value_result(g->wait_values, fn);
         bool asks = from.row;
+        const bool objects = fn->result.kind != TY_VOID && slot_holds_object(fn->result);
         for (int c = 0; c < g->prog->components.count; c++) asks |= mask_has(from.own, c);
-        if (asks) {
-            sb_printf(o, "        if (w->purr_visibility_state.client) return true;\n"
-                         "        const %s *f = &((const purr_task_%s *)purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, (uint32_t)v->row, 0))->frame;\n",
+        if (asks || objects) {
+            sb_printf(o, "        const %s *f = &((const purr_task_%s *)purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, (uint32_t)v->row, 0))->frame;\n",
                       type_cname(task_of(g, fn->task_result_store)->frame), result, result, result);
+            if (objects) { // (Also there: it may have let go of one that the world it's put back to has)
+                sb_put(o, "        purr_client_objects *const objects = purr_client_had_of(w, recipient);\n");
+                gen_slot_refs(g, &(kept_slot){"purr_result", fn->result, {0}});
+                sb_put(o, "        if (!purr_client_had_all(objects)) return false;\n");
+            }
+            if (asks) sb_put(o, "        if (w->purr_visibility_state.client) return true;\n");
             for (int c = 0; c < g->prog->components.count; c++) {
                 if (mask_has(from.own, c)) sb_printf(o, "        if (!purr_visibility_component(w, f->purr_owner, %du, recipient)) return false; // " STR_FMT "\n",
                                                      c, STR_ARG(g->prog->components.items[c]->qualified));
@@ -309,7 +376,9 @@ static void gen_client_ended(gen *g)
               // (A value it gave can hold handles as well: they're noted as it's written, and gone through after)
               "// Those of `noted` that a recipient may be told, but the ones in `known`, which they have as they are\n"
               "static void purr_client_put_ended(purr_writer *to, const purr_world *w, const purr_player_id recipient, purr_client_handles *noted,\n"
-              "                                  const purr_client_handles *known)\n{\n"
+              "                                  const purr_client_handles *known)\n{\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_KEYS", "    ");
+    sb_put(o, ""
               "    purr_writer ended = {.grows = true}, *const out = &ended;\n    uint32_t count = 0;\n"
               "    purr_client_handles *const outer = purr_client_noting;\n    purr_client_noting = noted;\n"
               "    for (uint32_t i = 0; i < noted->count; i++) {\n"
@@ -329,7 +398,9 @@ static void gen_client_ended(gen *g)
         gen_wait_slot(g, &(kept_slot){"purr_result", fn->result, {0}}, true);
         sb_put(o, "        break;\n        }\n");
     }
-    sb_put(o, "        default: break;\n        }\n    }\n    purr_client_noting = outer;\n"
+    sb_put(o, "        default: break;\n        }\n    }\n    purr_client_noting = outer;\n");
+    if (objects_keyed(g->prog)) sb_put(o, "    purr_value_by = values_by;\n");
+    sb_put(o, ""
               "    if (ended.overflow) purr_out_of_memory();\n"
               "    purr_write_varint(to, count);\n    if (count) purr_write_bytes(to, ended.data, ended.size);\n    free(ended.data);\n}\n\n"
               "// ...and which of those in what they were sent before had completed then: `w` as it was\n"
@@ -384,20 +455,14 @@ static void gen_client_waits(gen *g)
     const int first = codec->count;
     for (int i = 0; i < g->tasks.count; i++) {
         const task_info *ti = &g->tasks.items[i];
-        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) {
-            refuse_waiting(ti->fn, ti->fn->result);
-            wait_slot_codecs(codec, ti->fn->result);
-        }
+        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) wait_slot_codecs(codec, ti->fn->result);
         if (task_is_completion(ti->fn) || !wait_frame_told(g, ti)) continue;
         if (ti->fn->rolls) client_codec_type(codec, (type){TY_STRUCT, prog->random});
         for (int k = 0; k < ti->points.count; k++) {
             kept_slots needs = {0};
             comp_mask own;
             if (!wait_point_told(g, ti, k, &needs, &own)) continue;
-            for (int n = 0; n < needs.count; n++) {
-                refuse_waiting(ti->fn, needs.items[n].type);
-                wait_slot_codecs(codec, needs.items[n].type);
-            }
+            for (int n = 0; n < needs.count; n++) wait_slot_codecs(codec, needs.items[n].type);
         }
     }
     sb_put(o, "// ---------------------------------------------------------------------------\n"
@@ -422,8 +487,9 @@ static void gen_client_waits(gen *g)
         sb handle = {0};
         if (ti->fn->handles_tasks) sb_printf(&handle, "offsetof(purr_task_%s, frame.purr_handle_id)", id);
         if (!task_waits(ti->fn)) sb_put(o, "    {0},\n");
-        else sb_printf(o, "    {offsetof(purr_task_%s, frame.purr_born), offsetof(purr_task_%s, frame.purr_cause_path), sizeof(purr_task_%s), %s, %s, %s}, // " STR_FMT "\n",
-                       id, id, id, handle.data ? handle.data : "0u", wait_kind_told(g, ti) ? "true" : "false", wait_frame_entities(g, ti) ? "true" : "false", STR_ARG(ti->fn->qualified));
+        else sb_printf(o, "    {offsetof(purr_task_%s, frame.purr_born), offsetof(purr_task_%s, frame.purr_cause_path), sizeof(purr_task_%s), %s, %s, %s, %s}, // " STR_FMT "\n",
+                       id, id, id, handle.data ? handle.data : "0u", wait_kind_told(g, ti) ? "true" : "false", wait_frame_names(g, ti, false) ? "true" : "false",
+                       wait_frame_names(g, ti, true) ? "true" : "false", STR_ARG(ti->fn->qualified));
     }
     sb_put(o, "};\n\n"
               "static void purr_client_wait_use(const void *world)\n{\n    const purr_world *w = world;\n    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n}\n\n"
@@ -456,7 +522,10 @@ static void gen_client_waits(gen *g)
     }
     sb_put(o, "    default: return false;\n    }\n}\n\n"
               "static void purr_client_wait_put(const void *world, const uint32_t kind, const uint32_t row, purr_writer *out, const int32_t now)\n{\n"
-              "    const purr_world *w = world;\n    (void)w;\n    (void)row;\n    (void)out;\n    (void)now;\n    switch (kind) {\n");
+              "    const purr_world *w = world;\n    (void)w;\n    (void)row;\n    (void)out;\n    (void)now;\n");
+    const bool objects = waits_ask_objects(g, NULL);
+    if (objects) gen_client_values_by(g, o, "w", "PURR_VALUE_KEYS", "    ");
+    sb_put(o, "    switch (kind) {\n");
     for (int i = 0; i < g->tasks.count; i++) {
         const task_info *ti = &g->tasks.items[i];
         if (!wait_kind_told(g, ti)) continue;
@@ -464,7 +533,8 @@ static void gen_client_waits(gen *g)
         sb_printf(o, "    case %du: {\n        const purr_task_%s *t = purr_table_get(&w->purr_tasks_%s, &purr_columns_tasks_%s, row, 0);\n"
                      "        purr_wait_put_%s(out, &t->frame, now);\n        break;\n    }\n", i, id, id, id, type_cname(ti->frame));
     }
-    sb_put(o, "    default: break;\n    }\n}\n\n"
+    sb_printf(o, "    default: break;\n    }\n%s}\n\n", objects ? "    purr_value_by = values_by;\n" : "");
+    sb_put(o, ""
               "static bool purr_client_wait_get(void *world, const uint32_t kind, const uint32_t row, purr_reader *in, const int32_t now, int32_t *wake)\n{\n"
               "    purr_world *w = world;\n    uint64_t budget = SIZE_MAX;\n    (void)w;\n    (void)row;\n    (void)in;\n    (void)now;\n    (void)wake;\n    (void)budget;\n"
               "    switch (kind) {\n");
@@ -507,7 +577,7 @@ static void gen_client_waits(gen *g)
     sb_put(o, // A whole projection's section: every wait the recipient may be told
               "PURR_HELPER void purr_client_put_every_wait(purr_writer *out, const purr_world *w, const purr_player_id recipient)\n{\n"
               "    purr_client_waits waits;\n"
-              "    purr_client_waits_compare(&purr_client_wait_game_of, w, NULL, recipient, NULL, 0u, &waits);\n"
+              "    purr_client_waits_compare(&purr_client_wait_game_of, w, NULL, recipient, NULL, 0u, false, &waits);\n"
               "    purr_client_waits_put(&purr_client_wait_game_of, w, &waits, recipient, out, w->Time.tick, true);\n"
               "    purr_client_waits_free(&waits);\n}\n\n");
     sb_put(o,
@@ -515,9 +585,11 @@ static void gen_client_waits(gen *g)
               "// was no later than the tick before (purr_task.went)\n"
               "PURR_HELPER bool purr_client_take_waits(purr_world *next, purr_reader *in, const bool whole)\n{\n"
               "    const purr_player_id recipient = {(uint32_t)next->purr_visibility_state.client};\n"
-              "    return purr_client_waits_take(&purr_client_wait_game_of, next, recipient, in, next->Time.tick, whole,\n"
-              "                                  purr_task_went(next) - PURR_TASK_DOUBTS)");
-    sb_put(o, handles ? "\n        && purr_client_take_ended(next, in);\n}\n\n" : ";\n}\n\n");
+              "    const bool taken = purr_client_waits_take(&purr_client_wait_game_of, next, recipient, in, next->Time.tick, whole,\n"
+              "                                              purr_task_went(next) - PURR_TASK_DOUBTS)");
+    sb_put(o, handles ? "\n        && purr_client_take_ended(next, in);\n" : ";\n");
+    if (objects) sb_put(o, "    purr_client_had_end();\n");
+    sb_put(o, "    return taken;\n}\n\n");
 }
 
 // Which entities go by the names a section gives their waits' owners by. Once purr_client_find_names is there
@@ -539,7 +611,11 @@ static void gen_client_waits_compared(gen *g)
     sb_put(&g->c, "    {\n        purr_entity *touched = records + gone ? malloc(((size_t)records + gone) * sizeof *touched) : NULL;\n"
                   "        if (records + gone && !touched) purr_out_of_memory();\n        uint32_t n = 0;\n"
                   "        for (uint32_t i = 0; i < ln.count; i++) if (kind[i]) touched[n++] = ln.items[i].e;\n"
-                  "        for (uint32_t i = 0; i < lb.count; i++) if (!left[i]) touched[n++] = lb.items[i].e;\n"
-                  "        purr_client_waits_compare(&purr_client_wait_game_of, w, b, recipient, touched, n, &out->waits);\n"
-                  "        free(touched);\n    }\n");
+                  "        for (uint32_t i = 0; i < lb.count; i++) if (!left[i]) touched[n++] = lb.items[i].e;\n");
+    const bool objects = waits_ask_objects(g, NULL);
+    if (objects) sb_put(&g->c, "        bool objects = false;\n"
+                               "        for (uint32_t i = 0; i < ln.count; i++) objects |= kind[i] == 2u && ln.items[i].archetype >= PURR_CLIENT_ARCHETYPES;\n"
+                               "        for (uint32_t i = 0; i < lb.count; i++) objects |= !left[i] && lb.items[i].archetype >= PURR_CLIENT_ARCHETYPES;\n");
+    sb_printf(&g->c, "        purr_client_waits_compare(&purr_client_wait_game_of, w, b, recipient, touched, n, %s, &out->waits);\n"
+                     "        free(touched);\n    }\n", objects ? "objects" : "false");
 }

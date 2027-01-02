@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "purr/entity.h"
+#include "purr/text.h"
 #include "purr_test.h"
 
 PURR_TEST(entity_null_is_never_alive)
@@ -1381,4 +1382,53 @@ PURR_TEST(entity_order_watch_filters_unwatched_archetypes_and_preserves_orders)
     purr_entities_free(&snap);
     purr_entities_free(&a);
     purr_entities_free(&b);
+}
+
+// Archetype 1 is its world's own, and the rest copies
+static bool owned_there(const void *world, const purr_location at)
+{
+    return *(const int *)world == 7 && at.archetype == 1u;
+}
+
+// What two or more of several tables own, each once, against asking every table for every key
+PURR_TEST(entities_owned_twice_are_found_once)
+{
+    enum { TABLES = 4, KEYS = 900 };
+    static const int world = 7;
+    uint32_t state = 20270102u, most = 0;
+    for (uint32_t round = 0; round < 40; round++) {
+        purr_entities t[TABLES] = {0};
+        const purr_entities *tables[TABLES];
+        const void *worlds[TABLES];
+        uint8_t owners[KEYS] = {0}, seen[KEYS] = {0};
+        const uint32_t count = round % (TABLES + 1u), keys = 1u + order_roll(&state) % KEYS;
+        for (uint32_t k = 0; k < count; k++) {
+            tables[k] = &t[k];
+            worlds[k] = &world;
+            for (uint32_t i = 0; i < keys; i++) {
+                const uint32_t way = order_roll(&state) % 8u; // Not there, was there, a copy, in no table of its world, or its own
+                if (way < 2u) continue;
+                const purr_entity e = purr_entity_create_key(&t[k], (purr_entity){1u + i / 200u, 1u + i});
+                if (way == 3u) purr_entity_set_location(&t[k], e, (purr_location){2u, i});
+                if (way > 4u) purr_entity_set_location(&t[k], e, (purr_location){1u, i});
+                if (way == 2u || way == 5u) PURR_REQUIRE(purr_entity_destroy(&t[k], e));
+                owners[i] += way > 5u;
+            }
+        }
+        const uint64_t mark = purr_scratch_mark();
+        purr_entity *found;
+        const uint32_t n = purr_entities_owned_twice(tables, worlds, count, owned_there, &found);
+        uint32_t want = 0;
+        for (uint32_t i = 0; i < keys; i++) want += owners[i] > 1u;
+        PURR_CHECK(n == want);
+        for (uint32_t i = 0; i < n; i++) {
+            const uint32_t key = (uint32_t)(found[i].lineage - 1u);
+            PURR_REQUIRE(key < keys && found[i].birth == 1u + key / 200u);
+            PURR_CHECK(owners[key] > 1u && !seen[key]++);
+        }
+        if (n > most) most = n;
+        purr_scratch_reset(mark);
+        for (uint32_t k = 0; k < count; k++) purr_entities_free(&t[k]);
+    }
+    PURR_CHECK(most > 100u); // (More than the list has room for at first)
 }

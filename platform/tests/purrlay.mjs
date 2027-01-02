@@ -415,6 +415,21 @@ test(`a match on PurrLay its host ended isn't taken over${latencyMs ? ', its End
     if (answer !== 'migrated -2') throw new Error(`the late player heard ${answer}, not that the match ended`);
 }, ALL_WAYS);
 
+// Ticks that take most of their time come several in a frame. What's pressed goes before them: at the frame's end it would
+// reach the host late by all they take
+test('a player whose ticks take long sends its inputs first', {}, async purrlay => {
+    const env = { PURR_RELAY: purrlay.url };
+    const host = player(['busy-host'], 'host', env);
+    const code = (await within(host.line(/^room /), 15, 'hosting')).split(' ')[1];
+    const slow = player(['busy-join', code], 'slow', env);
+    await within(slow.line(/^pressed/), 45, 'pressing');
+    const said = (lines, what) => lines.filter(l => l.startsWith(what)).map(l => l.split(' ').slice(1).map(Number));
+    const heard = new Map(said(host.lines, 'heard '));
+    const long = said(slow.lines, 'press ').filter(([, from, to]) => to - from >= 50);
+    const first = long.filter(([press, , to]) => heard.get(press) < to).length;
+    if (long.length < 5 || first * 2 <= long.length) throw new Error(`the host heard ${first} of ${long.length} presses in long frames before their ticks were over`);
+}, ['WebRTC', 'WebSocket']);
+
 const AT_ONCE = 6; // Each is a few programs, which wait for each other most of the time...
 const alone = [];  // ...but not all of it: one that ran out of time on a busy machine has it to itself then
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

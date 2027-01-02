@@ -126,7 +126,7 @@ PURR_TEST(net_conditioned_close_sends_what_was_on_its_way)
 // the time is the clock it's given
 typedef struct clockless {
     double now;
-    uint32_t sent;
+    uint32_t sent, flushed;
     bool closed;
 } clockless;
 
@@ -152,6 +152,11 @@ static void clockless_close(void *self)
     ((clockless *)self)->closed = true;
 }
 
+static void clockless_flush(void *self)
+{
+    ((clockless *)self)->flushed++;
+}
+
 static double clockless_now(void *context)
 {
     return ((const clockless *)context)->now;
@@ -164,7 +169,7 @@ PURR_TEST(net_conditioned_takes_a_clock_where_the_transport_has_none)
     PURR_CHECK(purr_net_conditioned((purr_transport){.self = &inner, .send = clockless_send, .receive = clockless_receive,
                                                      .close = clockless_close},
                                     (purr_net_conditions){.latency = 0.08}, 1, clockless_now, &inner, &t));
-    PURR_CHECK(t.end == NULL); // Nothing to end where the inner transport has nothing
+    PURR_CHECK(t.end == NULL && t.flush == NULL); // Nothing to end where the inner transport has nothing
     t.send(t.self, purr_loopback_address(1), "x", 1);
     inner.now = 0.07;
     t.receive(t.self, &(purr_address){0}, (uint8_t[1]){0}, 1);
@@ -175,4 +180,16 @@ PURR_TEST(net_conditioned_takes_a_clock_where_the_transport_has_none)
     PURR_CHECK(t.clock(t.self) == 0.08);
     t.close(t.self);
     PURR_CHECK(inner.closed);
+}
+
+PURR_TEST(net_conditioned_has_the_transport_send_now)
+{
+    clockless inner = {0};
+    purr_transport t;
+    PURR_CHECK(purr_net_conditioned((purr_transport){.self = &inner, .send = clockless_send, .receive = clockless_receive,
+                                                     .close = clockless_close, .flush = clockless_flush},
+                                    (purr_net_conditions){.latency = 0.08}, 1, clockless_now, &inner, &t));
+    t.flush(t.self);
+    PURR_CHECK(inner.flushed == 1);
+    t.close(t.self);
 }

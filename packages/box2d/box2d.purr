@@ -25,6 +25,11 @@
 #if PACKAGE_NAMED_Belt
 #define BELTS
 #endif
+// What a body's shapes weigh before its first step (WeighEarly), only in a game that asks where its weight is, or pushes one
+// at a point (Godot's)
+#if PACKAGE_NAMED_LocalCenterOf || PACKAGE_NAMED_CenterOf || PACKAGE_NAMED_PushAt || PACKAGE_NAMED_ImpulseAt
+#define WEIGHS_EARLY
+#endif
 
 namespace Box2D;
 
@@ -108,6 +113,9 @@ component Body
     bool lockPositionY; // ...nor along y
     bool paused; // Out of the world, keeping its speeds (above): Unity's Rigidbody2D.simulated false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then how long Box2D has seen it still (for projections)
+#if WEIGHS_EARLY
+    float3 early; // The package's own: what its solid shapes weigh before its first step, and where, times that (WeighEarly)
+#endif
 }
 
 // A box on the entity's body, `size` wide and high around `offset`.
@@ -326,6 +334,10 @@ singleton Physics
     // what the step's impulses and gravity add is added whole. Box2D damps in each of its substeps. Kinematic bodies, which
     // Box2D damps too, then go as fast as they're told
     bool dampFirst;
+    // A body goes as fast as it did whatever is done to it, as Godot's 2D bodies do. Otherwise it's as Box2D and Unity have
+    // it: one that spins changes its speed as its center of mass moves (a collider comes, goes or is another size), and one
+    // whose entity was off comes back still
+    bool keepsSpeed;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `image` is, by all that was ever done to the world: what C's world is told apart by
@@ -1399,12 +1411,14 @@ singleton Physics
     // Where Box2D centers a body's weight, in the body's own frame, as the last
     // step left it: where its shapes' densities and areas put it (Unity's
     // Rigidbody2D.centerOfMass, read), and of one that was let go since, where
-    // they'll have it. A kinematic or static body's is its
-    // place, about which Box2D turns one; so is that of a body Box2D has no such
-    // body of yet (its first tick), or whose entity was destroyed since the step.
-    // Nothing is worked out for it until it's asked.
+    // they'll have it. Before its first step it's where its shapes put it as it was made (WeighEarly). A kinematic or
+    // static body's is its place, about which Box2D turns one; so is that of a body whose entity was destroyed since
+    // the step.
     float2 LocalCenterOf(Body body)
     {
+#if WEIGHS_EARLY
+        if (body.id == 0 && body.type == BodyType.Dynamic && body.early.z > 0) return float2(body.early.x, body.early.y) * (1.0 / body.early.z);
+#endif
         if (body.id == 0 || !Ask()) return float2(0, 0);
         return BodyCenter(body.id, body.type == BodyType.Dynamic);
     }
@@ -1537,6 +1551,10 @@ struct Met
 
 [NativeName("b2t_open")]
 extern bool OpenWorld(long stamp);
+
+// Whether its bodies keep their speed (Physics.keepsSpeed), said as the tick's world is opened
+[NativeName("b2t_keep_speeds")]
+extern void KeepSpeeds(bool keep);
 
 // This tick has no step: the match's time scale gives it none (held.inc)
 [NativeName("b2t_hold")]
@@ -1739,6 +1757,7 @@ system Begin(Time time, mut Physics physics, World world)
     {
         RestoreWorld(physics.image, physics.size, physics.stamp);
     }
+    KeepSpeeds(physics.keepsSpeed);
 #if PACKAGE_NAMED_TouchVelocity
     KeepStarts();
 #endif
@@ -4207,11 +4226,11 @@ system TurnOn(World world, mut Physics physics, query (Body body, with Far) far)
 extern system GivePushes(mut Body body, mut Physics physics);
 
 // A push of the tick before on a body whose entity is off still, and a speed written in it, which Leave kept as one it
-// didn't leave: gone, as Unity's are for an object that's off
+// didn't leave: gone, as Unity's are for an object that's off. The speed stays where bodies keep theirs (keepsSpeed)
 [Before(PhysicsStages.Step)]
-system DropPushes(mut Body body, with Off)
+system DropPushes(mut Body body, Physics physics, with Off)
 {
-    if (body.velocity.x != body.stepVelocity.x || body.velocity.y != body.stepVelocity.y || body.spin != body.stepSpin)
+    if (!physics.keepsSpeed && (body.velocity.x != body.stepVelocity.x || body.velocity.y != body.stepVelocity.y || body.spin != body.stepSpin))
     {
         body.velocity = default;
         body.spin = 0;
@@ -5172,4 +5191,67 @@ event(EarlySpawned) RescalePieces(mut Pieces pieces, MadeAt made, Transform tran
     if (now != made.scale) SizePieces(pieces, now, made.scale);
 }
 #endif
+#endif
+
+#if WEIGHS_EARLY
+// Where a body's weight is before its first step, which is when Box2D works it out of its shapes: code asks it in the tick an
+// object is made (Start). Its entity's solid shapes and its parts' are each added as they're made, once they have the sizes
+// their Transforms give them: each event's handlers run in the order they're written in, on a body's entity before its
+// parts'. `early` has what each weighs as its z, and where, times that, as its x and y, summed as Box2D does, so that it comes
+// to the numbers the step will have. Edges, segments and chains weigh nothing.
+[NativeName("b2t_box_weight")]
+extern float3 BoxWeight(in Box box);
+
+[NativeName("b2t_circle_weight")]
+extern float3 CircleWeight(in Circle circle);
+
+[NativeName("b2t_capsule_weight")]
+extern float3 CapsuleWeight(in Capsule capsule);
+
+[NativeName("b2t_polygon_weight")]
+extern float3 PolygonWeight(List<float2> points, int count, float radius, float density);
+
+#if PIECES
+[NativeName("b2t_pieces_weight")]
+extern float3 PiecesWeight(List<float2> points, int count, List<Piece> all, int pieces, in PiecesLike like);
+#endif
+
+// Those of `entity`, on `on`'s body. A part that's off is none of a body that isn't (TakePartsOff)
+float3 WeightOfShapes(World world, Entity entity, Entity on)
+{
+    mut float3 all = float3(0, 0, 0);
+    if (world.Has<Off>(entity) && !world.Has<Off>(on)) return all;
+    if (world.TryGet<CollisionFilter>(entity, out var filter) && (filter.off || filter.category == 0 && filter.mask == 0 && filter.group <= 0)) return all;
+    if (world.TryGet<Box>(entity, out var box) && !box.off && !box.sensor) all += BoxWeight(box);
+    if (world.TryGet<Circle>(entity, out var circle) && !circle.off && !circle.sensor) all += CircleWeight(circle);
+    if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off && !capsule.sensor) all += CapsuleWeight(capsule);
+    if (world.TryGet<Polygon>(entity, out var polygon) && !polygon.off && !polygon.sensor)
+        all += PolygonWeight(polygon.points, polygon.points.count, polygon.radius, polygon.density);
+#if PIECES
+    if (world.TryGet<Pieces>(entity, out var pieces) && !pieces.off && !pieces.sensor)
+    {
+        var like = PiecesLike { density = pieces.density, friction = pieces.friction, bounce = pieces.bounce };
+        foreach (var group in pieces.groups) all += PiecesWeight(group.points, group.points.count, group.all, group.all.count, like);
+    }
+#endif
+    return all;
+}
+
+event(EarlySpawned) WeighEarly(mut Body body, World world, without Part)
+{
+    if (body.id == 0) body.early += WeightOfShapes(world, this, this);
+}
+
+event(EarlySpawned) WeighPartEarly(Part part, mut World world)
+{
+    WeighPart(world, this, part.of);
+}
+
+// (Unity's glue has parts that name no body, and says whose they are itself)
+void WeighPart(mut World world, Entity part, Entity on)
+{
+    if (!world.TryGet<Body>(on, out var body) || body.id != 0) return;
+    float3 its = WeightOfShapes(world, part, on);
+    if (its.z > 0) world.Edit<Body>(on, kept) { kept.early += its; }
+}
 #endif

@@ -946,6 +946,15 @@ static void m_frame(purr_simulation *self, const void *const *args, void *ret)
     set_float(ret, next);
 }
 
+// The first half of the frame() that comes next, given the same (purr_embed_frame_first): true where what's in network_out()
+// goes out before it
+static void m_frame_first(purr_simulation *self, const void *const *args, void *ret)
+{
+    set_bool(ret, running(self, "frame_first()")
+        && process.api.frame_first(self->embed, (float)variant_float(args[0]), &self->input, (float)variant_float(args[1]),
+                                   (float)variant_float(args[2])));
+}
+
 // frame() on the simulation's own thread (purr_embed_frame_begin). What's read of the match stays the last frame's until
 // frame_ready says it ended. False where there's no thread for it: call frame() then
 static void m_frame_begin(purr_simulation *self, const void *const *args, void *ret)
@@ -6178,6 +6187,7 @@ static const method methods[] = {
     {"is_running", m_is_running, T(BOOL), 0, {0}, {0}},
     {"last_error", m_last_error, T(STRING), 0, {0}, {0}},
     {"frame", m_frame, T(FLOAT), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
+    {"frame_first", m_frame_first, T(BOOL), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
     {"frame_begin", m_frame_begin, T(BOOL), 3, {T(FLOAT), T(FLOAT), T(FLOAT)}, {"seconds", "width", "height"}},
     {"frame_ready", m_frame_ready, T(BOOL), 1, {T(BOOL)}, {"wait"}},
     {"status", m_status, T(DICTIONARY), 0, {0}, {0}},

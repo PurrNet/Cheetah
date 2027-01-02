@@ -7,12 +7,14 @@
 // The rest goes as entities do. Each check adds what a player's objects come to, and which each place refers to, to the
 // hash of what they may have (purr_client_hashes_work); a repair has a record for each object that differs, as if it
 // were a row of an archetype after the last, one for each type (purr_client_compare); and a whole projection has them
-// first, so whatever refers to one after finds it. A wait that keeps one isn't told (wait_type_tells): it could go on
-// having one that every place the player may see let go of.
+// first, so whatever refers to one after finds it. A wait that keeps one is told to who has it by such a place as well
+// (purr_client_had_of): every place a player may see can have let go of it.
 
 static bool client_singleton(const program *prog, const decl *d); // client_state_codegen.inc
 static int client_deniable(const gen *g, int a, int *out);
 static int client_deniable_at(const int *deniable, int n, int c); // client_spans_codegen.inc
+typedef VEC(type) type_list;
+static bool waits_ask_objects(gen *g, type_list *kinds); // client_waits_codegen.inc
 
 static VEC(type) refs_types; // Those with a purr_client_refs_ function, by its number
 
@@ -128,6 +130,9 @@ static void gen_client_objects(gen *g)
         refs_type((type){TY_STRUCT, (decl *)d});
         for (int i = 0; i < d->fields.count; i++) if (told_field(prog, d, i) && type_has_shared(d->fields.items[i].type)) refs_type(d->fields.items[i].type);
     }
+    type_list asked = {0};
+    const bool asks = waits_ask_objects(g, &asked);
+    for (int i = 0; i < asked.count; i++) refs_type(asked.items[i]);
     sb_printf(o, "// ---------------------------------------------------------------------------\n"
                  "// The match's objects a player may have\n\n"
                  "#define PURR_CLIENT_OBJECT_TYPES %du\n#define PURR_CLIENT_ARCHETYPES %du // (An object's record says the one after these its type is)\n\n",
@@ -290,6 +295,31 @@ static void gen_client_objects(gen *g)
     }
     sb_put(o, "}\n\n");
 
+    if (asks) sb_put(o, "// Those of a world a recipient may have, for the waits that keep some: until purr_client_had_end, so what's worked out of\n"
+                        "// two worlds at once asks the places of each once\n"
+                        "typedef struct purr_client_had { purr_client_objects objects; purr_player_id recipient; } purr_client_had;\n"
+                        "static _Thread_local purr_client_had purr_client_hads[2];\n\n"
+                        "PURR_HELPER void purr_client_had_end(void)\n{\n"
+                        "    for (uint32_t i = 0; i < 2u; i++) if (purr_client_hads[i].objects.w) purr_client_objects_end(&purr_client_hads[i].objects);\n"
+                        "    memset(purr_client_hads, 0, sizeof purr_client_hads);\n}\n\n"
+                        "// Every place was gone through\n"
+                        "PURR_HELPER purr_client_objects *purr_client_had_keep(const purr_client_objects *objects, const purr_player_id recipient)\n{\n"
+                        "    if (purr_client_hads[1].objects.w) purr_client_objects_end(&purr_client_hads[1].objects);\n"
+                        "    purr_client_hads[1] = purr_client_hads[0];\n"
+                        "    purr_client_hads[0] = (purr_client_had){*objects, recipient};\n    return &purr_client_hads[0].objects;\n}\n\n"
+                        "PURR_HELPER purr_client_objects *purr_client_had_of(const purr_world *w, const purr_player_id recipient)\n{\n"
+                        "    for (uint32_t i = 0; i < 2u; i++) {\n"
+                        "        if (purr_client_hads[i].objects.w == w && purr_client_hads[i].recipient.id == recipient.id) return &purr_client_hads[i].objects;\n    }\n"
+                        "    purr_client_objects objects;\n    purr_client_objects_begin(&objects, w, false);\n"
+                        "    (void)purr_client_objects_shared(&objects);\n    purr_client_objects_rows(&objects, recipient);\n"
+                        "    purr_client_objects_through(&objects);\n    return purr_client_had_keep(&objects, recipient);\n}\n\n"
+                        "// Whether what was gone through since has only those\n"
+                        "PURR_HELPER bool purr_client_had_all(purr_client_objects *objects)\n{\n"
+                        "    const bool all = !objects->queued;\n"
+                        "    while (objects->queued) {\n"
+                        "        const purr_object_ref one = objects->queue[--objects->queued];\n"
+                        "        objects->met[objects->first[one.store] + one.id - 1u] = 0u;\n    }\n"
+                        "    return all;\n}\n\n");
     // A whole projection's: which there are, in the order of their keys, and then each one's record
     sb_put(o, "typedef struct purr_client_object { uint64_t key; uint32_t id; } purr_client_object;\n\n"
               "static int purr_client_object_order(const void *a, const void *b)\n{\n"
@@ -311,7 +341,9 @@ static void gen_client_objects(gen *g)
               "    from[PURR_CLIENT_OBJECT_TYPES] = n;\n"
               "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
               "        for (uint32_t i = from[s]; i < from[s + 1u]; i++) purr_client_put_object(out, w, s, items[i].id);\n    }\n"
-              "    free(items);\n    purr_client_objects_end(&objects);\n}\n\n"
+              "    free(items);\n");
+    sb_put(o, asks ? "    (void)purr_client_had_keep(&objects, recipient);\n}\n\n" : "    purr_client_objects_end(&objects);\n}\n\n");
+    sb_put(o, ""
               // ...read into a world with none, in the stores in use, whose `keys` those after go by
               "PURR_HELPER bool purr_client_take_objects(purr_world *next, purr_reader *in, purr_object_keys *keys, uint64_t *budget)\n{\n"
               "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
@@ -394,7 +426,7 @@ static void gen_client_objects_seen(gen *g)
     if (!objects_keyed(g->prog)) return;
     sb *o = &g->c;
     sb_put(o, "// The objects that places the player may have lead to, after the entities\n"
-              "PURR_HELPER void purr_client_see_objects(purr_client_objects *objects, purr_client_seen_list *seen)\n{\n"
+              "PURR_HELPER void purr_client_see_objects(purr_client_objects *objects, const purr_player_id recipient, purr_client_seen_list *seen)\n{\n"
               "    (void)purr_client_objects_shared(objects);\n");
     sb_put(o, "    purr_client_objects_through(objects);\n    purr_writer scratch = {.grows = true};\n"
               "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
@@ -403,7 +435,8 @@ static void gen_client_objects_seen(gen *g)
               "            const uint64_t key = purr_client_object_key(objects->w, s, id);\n"
               "            purr_client_seen_push(seen, (purr_entity){.birth = 0, .lineage = key}, PURR_CLIENT_ARCHETYPES + s, id - 1u,\n"
               "                                  purr_client_object_hash(objects->w, s, id, key, &scratch));\n        }\n    }\n"
-              "    free(scratch.data);\n    purr_client_objects_end(objects);\n}\n\n");
+              "    free(scratch.data);\n");
+    sb_put(o, waits_ask_objects(g, NULL) ? "    (void)purr_client_had_keep(objects, recipient);\n}\n\n" : "    (void)recipient;\n    purr_client_objects_end(objects);\n}\n\n");
 }
 
 // In a row's hash as one player has it: which objects its components refer to, of those the player may have. `kept`: by what

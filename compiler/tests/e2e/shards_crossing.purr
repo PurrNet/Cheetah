@@ -5,6 +5,12 @@ settings
     shards = true;
     reach = 8;
     maxPlayers = 4;
+#if RANGE
+    predictionRange = 20;
+#endif
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
 }
 
 input Controls { float2 move; }

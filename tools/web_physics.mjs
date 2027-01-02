@@ -75,7 +75,7 @@ const SHOWN = {
             wheelJoint: "WheelJoint", motorJoint: "MotorJoint", ignoreCollision: "FilterJoint",
         },
         events: ["Touched", "Parted", "Hit"],
-        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "touchesPerBody", "frictionMix", "bounceMix"] },
+        world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "keepsSpeed", "touchesPerBody", "frictionMix", "bounceMix"] },
         lacks: ["Belt", "Breakable", "CharacterController", "Mixing", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody", "PieceOf", "ShapesKept", "Pieces"],
     },

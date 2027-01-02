@@ -9,7 +9,7 @@ namespace Godot;
 
 #if PROCESS_ASKED
 
-component ProcessMode { int process_mode; } // As the runner sets it on the node
+[Sparse] component ProcessMode { int process_mode; } // As the runner sets it on the node
 [Sparse] component ProcessBetween { int mode; } // That of the nearest node above it that the match has nothing of
 [Sparse] component ProcessUnder { Entity above; } // What it's under, where the match has no parent for it, as for a body
 [Sparse] component ProcessStays { } // Its body is there while it's off, as its Disable Mode says
