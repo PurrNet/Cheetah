@@ -67,7 +67,7 @@ static map_component physics_components[PHYSICS_KINDS];
 #define PHYSICS_TYPE "@type"   // A 2D component's key, as the bake names it, and the key of a body or a wheel of Unity's own
 #define PHYSICS_TWIN "@twin"   // The package's class one of its own was read from ("PurrRigidbody"), which the record lists it by
 #define PHYSICS_FROM "@from"   // The GUID of the file whose document it is: what it's said of there, and only there
-#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of
+#define PHYSICS_TILED "@tiled" // The GUID of the last file whose instance changed what Auto Tiling makes a 2D collider of, on it or its SpriteRenderer
 #define PHYSICS_TWICE "@twice" // "1" where the object has two of a kind that isn't a shape: the first in the Inspector is read
 
 // A kind's name as a message says it: the package's class where the match's is one (PurrRigidbody, PurrHingeJoint)
@@ -252,7 +252,7 @@ static bool physics_component(const map_component *c)
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
            || c == &chunk_viewer_component || c == &car_component || c == &controller_2d_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
            || navmesh_place(c) >= 0 // (each baked like physics)
-           || animated_component(c); // (and these two not at all)
+           || animated_component(c) || c == &unitys_sprite; // (and these three not at all)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a
@@ -354,25 +354,23 @@ static void physics_read(struct expansion *x)
 
 static bool physics2d_tiles(const owned *o, const char *path);
 
-// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID; a
-// MeshCollider's mesh kept in the instance's own file (`file`), as that file's
+// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID (0 for
+// None); a MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
     const char *was = get_flat(o, path);
     if (physics2d_tiles(o, path) && !(was && strcmp(was, value) == 0)) set_flat(o, PHYSICS_TILED, file);
-    char guid[33];
+    char guid[33], at[512], number[32];
     const int64_t id = yaml_reference(reference, guid);
-    if (!id && !guid[0]) {
+    snprintf(at, sizeof at, "%s.fileID", path);
+    if (!id && !guid[0] && !get_flat(o, at)) { // No reference
         set_flat(o, path, value);
         return;
     }
-    char at[512];
-    char number[32];
-    snprintf(at, sizeof at, "%s.fileID", path);
     snprintf(number, sizeof number, "%lld", (long long)id);
     set_flat(o, at, number);
     snprintf(at, sizeof at, "%s.guid", path);
-    set_flat(o, at, !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
+    set_flat(o, at, id && !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
 }
 
 static const owned *physics_owned(const node *n, const physics_kind kind)

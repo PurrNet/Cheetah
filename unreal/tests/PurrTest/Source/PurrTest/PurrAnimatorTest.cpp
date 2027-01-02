@@ -20,24 +20,51 @@
 
 namespace
 {
-	// A machine of three states under an arm that's raised over it
-	UAnimBlueprint* Drawn(USkeletalMesh* On)
+	void Says(UAnimSequence* Of, const TCHAR* Name, float At)
 	{
-		UAnimSequence* Strike = Turning(TEXT("Fencer_Strike"), On, 18, { { TEXT("spine_02"), FRotator(0, 40, 20) }, { TEXT("upperarm_r"), FRotator(50, 0, 60) } });
-		Strike->Notifies.AddDefaulted();
-		Strike->Notifies[0].NotifyName = TEXT("Struck");
-		Strike->Notifies[0].Link(Strike, 0.25f);
-		Strike->Notifies[0].TriggerTimeOffset = 0;
-		Strike->Notifies[0].TrackIndex = 0;
-		Strike->RefreshCacheData();
-		UAnimSequence* Raise = Turning(TEXT("Fencer_Raise"), On, 60, { { TEXT("upperarm_r"), FRotator(0, 70, 30) }, { TEXT("lowerarm_r"), FRotator(0, 0, 45) } });
+		FAnimNotifyEvent& One = Of->Notifies.AddDefaulted_GetRef();
+		One.NotifyName = Name;
+		One.Link(Of, At);
+		One.TriggerTimeOffset = 0;
+		One.TrackIndex = 0;
+		Of->RefreshCacheData();
+	}
 
-		FAnimDrawing Draw(TEXT("ABP_Fencer"), On->GetSkeleton());
+	// What a Fencer's sets, and no more
+	void Variables(FAnimDrawing& Draw)
+	{
 		const FEdGraphPinType Real = FDrawing::Type(S::PC_Real), Bool = FDrawing::Type(S::PC_Boolean);
 		FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, TEXT("Speed"), Real);
 		FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, TEXT("Raise"), Real);
 		FBlueprintEditorUtils::AddMemberVariable(Draw.Blueprint, TEXT("Strike"), Bool);
 		Draw.Compile();
+	}
+
+	// One state that goes around every sixth of a second, whose time is under so many of them by a hair where they end
+	UAnimBlueprint* Tapping(USkeletalMesh* On)
+	{
+		UAnimSequence* Taps = Turning(TEXT("Fencer_Taps"), On, 5, { { TEXT("upperarm_r"), FRotator(0, 20, 0) } });
+		Says(Taps, TEXT("Tapped"), 0.1f);
+		FAnimDrawing Draw(TEXT("ABP_Tapper"), On->GetSkeleton());
+		Variables(Draw);
+		UEdGraph* Whole = Draw.Graph;
+		UAnimGraphNode_StateMachine* Machine = nullptr;
+		UAnimationStateMachineGraph* States = Draw.Machine(TEXT("Moves"), Machine);
+		States->EntryNode->Pins[0]->MakeLinkTo(Draw.State(States, TEXT("Tap"), Taps, true)->GetInputPin());
+		Draw.Gives(Whole, Machine);
+		Draw.Compile();
+		return CastChecked<UAnimBlueprint>(Draw.Blueprint);
+	}
+
+	// A machine of three states under an arm that's raised over it
+	UAnimBlueprint* Drawn(USkeletalMesh* On)
+	{
+		UAnimSequence* Strike = Turning(TEXT("Fencer_Strike"), On, 18, { { TEXT("spine_02"), FRotator(0, 40, 20) }, { TEXT("upperarm_r"), FRotator(50, 0, 60) } });
+		Says(Strike, TEXT("Struck"), 0.25f);
+		UAnimSequence* Raise = Turning(TEXT("Fencer_Raise"), On, 60, { { TEXT("upperarm_r"), FRotator(0, 70, 30) }, { TEXT("lowerarm_r"), FRotator(0, 0, 45) } });
+
+		FAnimDrawing Draw(TEXT("ABP_Fencer"), On->GetSkeleton());
+		Variables(Draw);
 		UEdGraph* Whole = Draw.Graph;
 		UAnimGraphNode_StateMachine* Machine = nullptr;
 		UAnimationStateMachineGraph* States = Draw.Machine(TEXT("Moves"), Machine);
@@ -402,6 +429,10 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Fencer->Mesh->SetSkeletalMeshAsset(On);
 	Fencer->Mesh->SetAnimInstanceClass(Drawing->GeneratedClass);
 	Fencer->DispatchBeginPlay();
+	AFencer* Tapper = World->SpawnActor<AFencer>(AFencer::StaticClass(), FTransform(FVector(500, 62000, 90)));
+	Tapper->Mesh->SetSkeletalMeshAsset(On);
+	Tapper->Mesh->SetAnimInstanceClass(Tapping(On)->GeneratedClass);
+	Tapper->DispatchBeginPlay();
 	constexpr int32 Ticks = 320;
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("an Animation Blueprint is the match's animator"));
 
@@ -411,7 +442,7 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	const auto Went = [Fencer] { return Fencer->Hands.Num() > 1 ? FVector::Dist(Fencer->Hands.Last(1), Fencer->Hands.Last()) : 0; };
 	Fencer->Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	double Off = 0;
-	int32 Moving = 0, Still = 0, Heard = 0;
+	int32 Moving = 0, Still = 0, Heard = 0, Tapped = 0;
 	FVector Was = FVector::ZeroVector;
 	for (int32 i = 0; i < 3 * Ticks && Fencer->Hands.Num() < Ticks; i++)
 	{
@@ -425,6 +456,11 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 		{
 			Heard += One.GetNotify() && One.GetNotify()->NotifyName == TEXT("Struck");
 		}
+		Play(Tapper->Mesh);
+		for (const FAnimNotifyEventReference& One : Tapper->Mesh->GetAnimInstance()->NotifyQueue.AnimNotifies)
+		{
+			Tapped += One.GetNotify() && One.GetNotify()->NotifyName == TEXT("Tapped");
+		}
 		if (Went() > 0)
 		{
 			Off = FMath::Max(Off, FMath::PointDistToSegment(Hand(), Fencer->Hands.Last(1), Fencer->Hands.Last()));
@@ -437,6 +473,7 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Check(Off < 1, TEXT("it has the match's pose, between the last two ticks'"));
 	Check(Moving > 200 && Still < Moving / 50, TEXT("so it moves in each frame"));
 	Check(Heard == 2, *FString::Printf(TEXT("this machine hears a notify once too (%d of 2)"), Heard));
+	Check(Tapped == 32, *FString::Printf(TEXT("and one of an animation that loops once a round (%d of 32)"), Tapped));
 
 	// Shown anew, after its mesh ticked in that frame, as a game's has by then
 	Fencer->Mesh->InitAnim(true);
@@ -506,6 +543,7 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Check(!Cast<UAnimBlueprintGeneratedClass>(Fencer->Mesh->GetAnimInstance()->GetClass()) && Fencer->Animator->GetCurrentStateName() == Fencer->Playing, TEXT("and its animator reads on this machine too"));
 	Match->Stop();
 	Fencer->Destroy();
+	Tapper->Destroy();
 	Mesh->GetOwner()->Destroy();
 	CheckInStep(Match, World, On);
 	CheckGaits(Match, World, On);
