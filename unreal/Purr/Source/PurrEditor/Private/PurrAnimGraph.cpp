@@ -644,10 +644,22 @@ void FPurrAnimReader::Wait(const UAnimGraphNode_Base* Node, int32 Under, int32 O
 	{
 		return;
 	}
-	FPurrAnimGraph::FLayer& First = Into.Layers[Over];
-	if (First.Weight >= 1 && First.Shares.IsEmpty() && (First.Blending == EBlending::Override || First.Blending == EBlending::OverrideOnMesh))
+	// Its layers come in together, and leave nothing of what's under them if each bone is all one's
+	const TConstArrayView<FPurrAnimGraph::FLayer> Its = MakeArrayView(Into.Layers).RightChop(Over);
+	const auto Covers = [](const FPurrAnimGraph::FLayer& Layer, int32 Bone)
 	{
-		First.Hides = Under;
+		return Layer.Weight * (Layer.Shares.Num() ? Layer.Shares[Bone] : 1) >= 1 && (Layer.Blending == EBlending::Override || Layer.Blending == EBlending::OverrideOnMesh);
+	};
+	for (int32 b = 0; b < Into.Bones.Num(); b++)
+	{
+		if (!Its.ContainsByPredicate([&](const FPurrAnimGraph::FLayer& Layer) { return Covers(Layer, b); }))
+		{
+			return;
+		}
+	}
+	if (Its[0].Weight >= 1)
+	{
+		Into.Layers[Over].Hides = Under;
 	}
 }
 

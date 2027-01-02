@@ -1946,6 +1946,13 @@ bool Waits(Controller c, Animated a, int index)
 // Whether a layer hides others by its states, so that theirs wait for its step
 bool HidesByStates(Layer layer) { return layer.hides >= 0 && layer.weightParameter < 0; }
 
+// Whether a state that's left and waits after that does so from this step on, the one that its transition ends in
+bool IsDone(Controller c, int state, float elapsed, float duration, float error, float scale)
+{
+    mut float at = error;
+    return c.states[state].waits && AdvanceClock(elapsed, scale, at) >= duration;
+}
+
 // A step of a layer: its transitions, then its states' time
 void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float scale)
 {
@@ -1971,7 +1978,8 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (!Take(c, a, index, l, first && layer.jumps)) break;
     Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
-    if (!IsLeft(c, l)) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+    var all = l.next >= 0 && IsDone(c, l.state, l.elapsed, l.duration, l.elapsedError, scale);
+    if (!IsLeft(c, l) && !all) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
     l.since += scale;
     if (l.next >= 0)
     {
@@ -1986,7 +1994,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (u.layer != index) continue;
         Follow(c, a.values, u.state, u.time, u.timeError, u.pacer);
         u.last = u.time;
-        if (!IsLeft(c, a, i, l)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
+        if (!IsLeft(c, a, i, l) && !IsDone(c, u.state, u.elapsed, u.duration, u.elapsedError, scale)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
         if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
         a.under[i] = u;
     }
@@ -2282,7 +2290,11 @@ float Shows(Controller c, Animated a, int index)
 float Uncovered(Controller c, Animated a, int index)
 {
     mut float left = 1;
+#if PACKAGE_NAMED_hides
+    for (var i = index + 1; i < a.layers.count; i++) left *= 1 - (c.layers[i].hides >= 0 && c.layers[i].hides <= index ? Shows(c, a, i) : Covers(c, a, i));
+#else
     for (var i = index + 1; i < a.layers.count; i++) left *= 1 - Covers(c, a, i);
+#endif
     return left;
 }
 
