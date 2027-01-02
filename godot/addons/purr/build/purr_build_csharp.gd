@@ -255,7 +255,6 @@ func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 	_level_text = ""
 	_turns = false
 	_gives = false
-	_parts_hold = false
 	_src_dir = src_dir
 	_node_ids.clear()
 	_ids_taken.clear()
@@ -1875,9 +1874,6 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("")
 	out.append_array(_links.link_handlers())
 	var parted := "\n".join(out).contains("Godot.ScenePart {")
-	if parted:
-		out.append(PurrLower.parts_code(_parts_hold))
-		out.append("")
 	if carried:
 		out.append(PurrLower.follow_body(phys_mode == "2d", _takes))
 		out.append("")
@@ -2218,7 +2214,6 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	}), {"node": root, "parts": parts, "walked": _navigation.of_made(s.path) != ""})
 	s["carried"] = lower._carries
 	_takes = _takes or lower.carried
-	_parts_hold = _parts_hold or lower.parts_hold
 	return out
 
 
@@ -2367,7 +2362,6 @@ static func _field_double(v: float) -> String:
 
 static var _resources: PurrBuildResources   # The rows of the game's own Resources, while it is baked
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
-static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
 static var _belts := false   # ...or reads or sets how fast what is on a body is carried (PurrLowerBelt)
