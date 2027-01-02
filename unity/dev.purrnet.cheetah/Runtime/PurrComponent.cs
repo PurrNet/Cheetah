@@ -449,6 +449,9 @@ namespace PurrNet.Cheetah.Unity
         // Moves as a kind gets its first handler or loses its last
         public static int Version { get; private set; }
 
+        // Whether any was asked for that waits for confirmation (OnVerified), in this Play
+        public static bool Verified { get; private set; }
+
         public static bool Heard(Type kind)
         {
             return heardBy.TryGetValue(kind, out var count) && count > 0;
@@ -459,6 +462,7 @@ namespace PurrNet.Cheetah.Unity
         {
             heardBy.Clear();
             Version++;
+            Verified = false;
         }
 
         // Adds or takes away `heard` in `table`'s handlers of `T`
@@ -470,6 +474,13 @@ namespace PurrNet.Cheetah.Unity
         public static void Listen<T>(Dictionary<Type, PurrHearing> table, Action<T, PurrEventInfo> heard, bool on)
         {
             Listen<T>(table, (Delegate)heard, on);
+        }
+
+        // ...in a table of those that wait for confirmation
+        public static void ListenVerified<T>(Dictionary<Type, PurrHearing> table, Delegate heard)
+        {
+            Verified = true;
+            Listen<T>(table, heard, true);
         }
 
         static void Listen<T>(Dictionary<Type, PurrHearing> table, Delegate heard, bool on)

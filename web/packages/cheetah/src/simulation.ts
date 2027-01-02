@@ -1630,6 +1630,7 @@ export class Simulation implements SimulatedHost {
         this.askedToHear.push(asked);
         if (this.hearersOf === boundClasses.length) {
             this.addHearer(asked.event, asked.verified, asked.hearer());
+            this.sayVerified();
             this.syncWantAfterBind();
         }
         return () => {
@@ -1646,6 +1647,16 @@ export class Simulation implements SimulatedHost {
         const hearers = verified ? this.verifiedHearers : this.hearers;
         hearers.set(number, [...hearers.get(number) ?? [], hearer]);
     }
+
+    /** Has the match keep what waits for confirmation here for a page that falls far behind, where anything does. */
+    private sayVerified(): void {
+        const hears = this.verifiedHearers.size > 0;
+        if (hears === this.verifiedSaid) return;
+        this.verifiedSaid = hears;
+        this.page.host.ask("hears_verified", hears ? 1 : 0);
+    }
+
+    private verifiedSaid: boolean | null = null; // Null for nothing yet, to this program
 
     /** What `event` carries, a record of its fields made once for all who hear it. */
     private valuesHeard(event: HeardEvent): Record<string, unknown> {
@@ -1881,6 +1892,8 @@ export class Simulation implements SimulatedHost {
             }
         }
         for (const asked of this.askedToHear) add(asked.event, asked.verified, asked.hearer());
+        this.verifiedSaid = null;
+        this.sayVerified();
     }
 
     /** What a handler of `type`'s events is called with: the event, its fields read from the packet one by one. */
