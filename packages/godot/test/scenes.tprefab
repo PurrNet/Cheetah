@@ -28,7 +28,7 @@ prefab Camp
     Unit { turret = Turret, plate = Mast.Sail, light = Light };
     Transform;
     Godot.HoldsBodies { first = Turret };
-    loose entity Turret { Box3D.Body { position = float3(4, 0, 0) }; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; Godot.HeldBody { next = Mast }; }
+    loose entity Turret { Box3D.Body { position = float3(4, 0, 0), gravityScale = 0 }; Box3D.Box { offset = float3(1, 0, 0) }; Lopsided; Godot.ScenePart { root = this.root, node = 1, holder = this.root }; Godot.HeldBody { next = Mast }; }
     loose entity Mast
     {
         Transform;

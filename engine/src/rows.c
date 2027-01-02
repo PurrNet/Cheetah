@@ -150,6 +150,18 @@ static void check_row(const purr_rows *rows, const char *function, const uint32_
     }
 }
 
+#undef purr_rows_get // rows.h's with assertions, which ask purr_rows_fits first
+#undef purr_rows_set
+
+void purr_rows_fits(const purr_rows *rows, const char *function, const uint32_t component, const size_t room)
+{
+    const purr_rows_component *c = component_of(rows, function, component);
+    if (c->size > room) {
+        stop(rows, function, "component %u is %u bytes, and the struct given for it has %u; give the struct every field the component has",
+             (unsigned)component, (unsigned)c->size, (unsigned)room);
+    }
+}
+
 void purr_rows_get(const purr_rows *rows, const uint32_t component, const uint32_t row, void *value)
 {
     const purr_rows_component *c = component_of(rows, "purr_rows_get", component);
