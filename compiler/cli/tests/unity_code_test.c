@@ -374,9 +374,10 @@ PURR_TEST(unity_code_adds_no_struct_beside_a_kept_component)
     sys_remove_tree(dir);
 }
 
-// A package's unity.json (tests/unity_rules) in the C# of its components: a field of its own hidden, a component of its
-// own kept from Add Component, a shape for the Scene view, and a field by the scale shown in Play divided by it. A
-// unity.json with rules purr doesn't read is an error.
+// A package's unity.json (tests/unity_rules) in the C# of its components: a field of its own hidden, one that this game
+// doesn't have passed over (wound?), a component of its own kept from Add Component, a shape for the Scene view, and a
+// field by the scale shown in Play divided by it. A unity.json with rules purr doesn't read, or that hides a field the
+// component doesn't have without that ?, is an error.
 PURR_TEST(unity_code_writes_a_packages_rules)
 {
     char dir[1024], path[1024];
@@ -413,6 +414,8 @@ PURR_TEST(unity_code_writes_a_packages_rules)
     snprintf(path, sizeof path, "%s/unity.json", bad);
     PURR_REQUIRE(sys_write_text(path, "{\"components\": {\"Spinner\": {\"shape\": {\"capsule\": \"speed\"}}}}\n"));
     const unity_package wrong[] = {{bad, "Bad"}};
+    PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1));
+    PURR_REQUIRE(sys_write_text(path, "{\"components\": {\"Spinner\": {\"hidden\": [\"wound\"]}}}\n"));
     PURR_CHECK(!unity_code_write(dir, schema, NULL, wrong, 1));
     free(schema);
     sys_remove_tree(dir);

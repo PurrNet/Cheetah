@@ -322,10 +322,19 @@ const unity_component_rules *unity_rules_of(const unity_mappings *m, const char 
     return NULL;
 }
 
+// How long a field's name is, without the ? that says only some games have it
+static size_t name_length(const char *name)
+{
+    const size_t n = strlen(name);
+    return n && name[n - 1] == '?' ? n - 1 : n;
+}
+
 bool unity_field_hidden(const unity_component_rules *r, const char *field)
 {
     for (int i = 0; r && i < r->hidden_count; i++) {
-        if (strcmp(r->hidden_fields[i], field) == 0) return true;
+        const char *name = r->hidden_fields[i];
+        const size_t n = name_length(name);
+        if (strncmp(name, field, n) == 0 && !field[n]) return true;
     }
     return false;
 }
@@ -350,7 +359,9 @@ int unity_rules_fields(const unity_component_rules *r, const char **out, const i
 {
     int n = 0;
 #define NAMED(f) do { if ((f) && n < capacity) out[n++] = (f); } while (0)
-    for (int i = 0; i < r->hidden_count; i++) NAMED(r->hidden_fields[i]);
+    for (int i = 0; i < r->hidden_count; i++) {
+        if (!r->hidden_fields[i][name_length(r->hidden_fields[i])]) NAMED(r->hidden_fields[i]);
+    }
     for (int i = 0; i < r->scaled_count; i++) NAMED(r->scaled[i].field);
     for (int i = 0; i < r->read_back_count; i++) NAMED(r->read_back[i]);
     NAMED(r->size);
