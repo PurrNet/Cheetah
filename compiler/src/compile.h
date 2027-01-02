@@ -7,6 +7,7 @@ typedef struct compile_input {
     const char *path;
     const char *package; // The package it's in, by name; NULL for the game's own files
     const char *text;    // Its text, when it isn't read from `path` (a Unity prefab, as `purr unity` makes it)
+    bool game_text;      // ...and is the game's own code: what Unity's compile lowered of its C#, a file as another player has it
     bool builtin_package; // Built-in packages have dedicated host APIs, excluded from shared declarations.
 } compile_input;
 

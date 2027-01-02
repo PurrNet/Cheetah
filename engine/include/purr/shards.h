@@ -8,11 +8,11 @@
 
 // The engine's orchestrator: every shard of a sharded match's world in one
 // process. Each shard is a server
-// (purr/session.h) its players connect to; the orchestrator steps them
-// together, which keeps their ticks in step, carries each shard's messages to
-// the shards they're for, sends each shard copies of its neighbours'
-// entities near its border (ghosts), splits a region whose shard holds too
-// much, and saves every shard at one tick as a checkpoint.
+// (purr/session.h) its players connect to; the orchestrator runs them on one
+// clock, a tick of them all at a time, carries each shard's messages to the
+// shards they're for before the next, sends each shard copies of its
+// neighbours' entities near its border (ghosts), splits a region whose shard
+// holds too much, and saves every shard at one tick as a checkpoint.
 //
 // Purr's hosting service runs the same shards across machines; this one is
 // for development, tests and worlds one machine holds.
@@ -61,7 +61,7 @@ typedef struct purr_shards_desc {
     void (*host_stop)(void *user, uint32_t shard, uint64_t match);
     // The world's journal, so it comes back after a crash where it was
     // (purr_shards_recover). Each shard's tick, as its record
-    // (purr_server_desc.journal); then, once an update, `flush`: every record
+    // (purr_server_desc.journal); then, after each tick, `flush`: every record
     // so far is to be kept for good by the time it returns, as nothing a shard
     // sent goes on to another before its ticks are kept. Now and then
     // (`checkpoint_seconds`, 0: 60), and whenever the regions or the entity
@@ -84,8 +84,11 @@ void purr_shards_hosting_stop(void *hosting, uint32_t shard, uint64_t match);
 
 purr_shards *purr_shards_create(const purr_shards_desc *desc, double now);
 void purr_shards_destroy(purr_shards *s);
-// Runs every shard's due ticks, then carries what they sent and their ghosts
-// to the shards they're for, which apply them at their next ticks.
+// Runs every shard's due ticks, one at a time: after each it carries what they
+// sent and their ghosts to the shards they're for, which apply them at their
+// next ticks. So no shard is ahead of another, and what goes across a border
+// runs in every tick once. Where the shards have a host, its update comes
+// before this one and runs the first of the ticks.
 void purr_shards_update(purr_shards *s, double now);
 
 // A hot reload swaps every shard's build at once, between updates, once the

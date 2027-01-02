@@ -1,0 +1,7 @@
+// expect: :7:50: error: filter 'A' calls 'Outer', which can change 'Score', and a filter can only read the match
+component Enemy { PlayerID target; }
+singleton Score { int points; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+bool Outer() { return Count(); } bool Count() given (mut Score score) { score.points += 1; return score.points > 3; }
+predict A(Enemy enemy, PlayerID player) { return Outer() && enemy.target == player; }

@@ -23589,6 +23589,11 @@ static void check_filter_params(const checker *c, const decl *f)
         if (p->mode == PARAM_SENDER) {
             if (player) diag_error_purr(at, "a filter can only have one PlayerID");
             player = p;
+        } else if (p->mode == PARAM_MUT && p->mut_by) { // Nobody wrote that: a call needs it
+            const bool world = p->type.kind == TY_WORLD;
+            diag_error_rule(p->mut_at, "filter '" STR_FMT "' calls '" STR_FMT "', which can change %s" STR_FMT "%s, and a filter can only read the match",
+                            STR_ARG(f->name), STR_ARG(p->mut_by->name), world ? "the match" : "'", STR_ARG(world ? str_from("") : p->type_name), world ? "" : "'");
+            diag_note("do it in a system: a filter says what this player's machine predicts");
         } else if (p->mode == PARAM_MUT) {
             diag_error_rule(p->at, "a filter can't change anything, so '" STR_FMT "' can't be 'mut'", STR_ARG(p->name));
             const fix remove = {.kind = FIX_REMOVE_MUT, .at = p->at, .param = p};
@@ -25468,6 +25473,16 @@ static bool filters_reach(const program *prog, const comp_mask mask, const comp_
     return false;
 }
 
+// Whether entities with components `mask` name others by [Together], as a joint does its bodies
+static bool names_others(const program *prog, const comp_mask mask)
+{
+    for (int i = 0; i < prog->together.count; i++) {
+        const int c = prog->together.items[i].component->index;
+        if (c >= 0 && mask_has(mask, c)) return true;
+    }
+    return false;
+}
+
 // Every spawn creates an archetype, and the Adds and Removes that can reach
 // each archetype's entities (change_site) make the rest, until nothing new
 // appears.
@@ -25508,6 +25523,13 @@ static bool derive_archetypes_once(const checker *c)
             && (prog->owned_prediction || (prog->predict_range > 0.0 && positioned(prog, may)) || filters_reach(prog, prog->archetypes.items[i], may))) {
             allow_sparse(prog, i, bit(prog->predict_far));
         }
+    }
+    // ...and, where there's any such, what has no position and goes with what it names (far_goes, in predict_far_codegen.inc)
+    bool some = false;
+    for (int i = 0; prog->predict_far && i < prog->archetypes.count; i++) some |= mask_has(prog->possible.items[i], prog->predict_far->index);
+    for (int i = 0; some && i < prog->archetypes.count; i++) {
+        const comp_mask may = mask_or(prog->archetypes.items[i], prog->possible.items[i]);
+        if (!prog->archetype_local.items[i] && names_others(prog, may) && !positioned(prog, may)) allow_sparse(prog, i, bit(prog->predict_far));
     }
     for (int i = 0; i < prog->archetypes.count; i++) vec_push(prog->spawn_target, false);
     if (prog->main) prog->spawn_target.items[prog->main_archetype] = true;

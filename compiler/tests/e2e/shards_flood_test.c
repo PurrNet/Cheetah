@@ -64,6 +64,7 @@ typedef struct totals {
     uint32_t outbox; // The most messages a shard still has to have delivered
     int here;        // Walkers some shard has
     int away[WALKERS];
+    uint32_t shard[WALKERS]; // Which has each
     int struck[WALKERS];
     int hits[GUNS], fell[GUNS], strikes[GUNS];
 } totals;
@@ -89,6 +90,7 @@ static totals count(void)
                 const Walker walker = purr_get_Walker(w, e);
                 t.here++;
                 t.away[walker.number] = 0;
+                t.shard[walker.number] = i;
                 t.struck[walker.number] = walker.struck;
             }
             if (purr_has_Gun(w, e)) {
@@ -113,6 +115,7 @@ static void fire(const char *test, const uint32_t ticks, const purr_net_conditio
     PURR_REQUIRE(shards != NULL);
     purr_loopback_set_conditions(net, link);
     int away[WALKERS] = {0}, crossed = 0, longest = 0;
+    uint32_t shard[WALKERS] = {0};
     uint32_t outbox = 0;
     while (now < 11.0) {
         now += ticks / 60.0;
@@ -135,7 +138,10 @@ static void fire(const char *test, const uint32_t ticks, const purr_net_conditio
         const totals t = count();
         if (t.outbox > outbox) outbox = t.outbox;
         for (int i = 0; i < WALKERS && now > 0.5; i++) {
-            crossed += away[i] && !t.away[i];
+            if (!t.away[i]) {
+                crossed += shard[i] && shard[i] != t.shard[i];
+                shard[i] = t.shard[i];
+            }
             away[i] = t.away[i] ? away[i] + 1 : 0;
             if (away[i] > longest) longest = away[i];
         }

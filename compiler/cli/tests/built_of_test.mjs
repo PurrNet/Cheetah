@@ -1,5 +1,6 @@
 // What an editor's build leaves of what it was made of (built_of.h), by the real purr: each source as the compile read it,
 // whatever is saved meanwhile, and nothing where that isn't known. `purr edits` reads it (edits_test.mjs has the matches).
+// And whose line each Debug.Log of a Unity project is, which a page is told (purr/debug.h).
 // With the controlled compiler of build_overlap_test.mjs standing for clang, which can be held at a file, and
 // unity_schema_library.c for the game's library.
 // Usage: built_of_test.mjs <purr> <controlled compiler> <schema library> <Unity project> <a game's schema> <folder>
@@ -215,6 +216,31 @@ async function unity() {
     assert(!existsSync(join(project.folder, "Player", ".built-of")), "a player ships no source");
 }
 
+// A line of the game's is the game's whether its Purr is a file's, what Unity's compile lowered, or another player's laid
+// beside it. One in Purr that comes with purr isn't
+async function logs() {
+    const project = new Project("logs", ["unity", "Assets", "-o", "Library/Purr", "--assets", "Assets", "--dev"]);
+    cpSync(fixture, project.folder, { recursive: true });
+    project.put("ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.0f1\n");
+    const says = {
+        "Assets/Game.purr": '\nsystem SaysHere(mut Time.Scale speed)\n{\n    Debug.Log("of a file");\n    Time.SetScale(speed, 1, "Time.timeScale");\n}\n',
+        "Library/Purr/csharp/Units.purr": '\nnamespace Says\n{\n    system SaysLowered() { Debug.Log("lowered"); }\n}\n',
+        "Library/Purr/csharp/Assembly-CSharp.purr": "", "Library/Purr/csharp/Refs.purr": "",
+    };
+    for (const [name, code] of Object.entries(says)) {
+        const text = readFileSync(join(project.folder, name), "utf8") + code;
+        for (const at of [name, "Library/Play/inputs/" + name]) project.put(at, text);
+    }
+    for (const [out, more, env] of [["Library/Purr", ["--dev"]], ["Library/Play", ["--dev"], { PURR_PLAY_INPUTS: "1" }], ["Player", ["--release", "--distribution"]]]) {
+        const { code, said } = await project.run(more, env, ["unity", "Assets", "-o", out, "--assets", "Assets"]);
+        assert.equal(code, 0, said);
+        const gen = join(project.folder, out, "gen"), calls = {};
+        for (const file of readdirSync(gen).filter(name => name.endsWith(".c")))
+            for (const [, call, text] of readFileSync(join(gen, file), "utf8").matchAll(/(purr_debug_\w*log\w*)\(.*?"(of a file|lowered| can't be )"/g)) calls[text] = call;
+        assert.deepEqual(calls, { "of a file": "purr_debug_log_at", lowered: "purr_debug_log_at", " can't be ": "purr_debug_own_log_at" }, out);
+    }
+}
+
 // Godot's and Unreal's is a folder of its own, with assets beside its sources, and what Godot's editor says of its scenes
 async function folder() {
     const project = new Project("folder", ["unity", "src", "-o", "out", "--dev"]);
@@ -309,7 +335,7 @@ async function web() {
 
 const version = await new Project("version", ["--version", "-o", "out"]).run([], {}, ["--version"]);
 put(join(installation, "VERSION"), /^purr (\S+)/m.exec(version.said)[1]);
-const done = await Promise.allSettled([unity(), folder(), web()]);
+const done = await Promise.allSettled([unity(), folder(), web(), logs()]);
 for (const { reason } of done.filter(one => one.reason)) console.error(reason);
 assert(done.every(one => !one.reason), "what a build was made of is beside it");
 rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

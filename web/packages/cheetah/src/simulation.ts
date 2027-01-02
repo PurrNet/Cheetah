@@ -187,7 +187,7 @@ export interface LoadOptions {
     readonly lateJoinLimit?: number;
     /** Where the game's `Debug.Log` goes. Default: `console.log`. */
     readonly print?: (line: string) => void;
-    /** Where the game's errors go. Default: `console.error`. */
+    /** Where the errors and the engine's own lines go. Default: `console.error`. */
     readonly printErr?: (line: string) => void;
     /**
      * The element the game is played on, like `renderer.domElement`. The mouse, touches and screen size are measured on it.

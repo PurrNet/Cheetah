@@ -58,7 +58,9 @@ typedef enum purr_shard_kind {
     // for whole (STALE).
     PURR_SHARD_GHOSTS = 4,
     // Numbered: an entity moving here, u8 flags (PURR_SHARD_BORROWED), u32 the
-    // shard it's borrowed from, then the entity as border packs it, its tasks,
+    // shard it's borrowed from, u32 the tick it runs next (Time.tick: a server
+    // that isn't there yet keeps it, and what its sender sent after it, until
+    // it is), then the entity as border packs it, its tasks,
     // and in a game that tells shards of events (TOLD) the messages it had
     // heard: varint count, each a varint shard, the last one taken of it, and
     // the last one of a TOLD still kept.
@@ -162,6 +164,9 @@ typedef struct purr_shard_link {
 
 // ARRIVE's flags
 #define PURR_SHARD_BORROWED 1u
+// ...and where the tick and the entity are in its bytes
+#define PURR_SHARD_ARRIVE_TICK 14u
+#define PURR_SHARD_ARRIVE_TREE 18u
 
 typedef enum purr_shard_role {
     PURR_SHARD_REGION = 0,
