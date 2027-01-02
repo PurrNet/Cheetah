@@ -1038,6 +1038,7 @@ func _scene_nodes(path: String, simulated: Dictionary):
 		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 		var out := []
 		_walk(root, root, simulated, out)
+		bake_curves(root, out)
 		_from_root(root, out)
 		_record_unresolved_links(packed, out)
 		_navigation.read(root, path, _world_of)
@@ -1260,6 +1261,7 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes read here
 
 
+var ticks := PurrLower.tick_rate()   # how many the match has a second: a C# game's build sets it
 ## The names of a node's fields that hold nodes of the match, where they aren't a GDScript's: a C# game's build sets it
 var fields_held := Callable()
 ## ...and the nodes under a scene's root that its simulated code finds by their paths, [node, what finds it] each
@@ -1438,7 +1440,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, said)
 	_unplayed_top_level(root, node, d)
 	_unplayed_settings(root, node, d, simulated)
-	_unplayed_tracks(root, node, d, simulated)
+	_animated_values(root, node, d, simulated)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
@@ -1498,11 +1500,10 @@ func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictio
 		var found := []
 		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
 			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
-				return (ticks and one == node or its[0].name != "process_physics_priority") and (its[0].name != "deterministic" or PurrBuildAnimator.moves_apart(node))))
+				return ticks and one == node or its[0].name != "process_physics_priority"))
 		_say_settings(root, name, found)
-	var apart := PurrBuildAnimator.out_of_step(node, who)
-	for state: String in apart:
-		_say_alike(root, state, apart[state])
+	for apart: Array in PurrBuildAnimator.out_of_step(node, who):
+		_say_alike(root, apart[0], apart[1])
 	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
 		if not _alike.has(node.tile_set):
 			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
@@ -1546,37 +1547,106 @@ func look(animator: Dictionary, simulated: Dictionary) -> void:
 		return _of_match(at, property) or (ours and property in (fields_held.call(at) if fields_held.is_valid() else _gd_fields_held(script))))
 
 
-var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, with, warning}
-
-
-# What a scene's animations set of a node and its shapes that isn't where they are: a hitbox's Disabled, an area's Monitoring, a
-# simulated field. The match plays none of it, and says so once an animation
-func _unplayed_tracks(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+# What a scene's animations set of a node, its shapes and its SimulatedComponents beside where the node is: a hitbox's Disabled, an
+# area's Monitoring, a simulated field. What a PurrAnimator's do the match plays, into the `puts` of what has it
+# (PurrLowerCurves), and the build says what the match doesn't
+func _animated_values(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
 	_unplayed_sounds(root, node)
 	var sets := _animations_set(root)
 	if d.is_empty() or sets.is_empty():
 		return
-	var script := node.get_script() as Script
-	var fields: Array = [] if script == null or not simulated.has(script.resource_path) else fields_held.call(node) if fields_held.is_valid() else _gd_fields_held(script)
-	for at: Node in [node] + (node.get_children().filter(_is_shape) if node is CollisionObject3D or node is CollisionObject2D else []):
-		for one: Dictionary in sets.get(at, []):
-			var held: bool = at == node and one.property.get_slice(":", 0) in fields
-			if not held and not _of_match(at, one.property.get_slice(":", 0)) or _keeps(one.animation, one.track, at.get_indexed(one.property)):
+	for at: Node in [node] + node.get_children().filter(func(child: Node) -> bool:
+			return _is_shape(child) and (node is CollisionObject3D or node is CollisionObject2D) or _is_component_node(child, simulated)):
+		if not sets.has(at):
+			continue
+		var script := at.get_script() as Script
+		var fields: Array = [] if script == null or not simulated.has(script.resource_path) else fields_held.call(at) if fields_held.is_valid() else _gd_fields_held(script)
+		var has: Dictionary = d
+		if at != node and _is_shape(at):
+			var its: Array = (d.body.get("shapes", []) + d.body.get("shapes_off", [])).filter(func(s: Dictionary) -> bool: return s.get("node", "") == str(at.name))
+			has = {} if its.is_empty() else its[0]   # (one with no shape set is none of the match's)
+		var played := {}   # [the animator's node, a track's path]: that is a put already
+		for one: Dictionary in sets[at]:
+			var path: NodePath = one.animation.track_get_path(one.track)
+			if played.has([one.by, path]):
 				continue
-			if not _tracks_said.has(one.animation):
-				_warn_of_animation(root, one.animation, "The animation %s" % one.name)
-				_tracks_said[one.animation] = {"root": root.get_instance_id(), "of": {}, "warning": diagnostics.back(), "with": "instead" if not PurrBuildAnimator.plays(root, one.player)
-					else "or on a Call Method key's %s" % _key_heard()}
-			var its: Dictionary = _tracks_said[one.animation]
-			if its.root != root.get_instance_id():
-				continue
-			var names: Array = its.of.get_or_add(_named(root, at), [])
-			var called: String = "`%s`" % one.property.get_slice(":", 0) if held else PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2)))
-			if not called in names:
-				names.append(called)
-			names = its.of.values()[0]
-			its.warning.message = "The animation %s sets %s of %s%s, which does nothing in the match. Set %s in a tick %s." % [one.name, PurrBuildSettings.all_of(names),
-				its.of.keys()[0], " and %d more" % (its.of.size() - 1) if its.of.size() > 1 else "", "it" if names.size() == 1 and its.of.size() == 1 else "them", its.with]
+			var held: bool = one.property.get_slice(":", 0) in fields
+			var by := "" if one.by == null else str(root.get_path_to(one.by))
+			var puts := PurrLowerCurves.found(by, PurrBuildAnimator._tree_of(one.by), one.player, path, at, one.property, fields) if one.by != null and not has.is_empty() else []
+			if not puts.is_empty() and (not has.has("puts") or has.puts[0].by == by):
+				for put: Dictionary in puts:
+					put.merge({"class": PurrSchema.class_of(script) if held and not fields_held.is_valid() else "", "on": str(root.get_path_to(at)), "said": [at, one, held]})
+				has.get_or_add("puts", []).append_array(puts)
+				played[[one.by, path]] = true
+			elif not one.rests and (held or _of_match(at, one.property.get_slice(":", 0)) or _is_shape(at) and one.property.get_slice(":", 0) in MOVED_BY_TRACK) and not _keeps(one.animation, one.track, at.get_indexed(one.property)):
+				_say_unplayed(root, at, one, held)
+
+
+## Gives the animators of a scene's `nodes`, as described, what their clips set of them, and says of what no animator of the match
+## sets that it does nothing, and of a shape that RESET doesn't keep off
+func bake_curves(root: Node, nodes: Array) -> void:
+	var puts := PurrLowerCurves.of(nodes)
+	if puts.is_empty():
+		return
+	for n: Dictionary in nodes:
+		for said: Array in PurrLowerCurves.bake(n.animator, n.path, nodes, ticks) if n.has("animator") else []:
+			_warn_of_animation(root, said[0], said[1])
+	for its: Array in puts:
+		var said: Array = its[1].said
+		its[1].erase("said")
+		if its[1].has("index"):
+			its[1]["unset"] = _unplayed_track(root, said[0], said[1], said[2])
+		elif not its[1].has("idle") and not said[1].rests:
+			_say_unplayed(root, said[0], said[1], said[2])
+		if its[1].has("without"):
+			# (Godot has it on too, and says nothing)
+			if its[1].kind == "disabled" and said[0].disabled:
+				_warn_of_animation(root, said[1].animation, ("The RESET animation has no track for Disabled of %s, so the shape is on while %s plays. Add one, with Disabled on."
+					if said[1].player.has_animation("RESET") else "There is no RESET animation, so %s is on while %s plays. Add one with a track for Disabled, on.") % [_named(root, said[0]), its[1].without])
+			its[1].erase("without")
+
+
+var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, one: its first, warning}
+
+
+# What is said of a track of a scene's animation that the match doesn't play, once an animation
+func _say_unplayed(root: Node, at: Node, one: Dictionary, held: bool) -> void:
+	if not _tracks_said.has(one.animation):
+		_warn_of_animation(root, one.animation, "The animation %s" % one.name)
+		_tracks_said[one.animation] = {"root": root.get_instance_id(), "of": {}, "warning": diagnostics.back(), "fix": ""}
+	var its: Dictionary = _tracks_said[one.animation]
+	if its.root != root.get_instance_id():
+		return
+	var names: Array = its.of.get_or_add(_named(root, at), [])
+	var called := _track_called(one, held)
+	if not called in names:
+		names.append(called)
+	names = its.of.values()[0]
+	if its.fix == "":
+		its.fix = _instead(one, at)
+	its.warning.message = "The animation %s sets %s of %s%s, which does nothing in the match. %s" % [one.name, PurrBuildSettings.all_of(names), its.of.keys()[0],
+		" and %d more" % (its.of.size() - 1) if its.of.size() > 1 else "", its.fix % ("it" if names.size() == 1 and its.of.size() == 1 else "them") if "%s" in its.fix else its.fix]
+
+
+# ...of one alone
+func _unplayed_track(root: Node, at: Node, one: Dictionary, held: bool) -> String:
+	var fix := _instead(one, at)
+	return "The animation %s sets %s of %s, which does nothing in the match. %s" % [one.name, _track_called(one, held), _named(root, at), fix % "it" if "%s" in fix else fix]
+
+
+static func _track_called(one: Dictionary, held: bool) -> String:
+	return "`%s`" % one.property.get_slice(":", 0) if held else PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2)))
+
+
+# What to do instead of animating what the match doesn't play: `%s` for what it is
+func _instead(one: Dictionary, at: Node) -> String:
+	var what: String = one.property.get_slice(":", 0)
+	if _is_shape(at) and what in MOVED_BY_TRACK and what != "position":
+		if "rotation" in what or what in ["quaternion", "skew"]:
+			return "Turn its body instead."
+		what = "the size of its Shape" if what == "scale" else "its Position"
+		return "Set %s in a tick instead." % what if one.by == null else "Animate %s instead." % what
+	return "Set %s in a tick " + ("instead." if one.by == null else "or on a Call Method key's %s." % _key_heard())
 
 
 # What a script hears a Call Method key by
@@ -1627,6 +1697,8 @@ static func _of_match(node: Node, property: String) -> bool:
 
 # Whether a track keeps what it sets as the scene has it, `now`
 static func _keeps(animation: Animation, track: int, now: Variant) -> bool:
+	if animation.track_get_type(track) in [Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
+		now = Quaternion.from_euler(now) if now is Vector3 and animation.track_get_type(track) == Animation.TYPE_ROTATION_3D else now
 	return range(animation.track_get_key_count(track)).all(func(k: int) -> bool:
 		var key: Variant = animation.bezier_track_get_key_value(track, k) if animation.track_get_type(track) == Animation.TYPE_BEZIER else animation.track_get_key_value(track, k)
 		return is_equal_approx(key, now) if (key is float or key is int) and (now is float or now is int) else typeof(key) == typeof(now) and key == now)
@@ -1839,7 +1911,8 @@ static func _animations_move(root: Node) -> Dictionary:
 	return root.get_meta(ANIMATIONS_MOVE)
 
 
-# ...and those they set anything else of: {node: [{player, name: the animation's, animation, track, property: "shape:size"}]}
+# ...and those they set anything else of, or a shape's place: {node: [{player, by: the node whose PurrAnimator plays it, null for
+# none, name: the animation's, animation, track, property: "shape:size", rests: whether it's RESET's}]}
 static func _animations_set(root: Node) -> Dictionary:
 	if not root.has_meta(ANIMATIONS_SET):
 		_look_at_animations(root)
@@ -1853,21 +1926,23 @@ static func _look_at_animations(root: Node) -> void:
 		var from := player.get_node_or_null(player.root_node)
 		if from == null:
 			continue
+		var by := PurrBuildAnimator.who_plays(root, player)
 		for name in player.get_animation_list():
 			var animation := player.get_animation(name)
 			for t in animation.get_track_count():
 				var path := animation.track_get_path(t)
-				var moves := _moves(animation.track_get_type(t), path)
-				# (RESET is the editor's: how the scene is saved)
-				if not moves and (not animation.track_get_type(t) in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] or path.get_subname_count() == 0
-						or not animation.track_is_enabled(t) or name.get_file() == "RESET"):
+				var type := animation.track_get_type(t)
+				var moves := _moves(type, path)
+				if not moves and (not type in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] or path.get_subname_count() == 0 or not animation.track_is_enabled(t)):
 					continue
 				var node := from.get_node_or_null(NodePath(path.get_concatenated_names()))
 				if node == null:
 					continue
-				if not moves:
-					sets.get_or_add(node, []).append({"player": player, "name": name, "animation": animation, "track": t, "property": str(path.get_concatenated_subnames())})
-				elif not moved.has(node):
+				if not moves or _is_shape(node) and animation.track_is_enabled(t):
+					var property: String = {Animation.TYPE_POSITION_3D: "position", Animation.TYPE_ROTATION_3D: "rotation", Animation.TYPE_SCALE_3D: "scale"}.get(type, str(path.get_concatenated_subnames()))
+					# (RESET is the editor's: how the scene is saved)
+					sets.get_or_add(node, []).append({"player": player, "by": by, "name": name, "animation": animation, "track": t, "property": property, "rests": name.get_file() == "RESET"})
+				if moves and not moved.has(node):
 					moved[node] = str(root.get_path_to(player))
 	root.set_meta(ANIMATIONS_MOVE, moved)
 	root.set_meta(ANIMATIONS_SET, sets)
@@ -1997,6 +2072,7 @@ func _described_root(packed: PackedScene, path: String, simulated: Dictionary) -
 		var pointed := _pointed_at(root, simulated)
 		for child in root.get_children():
 			_walk(root, child, simulated, nested, d, pointed)
+		bake_curves(root, [d] + nested)
 		from_root(root, nested)
 		d["nested"] = nested
 		_record_unresolved_links(packed, [d] + nested)

@@ -347,7 +347,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	Shape.Category = int64(1) << From->GetCollisionObjectType();
 	// One that stops some kinds of object and lets others come into it is two shapes: itself, and a sensor for those. So is
 	// each whose answers change (UnrealAnswer), which has both ready
-	const bool bTwin = bTouches && !bStatic && !bSensor && (Sees || (bReady && (bAsked || bNamed))) && From->GetGenerateOverlapEvents();
+	const bool bTwin = bTouches && !bStatic && !bSensor && (Sees || (bReady && (bAsked || bNamed))) && (From->GetGenerateOverlapEvents() || (bNamed && bOverlaps));
 	Shape.Category |= bSensor ? Shape.Category << 32 : 0;
 	Shape.Mask = MaskOf(From, How);
 	if (bReady)
@@ -407,7 +407,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 		Out.Add(Shape);
 		if (bTwin)
 		{
-			Out.Add({ Kind, There + Sensor, Shape.Category | Shape.Category << 32, Sees, Both({ FString(TEXT("UnrealTwin")) }, Piece), Shape.Rides, bNamed });
+			Out.Add({ Kind, There + Sensor, Shape.Category | Shape.Category << 32, Sees, Both({ FString(TEXT("UnrealTwin")) }, Piece), Shape.Rides, bNamed, 0, Shape.bUnheard });
 		}
 	};
 	// A mesh whose collision is its triangles (Use Complex Collision As Simple): a MeshCollider of them, on scenery and what
@@ -773,12 +773,12 @@ void FPurrBodies::Listen(const UPrimitiveComponent* One, TConstArrayView<FShape>
 	}
 	for (const FShape& Shape : Found)
 	{
-		if (Shape.IsSensor() && !Shape.bUnheard)
+		if (Shape.IsSensor() && (!Shape.bUnheard || (bOverlaps && Shape.bNamed)))
 		{
 			Ears.AddUnique({ Shape.Category & MAX_uint32, Shape.Mask & Objects(), bListens });
 		}
 	}
-	if (One->GetGenerateOverlapEvents() || !CollisionEnabledHasQuery(One->GetCollisionEnabled()))
+	if (One->GetGenerateOverlapEvents() || (bOverlaps && Named.Contains(One)) || !CollisionEnabledHasQuery(One->GetCollisionEnabled()))
 	{
 		return;
 	}

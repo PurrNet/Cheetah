@@ -215,6 +215,12 @@ purr_add_game(purr_animator_curves SOURCES animator/animator_bridge.c animator/t
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/curves_test.c)
 target_include_directories(purr_animator_curves PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_curves COMMAND purr_animator_curves)
+# ...and those code asks for by name, with the events of a clip that go on, as Unreal's do
+purr_add_game(purr_animator_curve_values SOURCES animator/animator_bridge.c animator/test/curve_values.purr NAME curve_values
+    PACKAGES Animator animator/animator.purr animator/curves.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/curve_values_test.c)
+target_include_directories(purr_animator_curve_values PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_curve_values COMMAND purr_animator_curve_values)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(

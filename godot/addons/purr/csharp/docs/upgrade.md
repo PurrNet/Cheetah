@@ -67,6 +67,11 @@ To do it by hand, close Godot, delete `addons/purr` and `addons/purrnet`, and co
 files the new version no longer has stay behind, and a C# project then doesn't compile. Open the project: the addon fetches the new version's
 `purr`. (If you set Purr Path or `PURR_COMMAND`, update it to the matching version or clear it so the addon uses its own.)
 
+## From 0.60 and older
+
+**An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
+in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+
 ## From 0.59 and older
 
 **Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.

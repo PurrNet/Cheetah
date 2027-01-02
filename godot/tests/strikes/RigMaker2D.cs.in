@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// maker2d.gd in C#: makes two strikers, one after the other
+public partial class RigMaker2D : SimulatedIdentity2D
+{
+    [Export] public PackedScene Striker;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks != 3 && Ticks != 20) return;
+        var made = Striker.Instantiate<RigStriker2D>();
+        made.Position = new Vector2(1000, Ticks * 500);
+        GetParent().AddChild(made);
+    }
+}

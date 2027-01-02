@@ -372,8 +372,13 @@ public:
 };
 ```
 
+**`SetGenerateOverlapEvents`** turns one component's overlap events off and on. Turn them off while something is inside
+and `ON(Parted)` comes; turn them back on and `ON(Touched)` does, even if neither of the two moves (Unreal waits until one
+does). `GetGenerateOverlapEvents` reads it.
+
 In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Collision Enabled**, **Get Collision
-Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled** and **Is Physics Collision Enabled** nodes.
+Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled**, **Is Physics Collision Enabled**, **Set Generate Overlap
+Events** and **Get Generate Overlap Events** nodes.
 
 The Actor's components show the match's setting on every machine. A component that is off, or Query Only, weighs nothing
 while another of the Actor's is solid: its center of mass and how it turns are those of the solid ones. Set the Purr

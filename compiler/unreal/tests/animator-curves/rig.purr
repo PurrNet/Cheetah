@@ -1,0 +1,44 @@
+// What the editor writes of a level with an Animation Blueprint in it, by hand: a skeleton of a bone, an idle with no curve, a
+// jab with two and a Notify State, and how the curves of the one layer go together
+data Animator.Clip IdleClip { length = 1, loop = true, rate = 1, frames = 1, trackOf = [-1], samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], hash = 1 }
+
+data Animator.Clip JabClip
+{
+    length = 1, rate = 1, frames = 1, trackOf = [-1], samples = [80, 85, 82, 82, 67, 76, 73, 80, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], hash = 2,
+    events = [Animator.ClipEvent { time = 0.3, kind = -1891953471, floatParameter = 2.5, lastsUntil = 0.6, lasting = 1 }, Animator.ClipEvent { time = 0.3, kind = 1318469770, lastsUntil = 0.6, ends = true, lasting = 2 }],
+    eventFunctions = ["StrikeBegin", "StrikeEnd"],
+    eventStrings = ["", ""],
+    curves = [Animator.Curve { hash = 224670618, keys = 2 }, Animator.Curve { hash = -1565657624, firstKey = 2, keys = 1 }],
+    keys = [Animator.Key { }, Animator.Key { time = 1, value = 60 }, Animator.Key { value = 7, holds = true }]
+}
+
+data Animator.Controller JabberBlueprint
+{
+    layers = [Animator.Layer { machine = 0, hash = -1551626276 }],
+    layerNames = ["Base Layer"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { motion = 0, hash = -601574123, pathHash = 851694089 }, Animator.State { motion = 1, hash = 1700515190, pathHash = -1939997324 }],
+    stateNames = ["Idle", "Jab"],
+    statePaths = ["Base Layer.Idle", "Base Layer.Jab"],
+    stateTags = ["", ""],
+    motions = [Animator.MotionNode { clip = Animator.Clip.IdleClip }, Animator.MotionNode { clip = Animator.Clip.JabClip }],
+    bones = [Animator.Bone { }], boneNames = ["root"], boneHashes = [385153371],
+    curveNodes = [Animator.CurveNode { mixed = Animator.Mixed.Layer, layer = 0 }],
+    forward = float3(1, 0, 0), goesOn = true
+}
+
+[After(Animator.AnimatorStages.Step)]
+system Notifies(Animator.Animated a)
+{
+    foreach (var f in a.fired)
+    {
+        if (f.kind == -1891953471) this.Send(FStrikeBegin { Power = f.floatParameter });
+        if (f.kind == 1318469770) this.Send(FStrikeEnd { });
+    }
+}
+
+event(EarlySpawned) Rig(with Main)
+{
+    Entity jabber = Spawn(ASimulatedActor, AJabber, Animator.Animated { controller = Animator.Controller.JabberBlueprint }, Transform { });
+    Spawn(ASimulatedActor, ACornerman { Of = jabber }, Transform { });
+}

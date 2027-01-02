@@ -113,6 +113,20 @@ func _transitions() -> void:
 	_scenario("part_left", 2.0, "A clip that moves the root, and then one that moves the tip alone: where the root goes.")
 	on.dancer({"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 0, 1, true)}, on.machine({"First": "First", "Second": "Second"}, [["Start", "First"], ["First", "Second", AT_END]]))
 	on.watch_tip("place")
+	_scenario("part_left_kept", 2.0, "A clip that moves the root, and then one that moves the tip alone, in a tree whose Deterministic is off: where the root stays.")
+	_kept({"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 0, 1, true)}, AT_END)
+	_scenario("parts_kept", 2.0, "Two clips that move the same bones, with a fade between them, in a tree whose Deterministic is off.")
+	var both := {"First": on.slide(0.5, ONCE, 0.5, 1), "Second": on.slide(1.0, ONCE, 3, 5)}
+	on.slide_too(both.First, {0.0: 0.0, 0.5: 1.0}, true)
+	on.slide_too(both.Second, {0.0: 2.0, 1.0: 1.0}, true)
+	_kept(both, AT_END.merged({"xfade_time": 0.3}))
+
+
+# Two states in a tree that leaves a bone as it was where a clip doesn't move it
+func _kept(clips: Dictionary, goes: Dictionary) -> void:
+	var node: Node = on.dancer(clips, on.machine({"First": "First", "Second": "Second"}, [["Start", "First"], ["First", "Second", goes]]))
+	(node.get_node("AnimationTree") as AnimationTree).deterministic = false
+	on.watch_tip("place")
 
 
 func _blends() -> void:

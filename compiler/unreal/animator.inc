@@ -33,6 +33,7 @@ static const char animator_types[] =
     "UFUNCTION(meta = (Purr = \"UnrealCrossFade($s, $0, $1, $2, $3, false)\")) void CrossFade(FName State, float NormalizedTransitionDuration, int32 Layer = -1, float NormalizedTimeOffset = 0);\n"
     "UFUNCTION(meta = (Purr = \"UnrealCrossFade($s, $0, $1, $2, $3, true)\")) void CrossFadeInFixedTime(FName State, float FixedTransitionDuration, int32 Layer = -1, float FixedTimeOffset = 0);\n"
     "UFUNCTION(meta = (Purr = \"Animator.Rebind($s)\")) void Rebind();\n"
+    "UFUNCTION(meta = (Purr = \"Animator.CurveValue($s, $0)\")) float GetCurveValue(FName Curve) const;\n"
     "UFUNCTION(meta = (Purr = \"UnrealStateNow($s, $0)\")) FString GetCurrentStateName(int32 Layer = 0) const;\n"
     "UFUNCTION(meta = (Purr = \"Animator.Info($s, $0, false)\")) FAnimatorStateInfo GetCurrentAnimatorStateInfo(int32 Layer = 0) const;\n"
     "UFUNCTION(meta = (Purr = \"Animator.Info($s, $0, true)\")) FAnimatorStateInfo GetNextAnimatorStateInfo(int32 Layer = 0) const;\n"
@@ -121,7 +122,7 @@ static value word_value(lowering *l, const expr *e, const field *f)
     return lost(l);
 }
 
-// What the editor looks for in the Animation Blueprints of `of`'s Actors: "parameter", "state", "layer" or "bone"; and
+// What the editor looks for in the Animation Blueprints of `of`'s Actors: "parameter", "state", "layer", "bone" or "curve"; and
 // "head", a bone to look with where the class says none with SetLookAtBone, which is "looks".
 // `of` is NULL where the code says no class, or asks whether there's one
 typedef struct wanted {
@@ -129,18 +130,21 @@ typedef struct wanted {
     const decl *of;
 } wanted;
 
-// Code sets a variable whose name or animator the match alone knows, so the editor can't say that none sets one
+// Code sets a variable whose name or animator the match alone knows, so the editor can't say that none sets one. Or it asks
+// for a curve whose name it alone knows, so the match has them all
 static void tell_any(lowering *l, const wanted *w, const loc at)
 {
-    if (l->said && w && strcmp(w->what, "parameter") == 0) sb_printf(&l->asks, "animator\t*\tany\t\t\t%s:%d\n", diag_source(at.file)->path, at.line);
+    const bool curve = w && strcmp(w->what, "curve") == 0;
+    if (l->said && w && (curve || strcmp(w->what, "parameter") == 0)) sb_printf(&l->asks, "animator\t*\tany%s\t\t\t%s:%d\n", curve ? " curve" : "", diag_source(at.file)->path, at.line);
 }
 
 // `w`: NULL for a state of any animator's: an FAnimatorStateInfo::IsName's where the code doesn't say who was asked
 static void tell_wanted(lowering *l, const wanted *w, const str name, const loc at)
 {
-    if (w && !w->of) tell_any(l, w, at);
-    if (!l->said || (w && !w->of)) return;
-    sb_printf(&l->asks, "animator\t%s\t%s\t" STR_FMT "\t%s\t%s:%d\n", w ? str_to_cstr(w->of->name) : "*", w ? w->what : "state", STR_ARG(name), w && w->type ? w->type : "", diag_source(at.file)->path,
+    const bool all = !w || (!w->of && strcmp(w->what, "curve") == 0);
+    if (!all && !w->of) tell_any(l, w, at);
+    if (!l->said || (!all && !w->of)) return;
+    sb_printf(&l->asks, "animator\t%s\t%s\t" STR_FMT "\t%s\t%s:%d\n", all ? "*" : str_to_cstr(w->of->name), w ? w->what : "state", STR_ARG(name), w && w->type ? w->type : "", diag_source(at.file)->path,
         at.line);
 }
 
@@ -208,7 +212,7 @@ static char *animator_form(const str form, const char *on, const words *given, c
 static void say_no_animator(lowering *l, const expr *call, const str n, const decl *d)
 {
     static const named instead[] = {
-        {"GetAnimInstance", "the match reads the Animation Blueprint's states and variables, and never runs its AnimInstance. Animator->SetFloat(TEXT(\"Speed\"), Speed) sets a variable"},
+        {"GetAnimInstance", "the match reads the Animation Blueprint's states and variables, and never runs its AnimInstance. Animator->SetFloat(TEXT(\"Speed\"), Speed) sets a variable, and Animator->GetCurveValue(TEXT(\"Reach\")) reads a curve"},
         {"PlayAnimMontage", "the match plays the Animation Blueprint's states: Animator->Play(TEXT(\"Attack\")), or Animator->SetTrigger(TEXT(\"Attack\")), a bool that one transition takes"},
         {"Montage_Play", "the match plays the Animation Blueprint's states: Animator->Play(TEXT(\"Attack\")), or Animator->SetTrigger(TEXT(\"Attack\")), a bool that one transition takes"},
         {"PlayAnimation", "the match plays the Animation Blueprint's states: Animator->Play(TEXT(\"Attack\"))"},
@@ -263,13 +267,13 @@ static value animator_call(lowering *l, const expr *call, const str n, const cha
             vec_push(given, lower_as(l, one, p->type).s);
             continue;
         }
-        const bool parameter = str_eq_c(p->name, "Parameter"), state = str_eq_c(p->name, "State"), of_layer = str_eq_c(p->name, "Layer");
+        const bool parameter = str_eq_c(p->name, "Parameter"), state = str_eq_c(p->name, "State"), of_layer = str_eq_c(p->name, "Layer"), curve = str_eq_c(p->name, "Curve");
         const bool number_of = str_eq_c(n, "SetFloat") || str_eq_c(n, "GetFloat"), whole_of = str_eq_c(n, "SetInteger") || str_eq_c(n, "GetInteger");
-        const wanted w = {.what = parameter ? "parameter" : state ? "state" : of_layer ? "layer" : "bone",
+        const wanted w = {.what = parameter ? "parameter" : state ? "state" : of_layer ? "layer" : curve ? "curve" : "bone",
             .type = state ? text("%d", layer) : !parameter ? NULL : number_of ? "Float" : whole_of ? "Int" : "Bool", .of = asks ? NULL : e ? of : l->m->owner};
         char *const hash = name_value(l, one, &w);
         if (of_layer) own_need(l, "UnrealLayerOf(");
-        vec_push(given, state ? hash : text("%s(%s.controller, %s)", parameter ? "Animator.ParameterOfHash" : of_layer ? "UnrealLayerOf" : "Animator.BoneOfHash", on, hash));
+        vec_push(given, state || curve ? hash : text("%s(%s.controller, %s)", parameter ? "Animator.ParameterOfHash" : of_layer ? "UnrealLayerOf" : "Animator.BoneOfHash", on, hash));
     }
     const char *const whole = m->purr, *const more = strchr(whole, '|');
     const str form = !more ? str_from(whole) : call->args.count > least ? str_from(more + 1) : (str){whole, (int)(more - whole)};

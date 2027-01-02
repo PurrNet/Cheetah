@@ -30,7 +30,7 @@ namespace
 		TEXT("AnimGraphNode_*.LODThreshold"), TEXT("AnimGraphNode_StateMachine.Node.MaxTransitionsRequests"), TEXT("AnimGraphNode_StateMachine.Node.bCreateNotifyMetaData"), TEXT("AnimGraphNode_Slot.Node.bAlwaysUpdateSourcePose"),
 		TEXT("AnimGraphNode_LayeredBoneBlend.Node.bUpdateBasePoseFirst"), TEXT("SkinnedMeshComponent.VisibilityBasedAnimTickOption"), TEXT("SkinnedMeshComponent.*UpdateRateOptimizations"), TEXT("SkinnedMeshComponent.bUseScreenRenderStateForUpdate"),
 		TEXT("SkeletalMeshComponent.bUseRefPoseOnInitAnim"), TEXT("SkeletalMeshComponent.bSkip*WhenInterpolating"), TEXT("SkeletalMeshComponent.bDeferKinematicBoneUpdate"), TEXT("SkeletalMeshComponent.bUpdateOverlapsOnAnimationFinalize"),
-		// Curves, which a rule that asks for one is refused for
+		// Curves, whose Blend Option counts where code asks for one (PurrAnimCurvesTest.cpp), and which a rule and an Alpha are refused for
 		TEXT("AnimGraphNode_LayeredBoneBlend.Node.CurveBlendOption"), TEXT("SkeletalMeshComponent.bAllowAnimCurveEvaluation"), TEXT("SkeletalMeshComponent.bPropagateCurvesToFollowers"), TEXT("AnimGraphNode_*.AlphaCurveName"),
 		// Nothing without what it goes with: a sync group's name, another kind of alpha, smoothing, a conduit that's entered first
 		TEXT("AnimGraphNode_*Player.Node.Method=SyncGroup"), TEXT("AnimGraphNode_*.bAlphaBoolEnabled"), TEXT("AnimGraphNode_*.CustomCurve"), TEXT("AnimGraphNode_BlendListByBool.Node.CustomBlendCurve"),

@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// zone.gd in C#: counts what comes into it, as its striker's animations have it on and off
+public partial class RigZone : SimulatedArea3D
+{
+    public int Came;
+
+    [On<Events.Touched>]
+    void Entered(Events.Touched touch) => Came++;
+}

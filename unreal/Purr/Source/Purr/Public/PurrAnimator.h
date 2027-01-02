@@ -119,6 +119,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void Rebind() { Purr::OnlySimulated(TEXT("Rebind")); }
 
+	/** What a curve of the animations comes to now, through blends and layers, as an Anim Instance's Get Curve Value. 0 where nothing that plays has it. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Animator")
+	float GetCurveValue(FName Curve) const;
+
 	/** As the Animation Blueprint names it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Animator")
 	FString GetCurrentStateName(int32 Layer = 0) const;
