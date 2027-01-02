@@ -222,6 +222,11 @@ B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
 /// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
 B2_API void b2World_DampFirst( b2WorldId worldId );
 
+/// Purr: whether a body of the world keeps its linear velocity as it is where its center of mass moves (a shape comes or
+/// goes, or is another size), which is the center's. Otherwise, as it starts, it keeps the velocity of the point its center
+/// was at. None of the world's state: no image has it, so it's said again for each tick's world.
+B2_API void b2World_KeepSpeeds( b2WorldId worldId, bool keep );
+
 /// Purr: how fast the world's bodies may spin in the next step, and in no other, in radians a second, where that isn't to be
 /// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
 B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );

@@ -576,7 +576,7 @@ static func pixels(lower: RefCounted) -> String:
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
 ## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, that two materials rub
 ## by the lower Friction and bounce by both together, in 3D how fast it may spin and must meet another to bounce, where the project
-## says, and in 2D the world's speeds, Box2D's own a meter
+## says, and in 2D that a body keeps its speed whatever is done to it, and the world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> PackedStringArray:
 	var flat := gravity is Vector2
 	var mix := "Box2D.Mix" if flat else "Box3D.Mix"
@@ -589,7 +589,7 @@ static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> Pack
 			out.append("physics.bounceSpeed = %s;" % lower._float(PurrBuild.bounce_speed_3d()))
 		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	out.append_array(["physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER), "physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter])
+	out.append_array(["physics.keepsSpeed = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER), "physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter])
 	return out
 
 

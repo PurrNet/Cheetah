@@ -53,6 +53,9 @@ Unreal when it asks.
 
 ## From 0.60 and older
 
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
 **Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
 yourself, give the one you want the lower **Priority Order**.
 

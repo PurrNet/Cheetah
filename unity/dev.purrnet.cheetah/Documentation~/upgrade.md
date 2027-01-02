@@ -63,6 +63,9 @@ the editor has purr write the folder again, Unity compiles it, and your scripts 
 
 ## From 0.60 and older
 
+**A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
+the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
+
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
