@@ -861,6 +861,54 @@ data Controller Going
     goesOn = true
 }
 
+component Nester { }
+
+// A state machine in a state, as Unreal has them: Out leaves it for Nod over half a second. In it Idle goes to Walk and
+// back by In, and by Only too where it isn't on its way out. Out leaves the second layer's too, where Idle goes to Walk once
+// it's a quarter of a second in, and the one in it is entered anew. The third is a Blend Poses in a state
+data Controller Nesting
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["Out", "In", "Only"],
+    layers = [Layer { machine = 0 }, Layer { machine = 2 }, Layer { machine = 4 }],
+    machines = [
+        Machine { defaultState = 0 }, Machine { parent = 0, defaultState = 0 }, Machine { defaultState = 3 }, Machine { parent = 2, defaultState = 3, startsOver = true },
+        Machine { defaultState = 6 }, Machine { parent = 4, defaultState = 6 }
+    ],
+    states = [
+        State { machine = 1, motion = 0, transitions = 3 }, State { machine = 1, motion = 1, firstTransition = 3, transitions = 2 },
+        State { motion = 2, firstTransition = 5, transitions = 1 },
+        State { machine = 3, motion = 0, firstTransition = 6, transitions = 2 }, State { machine = 3, motion = 1, firstTransition = 8, transitions = 1 },
+        State { machine = 2, motion = 2, firstTransition = 9, transitions = 1 },
+        State { machine = 5, motion = 0, firstTransition = 10, transitions = 2 }, State { machine = 5, motion = 1, firstTransition = 12, transitions = 2 },
+        State { machine = 4, motion = 2, firstTransition = 14, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 2, conditions = 1, duration = 0.5 },
+        Transition { destination = 1, firstCondition = 1, conditions = 1, duration = 0.25 },
+        Transition { destination = 1, firstCondition = 2, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destination = 2, conditions = 1, duration = 0.5 },
+        Transition { destination = 0, firstCondition = 3, conditions = 2, duration = 0.25 },
+        Transition { destinationMachine = 1, firstCondition = 5, conditions = 1, duration = 0.5 },
+        Transition { destination = 5, conditions = 1, duration = 0.5 },
+        Transition { destination = 4, firstCondition = 6, conditions = 1 },
+        Transition { destination = 5, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 3, firstCondition = 5, conditions = 1, duration = 0.5 },
+        Transition { destination = 8, conditions = 1, duration = 0.5 },
+        Transition { destination = 7, firstCondition = 1, conditions = 1, duration = 0.5, stops = true },
+        Transition { destination = 8, conditions = 1, duration = 0.5 },
+        Transition { destination = 6, firstCondition = 3, conditions = 1, duration = 0.5, stops = true },
+        Transition { destinationMachine = 5, firstCondition = 5, conditions = 1, duration = 0.5 }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.If }, Condition { mode = ConditionMode.If, parameter = 1 }, Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 }, Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot }, Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.25 }
+    ],
+    motions = [MotionNode { clip = Clip.IdleClip }, MotionNode { clip = Clip.WalkClip }, MotionNode { clip = Clip.NodClip }],
+    goesOn = true
+}
+
 component Hearer { }
 
 data Clip ChimeClip { length = 1, loop = true, hash = 84, events = [ClipEvent { time = 0.5, kind = 41, least = 0.5 }] }
@@ -962,6 +1010,15 @@ singleton GoProbe
     float value;
     List<Seen> shows;
     int under;
+}
+
+singleton NestProbe
+{
+    int set = -1;
+    float value;
+    List<Seen> shows; // by the motion: Idle, Walk, Nod
+    List<int> went; // the states entered in the tick, and those left as -1 - state
+    int under; // the first layer's
 }
 
 singleton LastProbe { StateInfo now; int fade = -1; float3 moved; }
@@ -1150,6 +1207,7 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Strider, Animated { controller = Controller.Strides });
     Spawn(Gaiter, Animated { controller = Controller.Gaits });
     Spawn(Goer, Animated { controller = Controller.Going });
+    Spawn(Nester, Animated { controller = Controller.Nesting });
     Spawn(Hearer, Animated { controller = Controller.Hearing });
     Spawn(Spinner, Animated { controller = Controller.Spinning });
     Spawn(Starter, Animated { controller = Controller.Starts });
@@ -1227,6 +1285,23 @@ system WatchGoer(mut GoProbe p, Animated a, with Goer)
 {
     p.under = a.under.count;
     See(a, p.shows);
+}
+
+[Before(AnimatorStages.Step)]
+system DriveNester(mut NestProbe p, mut Animated a, with Nester)
+{
+    if (p.set >= 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+}
+
+[After(AnimatorStages.Step)]
+system WatchNester(mut NestProbe p, Animated a, with Nester)
+{
+    p.under = 0;
+    foreach (var u in a.under) p.under += u.layer == 0 ? 1 : 0;
+    See(a, p.shows);
+    p.went.Clear();
+    foreach (var c in a.changes) p.went.Add(c.entered ? c.state : -1 - c.state);
 }
 
 [Before(AnimatorStages.Step)]

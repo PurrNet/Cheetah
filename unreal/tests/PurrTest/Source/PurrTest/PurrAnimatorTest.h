@@ -94,6 +94,28 @@ public:
 	ON(Rested) void Rest() { Rests++; }
 };
 
+/** ...and plays states by code, once the test has looked at all it does by its rules. */
+UCLASS()
+class AOrderedFencer : public AFencer
+{
+	GENERATED_BODY()
+
+public:
+	static constexpr int32 PlaysAt = 500;
+
+	SIMULATE() void Order()
+	{
+		if (Steps == PlaysAt)
+		{
+			Animator->Play(TEXT("Swing"));
+		}
+		if (Steps == PlaysAt + 4)
+		{
+			Animator->Play(TEXT("Idle"));
+		}
+	}
+};
+
 /** What no animation of the strider's has a notify for. */
 USTRUCT(BlueprintType)
 struct FStumbled : public FMatchEvent

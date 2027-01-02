@@ -145,18 +145,16 @@ game/root/with_body: differs: a body walks faster by root motion, by the frictio
 3d/queries/turret: refused: PCS0103
 
 # Animators
-game/clips/speed_half: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
-game/clips/speed_parameter: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
-game/clips/odd_length: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
-game/blends/along_lengths: differs: the last sixtieth of a second of a clip that loops goes back to its beginning
 game/clips/off_and_on: differs: an animator that is turned off and on goes on where it was, and Unity's begins again
 game/clips/state_it_has_not: broken: IsName of a state that one of a script's controllers hasn't is an error, and in Unity it's false
 game/transitions/first_tick: differs: an animator is in no state in its first tick
-game/transitions/normalized_speed: differs: a duration that isn't fixed leaves out the state's Speed: at 2 it takes twice as long
-game/transitions/interrupted_destination: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
-game/transitions/interrupted_destination_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
-game/transitions/interrupted_destinationthensource: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
-game/transitions/interrupted_destinationthensource_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
+game/plays/backwards: differs: with a negative Speed a state's normalizedTime goes back, and Unity's goes on
+game/plays/fade_from_backwards: differs: with a negative Speed a state's normalizedTime goes back, and Unity's goes on
+game/plays/fade_on_to_blend: differs: a CrossFade that interrupts another, to a blend tree, goes by the length that has now, and Unity's by the one of a tick before
+game/plays/to_nothing: differs: a cut to a state with no clip, on the first layer: Unity shows the last step of what it leaves for that tick
+game/plays/way_walks_off_at_once: differs: a cut to a state with no clip, on the first layer: Unity shows the last step of what it leaves for that tick
+game/plays/fade_to_nothing: differs: the end of a fade to a state with no clip, on the first layer: Unity shows the last step of what it leaves for that tick
+game/plays/motion_time: differs: a state's normalizedTime is its Motion Time, and Unity's goes on as if it had none
 game/transitions/interrupted_sourcethendestination: differs: Current State Then Next State, ordered: Next State's way interrupts, and Unity's doesn't
 game/transitions/no_write_defaults_hand: differs: Write Defaults off: what a state doesn't move goes back to where the scene has it. The build warns of it
 game/blends/simpledirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise

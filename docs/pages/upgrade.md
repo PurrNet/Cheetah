@@ -229,9 +229,9 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
-:::unity godot godot-csharp unreal
 ## From 0.60 and older
 
+:::unity godot godot-csharp unreal
 **A spinning body whose weight isn't at its middle** now goes as fast as your code says. Its spin gave it another speed in
 the tick it was made and, in 3D, when its colliders changed. Take out what made up for it.
 :::
@@ -240,6 +240,17 @@ the tick it was made and, in 3D, when its colliders changed. Take out what made 
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
+**A state that `Play` or `CrossFade` starts** now shows its first frame for a tick before it moves on, as in Unity, so its
+clip events, and the hits they time, come a tick later. So does an event at the very start of a state that a transition with
+a duration goes to. If a hit has to land when it did, move its event earlier in the clip.
+
+**A state's `normalizedTime`** no longer counts its **Cycle Offset**, as in Unity. Add the offset where your code needs it.
+
+**A transition or `CrossFade` whose duration is a part of a state's length** now goes by that state's **Speed** too, as in
+Unity: at a Speed of 2 it takes half as long.
+
+**A state that `Play` or a transition of zero duration leaves** now still fires the clip events of its last tick, as in Unity.
+
 **An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
 later. A state's `length` now counts its speed, as in Unity.
 :::
@@ -247,6 +258,10 @@ later. A state's `length` now counts its speed, as in Unity.
 :::godot godot-csharp
 **A 2D body whose node you turn off and on** now goes on at the speed it had, as in Godot, and no longer starts still. To stop
 it, set its `linear_velocity` and `angular_velocity` (`LinearVelocity` and `AngularVelocity` in C#) to zero.
+
+**A state that `play` or `cross_fade` starts** (`Play` and `CrossFade` in C#) now shows its first frame for a tick before it
+moves on, so its events, and the hits they time, come a tick later. If a hit has to land when it did, move its event earlier
+in the animation.
 
 **An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
 in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
@@ -258,6 +273,21 @@ yourself, give the one you want the lower **Priority Order**.
 
 **An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
 the same curve added up. Take out what made up for it.
+
+**A state that `Play` or `CrossFade` starts** now runs its **Entered State Event**, and the one it leaves its **Left State
+Event**. Take out what made up for it.
+
+**A state machine whose pose fades out** now goes on changing states until it's gone, as in Unreal, and its notifies fire. To
+keep a transition from that, turn on its **Only Evaluate When Active**.
+
+**A state machine that begins again** now goes through its first states at once, as in Unreal: back from a jump into Idle, Walk
+and Run, it used to blend from Walk to Run. The states it passes tell of it too. For a blend, turn off the machine's
+**Skip First Update Transition**.
+:::
+
+:::web
+**A state that `play` or `crossFade` starts** now shows its first frame for a tick before it moves on, so its events, and the
+hits they time, come a tick later. If a hit has to land when it did, move its event earlier in the clip.
 :::
 
 ## From 0.59 and older

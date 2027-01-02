@@ -181,6 +181,13 @@ bool AddCurve(Controller c, Animated a, int layer, ClipCurve one, float weight, 
     return any;
 }
 
+// Whether a layer came to a state in the last step, or began to go there
+bool HasEntered(Animated a, int layer, int state)
+{
+    foreach (var one in a.changes) if (one.entered && one.layer == layer && one.state == state) return true;
+    return false;
+}
+
 // ...and as a host does that puts what plays evenly, with no layer over it (Godot's AnimationTree): `value` is what it is where
 // nothing has it, and comes to what it's now. False where it stays as it is: what plays has none of it, and the controller isn't
 // `deterministic`, or with Mixes.Keys no key of it was passed in this tick
@@ -207,9 +214,10 @@ bool PlayedCurve(Animated a, int curve, mut float value)
             if (its.hash != one.hash) continue;
             if (one.mixes == Mixes.Keys)
             {
+                var entered = HasEntered(a, 0, (at + p.left) % p.leaves.count < p.left ? l.state : l.next);
                 for (var i = its.firstKey; i < its.firstKey + its.keys; i++)
                 {
-                    if (!PassedEvent(leaf.clip, leaf.clip.keys[i].time, leaf.last, leaf.time, leaf.last <= 0)) continue;
+                    if (!PassedEvent(leaf.clip, leaf.clip.keys[i].time, leaf.last, leaf.time, entered)) continue;
                     value = leaf.clip.keys[i].value;
                     passed = true;
                 }

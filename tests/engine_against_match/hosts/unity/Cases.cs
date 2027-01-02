@@ -64,6 +64,17 @@ namespace EngineAgainstMatch
             Run.Say($"{Run.Game}: {kept.scenarios.Count} scenes made");
         }
 
+        // Each frame is a tick, to the bit: from Unity 6 on a captureDeltaTime in seconds gives frames a hair shorter, and what
+        // falls on a tick's very edge in an animation then comes one later than in a game
+        internal static void FrameATick()
+        {
+#if UNITY_6000_0_OR_NEWER
+            Time.captureDeltaTimeRational = new Unity.IntegerTime.RationalTime(1, new Unity.IntegerTime.RationalTime.TicksPerSecond(Rate, 1));
+#else
+            Time.captureDeltaTime = Time.fixedDeltaTime;
+#endif
+        }
+
         // The project's own settings, in both runs: layers and their matrix. All else is as a new project has it
         static void Settings()
         {

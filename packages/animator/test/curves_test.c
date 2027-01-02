@@ -46,8 +46,8 @@ PURR_TEST(a_clip_sets_it_by_its_keys_and_the_scene_has_it_else)
     start(&w);
     PURR_CHECK(is(&w, WRITES, true, 1, 1, 4, 2));
     go(&w, WRITES, JAB, 0);
-    PURR_CHECK(is(&w, WRITES, false, 1, 3, 0.625f, 7));
-    for (int i = 2; i < 20; i++) {
+    PURR_CHECK(is(&w, WRITES, false, 1, 3, 0, 7));
+    for (int i = 1; i < 20; i++) {
         purr_world_tick(&w);
         PURR_CHECK(is(&w, WRITES, i >= 4 && i < 8, i < 4 ? 1 : 2, 3, i < 16 ? (float)i * 0.625f : 10, 7));
     }
@@ -61,7 +61,7 @@ PURR_TEST(a_loop_has_it_each_time_around)
     static purr_world w;
     start(&w);
     go(&w, WRITES, SPIN, 0);
-    for (int i = 1; i < 200; i++, purr_world_tick(&w)) PURR_CHECK(is(&w, WRITES, i % 8 >= 4, 1, 1, 4, 2));
+    for (int i = 0; i < 200; i++, purr_world_tick(&w)) PURR_CHECK(is(&w, WRITES, i % 8 >= 4, 1, 1, 4, 2));
     purr_world_free(&w);
 }
 
@@ -71,12 +71,12 @@ PURR_TEST(a_blend_has_it_as_Unity_does)
     static purr_world w;
     start(&w);
     go(&w, WRITES, JAB, 0.25f);
-    PURR_CHECK(is(&w, WRITES, true, 1, 3, 3 + 0.25f * 0.625f, 3));
+    PURR_CHECK(is(&w, WRITES, true, 1, 3, 3, 3));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, WRITES, true, 1, 3, 2 + 0.5f * 1.25f, 5));
+    PURR_CHECK(is(&w, WRITES, true, 1, 3, 2 + 0.5f * 0.625f, 5));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, WRITES, true, 1, 3, 1 + 0.75f * 1.875f, 6));
-    ticks(&w, 1);
+    PURR_CHECK(is(&w, WRITES, true, 1, 3, 1 + 0.75f * 1.25f, 6));
+    ticks(&w, 2);
     PURR_CHECK(is(&w, WRITES, true, 2, 3, 2.5f, 7));
     ticks(&w, 4);
     PURR_CHECK(is(&w, WRITES, false, 2, 3, 5, 7));
@@ -93,8 +93,8 @@ PURR_TEST(an_empty_state_has_no_part)
     go(&w, WRITES, EMPTY, 0);
     PURR_CHECK(is(&w, WRITES, true, 1, 1, 4, 2));
     go(&w, WRITES, JAB, 0.25f);
-    PURR_CHECK(is(&w, WRITES, false, 1, 3, 0.625f, 7));
-    ticks(&w, 5);
+    PURR_CHECK(is(&w, WRITES, false, 1, 3, 0, 7));
+    ticks(&w, 6);
     PURR_CHECK(is(&w, WRITES, true, 2, 3, 3.75f, 7));
     go(&w, WRITES, EMPTY, 0.25f);
     PURR_CHECK(is(&w, WRITES, true, 2, 3, 4.375f, 7));
@@ -106,7 +106,7 @@ PURR_TEST(an_empty_state_has_no_part)
     w.Asked.layer = 1;
     w.Asked.weight = 1;
     go(&w, WRITES, OVER_JAB, 0);
-    ticks(&w, 5);
+    ticks(&w, 6);
     PURR_CHECK(is(&w, WRITES, true, 2, 3, 3.75f, 7));
     go(&w, WRITES, OVER_EMPTY, 0.25f);
     PURR_CHECK(is(&w, WRITES, true, 1.75f, 3, 1 + 0.75f * 4.375f, 6));
@@ -123,12 +123,12 @@ PURR_TEST(a_blend_goes_on_from_the_last_tick)
     static purr_world w;
     start(&w);
     go(&w, LEAVES, JAB, 0.25f);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3.15625f, 3)); // 0.25 of the way from 4 to 0.625, and from 2 to 7
+    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3, 3)); // 0.25 of the way from 4 to 0, and from 2 to 7
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 2.203125f, 5)); // ...half from there
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 1.8125f, 5)); // ...half from there to 0.625
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 1.95703125f, 7));
-    ticks(&w, 1);
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 1.390625f, 7));
+    ticks(&w, 2);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 2.5f, 7));
     // The scene's that one shows where nothing sets one of several isn't what the next goes on from
     go(&w, LEAVES, WRITING, 0);
@@ -147,12 +147,12 @@ PURR_TEST(an_empty_state_that_leaves_it_be)
     go(&w, LEAVES, LEFT_EMPTY, 0);
     PURR_CHECK(is(&w, LEAVES, true, 1, 1, 4, 2));
     go(&w, LEAVES, JAB, 0.25f);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3.15625f, 3));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3, 3));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 2 + 0.5f * 1.25f, 5));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 2 + 0.5f * 0.625f, 5));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 1 + 0.75f * 1.875f, 6));
-    ticks(&w, 3);
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 1 + 0.75f * 1.25f, 6));
+    ticks(&w, 4);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 3.75f, 7));
     go(&w, LEAVES, LEFT_EMPTY, 0.25f);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 0.75f * 4.375f + 0.25f * 3.75f, 7));
@@ -168,11 +168,11 @@ PURR_TEST(two_empty_states_that_leave_it_be)
     start(&w);
     go(&w, LEAVES, LEFT_EMPTY, 0);
     go(&w, LEAVES, JAB, 0.25f);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3.15625f, 3));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3, 3));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 0.5f * 3.15625f + 0.5f * 1.25f, 5));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 0.5f * 3 + 0.5f * 0.625f, 5));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 0.25f * 2.203125f + 0.75f * 1.875f, 7));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 3, 0.25f * 1.8125f + 0.75f * 1.25f, 7));
     purr_world_free(&w);
 }
 
@@ -182,9 +182,9 @@ PURR_TEST(a_tree_some_of_whose_clips_have_it)
     static purr_world w;
     start(&w);
     go(&w, LEAVES, LEFT_TREE, 0);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3.15625f, 3));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 3, 3));
     ticks(&w, 1);
-    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 0.75f * 3.15625f + 0.25f * 1.25f, 4));
+    PURR_CHECK(is(&w, LEAVES, true, 1, 1, 0.75f * 3 + 0.25f * 0.625f, 4));
     purr_world_free(&w);
 }
 
@@ -196,13 +196,15 @@ PURR_TEST(a_layer_that_leaves_it_be)
     w.Asked.layer = 1;
     w.Asked.weight = 1;
     go(&w, LEAVES, LEFT_OVER_JAB, 0);
-    ticks(&w, 5);
+    ticks(&w, 6);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 3.75f, 7));
     go(&w, LEAVES, LEFT_OVER, 0);
     ticks(&w, 20);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 3.75f, 7)); // the hitbox stays on
     go(&w, LEAVES, LEFT_OVER_IDLE, 0);
     go(&w, LEAVES, JAB, 0);
+    PURR_CHECK(is(&w, LEAVES, false, 1, 3, 0, 7));
+    ticks(&w, 1);
     PURR_CHECK(is(&w, LEAVES, false, 1, 3, 0.625f, 7));
     w.Asked.weight = 0.25f;
     ticks(&w, 1);
@@ -215,7 +217,7 @@ PURR_TEST(a_state_that_leaves_it_be)
     static purr_world w;
     start(&w);
     go(&w, LEAVES, JAB, 0);
-    ticks(&w, 4);
+    ticks(&w, 5);
     PURR_CHECK(is(&w, LEAVES, true, 2, 3, 3.125f, 7));
     go(&w, LEAVES, IDLE, 0);
     ticks(&w, 30);
@@ -237,8 +239,8 @@ PURR_TEST(a_layer_over_it_and_one_that_adds)
     go(&w, WRITES, OVER_IDLE, 0);
     PURR_CHECK(is(&w, WRITES, true, 1, 1, 4, 2));
     go(&w, WRITES, OVER_JAB, 0);
-    PURR_CHECK(is(&w, WRITES, true, 1, 3, 2 + 0.5f * 0.625f, 5));
-    ticks(&w, 9);
+    PURR_CHECK(is(&w, WRITES, true, 1, 3, 2, 5));
+    ticks(&w, 10);
     PURR_CHECK(is(&w, WRITES, true, 1.5f, 3, 2 + 0.5f * 6.25f, 5));
     w.Asked.weight = 1;
     ticks(&w, 1);
@@ -250,7 +252,7 @@ PURR_TEST(a_layer_over_it_and_one_that_adds)
     w.Asked.layer = 2;
     w.Asked.weight = 0.5f;
     go(&w, WRITES, ADDED, 0);
-    ticks(&w, 4);
+    ticks(&w, 5);
     PURR_CHECK(is(&w, WRITES, true, 1.5f, 3, 4 + 0.5f * 3.125f, 2));
     purr_world_free(&w);
 }
@@ -264,8 +266,8 @@ PURR_TEST(what_plays_says_what_it_is)
     PURR_CHECK(is(&w, FORCED, false, 0, 0, 0, 0));
     for (int who = PLAYS; who <= FORCED; who++) {
         go(&w, who, JAB, 0);
-        PURR_CHECK(is(&w, who, false, 1, 3, 0.625f, 7));
-        ticks(&w, 4);
+        PURR_CHECK(is(&w, who, false, 1, 3, 0, 7));
+        ticks(&w, 5);
         PURR_CHECK(is(&w, who, true, 2, 3, 3.125f, 7));
         go(&w, who, IDLE, 0);
     }
@@ -280,13 +282,13 @@ PURR_TEST(a_blend_has_it_as_Godot_does)
     static purr_world w;
     start(&w);
     go(&w, PLAYS, JAB, 0.5f);
-    PURR_CHECK(is(&w, PLAYS, false, 1, 3, 0.625f, 7));
+    PURR_CHECK(is(&w, PLAYS, false, 1, 3, 0, 7));
     go(&w, FORCED, JAB, 0.5f);
-    PURR_CHECK(is(&w, FORCED, false, 0.125f, 0, 0.125f * 0.625f, 1));
+    PURR_CHECK(is(&w, FORCED, false, 0.125f, 0, 0, 1));
     ticks(&w, 2);
-    PURR_CHECK(is(&w, FORCED, false, 0.375f, 1, 0.375f * 1.875f, 3));
-    ticks(&w, 1);
-    PURR_CHECK(is(&w, FORCED, true, 1, 2, 0.5f * 2.5f, 4));
+    PURR_CHECK(is(&w, FORCED, false, 0.375f, 1, 0.375f * 1.25f, 3));
+    ticks(&w, 2);
+    PURR_CHECK(is(&w, FORCED, true, 1.25f, 2, 0.625f * 2.5f, 4));
     purr_world_free(&w);
 }
 
@@ -298,7 +300,8 @@ PURR_TEST(an_angle_goes_over_the_whole_turn)
     for (int who = PLAYS; who <= FORCED; who++) {
         const Looked *h = who == PLAYS ? &w.Seen.plays : &w.Seen.forced;
         go(&w, who, TURN, 0);
-        PURR_CHECK(fabsf(h->angle - 6.03125f) < 1e-4f);
+        PURR_CHECK(fabsf(h->angle - 6) < 1e-4f);
+        ticks(&w, 1);
         go(&w, who, BACK, 0.25f);
         PURR_CHECK(fabsf(h->angle - (0.75f * (6.0625f - 6.2831853f) + 0.25f * 0.3f + 6.2831853f)) < 1e-4f);
         ticks(&w, 4);
@@ -314,7 +317,7 @@ PURR_TEST(a_key_is_set_as_it_is_passed)
     start(&w);
     PURR_CHECK(w.Seen.plays.times == 0 && w.Seen.plays.keyed == 9);
     go(&w, PLAYS, JAB, 0);
-    for (int i = 1; i < 30; i++, purr_world_tick(&w))
+    for (int i = 0; i < 30; i++, purr_world_tick(&w))
         PURR_CHECK(w.Seen.plays.times == (i < 4 ? 1 : i < 8 ? 2 : 3) && w.Seen.plays.keyed == (i >= 4 && i < 8));
     go(&w, PLAYS, IDLE, 0);
     PURR_CHECK(w.Seen.plays.times == 3 && w.Seen.plays.keyed == 0);

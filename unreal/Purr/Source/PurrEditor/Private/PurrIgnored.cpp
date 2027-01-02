@@ -119,7 +119,7 @@ namespace
 	const FRow OnGrouped[] = { { TEXT("Node.bOverridePositionWhenJoiningSyncGroupAsLeader") } };
 	const FRow OnLayered[] = { { TEXT("Node.bMeshSpaceScaleBlend") } };
 	const FRow OnMoving[] = { { TEXT("Node.bBlendRootMotionBasedOnRootBone") } };
-	const FRow OnTransition[] = { { TEXT("SyncGroupNameToRequireValidMarkersRule") }, { TEXT("bOnlyEvaluateWhenActive") } };
+	const FRow OnTransition[] = { { TEXT("SyncGroupNameToRequireValidMarkersRule") } };
 
 	// A setting by its path: what has it, and where that is in an object and in the one it's compared with
 	struct FPlace

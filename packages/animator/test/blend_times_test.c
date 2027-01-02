@@ -76,7 +76,7 @@ static void frame(const int kind, space *s, const double x, const double y, cons
     bool carried = was >= 0 && closest != was && (kind == CARRIED || kind == ALL_CARRIED || (kind == SECONDED && !seeks));
     double to = 0;
     if (carried) {
-        to = s->at[was] + (seeks ? 0 : DT); // (a state's first frame in the match is a tick before Godot's)
+        to = s->at[was] + DT;
         if (kind != SECONDED) to = wrapped(s->clip[was], to);
     }
     double target = 1.25;
@@ -232,7 +232,7 @@ PURR_TEST(each_goes_on_as_in_godot)
             for (int k = 0; k < KINDS; k++) {
                 const double at[2] = {k == FLAT ? fmin(x, 1) : x, high};
                 if (seeks) frame(k, &spaces[k], at[0], at[1], true);
-                frame(k, &spaces[k], at[0], at[1], false);
+                if (!seeks || !tick) frame(k, &spaces[k], at[0], at[1], false); // (What code starts shows its start for a tick)
                 if (!right(k, clips_of(l, k), at[0], at[1]) || !says(&w, k)) {
                     printf("    run %u, tick %d\n", run, tick);
                     PURR_CHECK(false);

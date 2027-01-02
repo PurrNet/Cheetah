@@ -76,6 +76,11 @@ npm install -D @purrnet/vite@latest
 The next build fetches the new version's `purr` and writes `src/game` again. (If you set `PURR_COMMAND` or
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 
+## From 0.60 and older
+
+**A state that `play` or `crossFade` starts** now shows its first frame for a tick before it moves on, so its events, and the
+hits they time, come a tick later. If a hit has to land when it did, move its event earlier in the clip.
+
 ## From 0.59 and older
 
 **Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.

@@ -57,19 +57,21 @@ class Twin:
 					if machine.get_transition_from(i) == is_ and machine.get_transition_to(i) == to:
 						machine.get_transition(i).xfade_time = anim.get_transition_info(0).duration
 				playback.travel(to)
+				# (Godot goes there as it's next played, and the step after that shows where it starts, as the match's first does)
+				for i in 3:
+					if str(playback.get_current_node()) != to:
+						tree.advance(0.0)
 			else:
 				playback.start(is_)
-			# (Godot goes there as it's next played, and the match is a tick into it by now)
-			for i in 3:
-				if i == 0 or str(playback.get_current_node()) != (to if to != "" else is_):
+				if state == "":   # (the one it begins in goes on in its first tick)
 					tree.advance(0.0)
-			tree.advance(0.0)   # (its first is where that starts, whatever its step)
-			if cut:   # What it's drawn from
-				was = pose(node)
+		var begins := pose(node)
 		tree.advance(1.0 / 60.0)
-		state = is_
 		next = to
 		now = pose(node)
+		if cut:   # (nothing is drawn from what it left)
+			was = now if state != "" else begins
+		state = is_
 
 	static func named(info: PurrAnimator._StateInfo) -> String:
 		return "Move" if info.is_name("Move") else "Rest" if info.is_name("Rest") else ""

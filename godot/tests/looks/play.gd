@@ -8,7 +8,8 @@ extends SceneTree
 const Looks := preload("res://addons/purr/runtime/animator_looks.gd")
 const STATES: Array[String] = ["Rest", "Jab", "Glow", "Still", "Mix"]
 const STEPS := [["Jab", 0.3], ["Glow", 0.3], ["Rest", 0.0], ["Mix", 0.3], ["Still", 0.0], ["Jab", 0.0], ["Glow", 0.2], ["Still", 0.3], ["Jab", 0.3], ["Rest", 0.3], ["Glow", 0.0]]
-const TICKS := 45   # How long each is shown
+const TICKS := 46   # How long each is shown, with the 15 after it: a tick more than an animation takes
+const TIED := 2     # ...but this one a tick less, so that it comes round in the tick that shows the first of what's after it
 
 
 # A figure's twin, which goes where the match's has gone
@@ -22,7 +23,9 @@ class Twin:
 	var spans := []   # From what to what it went in the last tick
 	var at := {}      # A tick: those
 	var place := 0.0
+	var started := 0  # When it went to where it is
 	var blended := 0  # How long ago its last blend ended
+	var its_own := {} # The ticks in which the match shows the texture of the state it's in, and Godot still that of the one before
 	var apart := {}   # What was wrong: how many frames
 
 	func _init(of: Node, scene: Node, root: Node) -> void:
@@ -60,25 +63,26 @@ class Twin:
 					if machine.get_transition_from(i) == state and machine.get_transition_to(i) == next:
 						machine.get_transition(i).xfade_time = anim.get_transition_info(0).duration
 				playback.travel(next)
+				# (Godot goes there as it's next played, and the step after that shows where it starts, as the match's first does)
+				for i in 3:
+					if str(playback.get_current_node()) != next:
+						tree.advance(0.0)
 			else:
 				playback.start(state)
-			# (Godot goes there as it's next played, and the match is a tick into it by now)
-			for i in 3:
-				if str(playback.get_current_node()) != (next if next != "" else state):
-					tree.advance(0.0)
-			tree.advance(0.0005)   # (its first is where that starts, whatever its step, and shows no key of it at a weight of 0)
+			tree.advance(1.0 / 60.0)
 			starts = looks(node)
-		for i in now - tick:
+		for i in now - tick - (1 if goes else 0):
 			tree.advance(1.0 / 60.0)
 		tick = now
 		after = looks(node)
 		if spans.is_empty() and before.is_empty():
 			return true
 		var on := {}   # As it would have gone on, where a loop ended since
-		if playback.get_current_play_position() < place and not goes:
+		if (playback.get_current_play_position() < place) if not goes else (next != "" and place > 0.98):
 			for what: String in before:
 				on[what] = 2 * before[what] - spans[0][0][what] if before[what] is float else before[what]
 		place = playback.get_current_play_position()
+		started = now if goes else started
 		spans = [[before, after]] if next != "" or not goes else []   # (nothing goes from what a cut leaves to there)
 		if goes:
 			spans.append([starts, after])
@@ -171,6 +175,11 @@ func _process(_delta: float) -> bool:
 			# (Rest has the green of Art alone and Jab all its colour. Godot shows the one over the other a tick longer than they blend)
 			if twin.has(what, now[what], tick) or (what == "green" and twin.blended < 2):
 				continue
+			# (Rest's texture comes with Mix's first, and Godot plays what's left after what it goes to. It keeps that once they've
+			# blended, till Mix has another, where the match shows Mix's. In the frames before that tick is over only Mix's came)
+			if what == "texture" and step == TIED + 1 and now.texture == "00ff00" and twin.place < 0.51 and (twin.was[1] == "" or twin.started == tick):
+				twin.its_own[tick] = true
+				continue
 			twin.apart[what] = twin.apart.get(what, 0) + 1
 			if twin.apart[what] <= 4:
 				var anim := twin.ours.get_node("PurrAnimator") as PurrAnimator
@@ -178,7 +187,7 @@ func _process(_delta: float) -> bool:
 					twin.spans.map(func(span: Array) -> Array: return [span[0][what], span[1][what]]), twin.was, anim.get_current_state_info(0).normalized_time, twin.place])
 	if until == 0 or tick >= until:
 		step += 1
-		until = tick + TICKS + 15
+		until = tick + TICKS + 15 - (1 if step == TIED else 0)
 		if step == 1:
 			at_glow = tick
 		if step > 0:
@@ -262,7 +271,7 @@ func taken_back(loose: Node3D, _tick: int) -> bool:
 		var now := Twin.looks(twin.ours)
 		for what: String in now:
 			# (in a Deterministic tree, which of Art's two tracks puts its green at rest goes by which was left last)
-			if not twin.has(what, now[what], at) and not (what == "green" and twin.tree.deterministic):
+			if not twin.has(what, now[what], at) and not (what == "green" and twin.tree.deterministic) and not (what == "texture" and twin.its_own.has(at)):
 				return fail("%s, back at tick %d: its %s is %s, and was %s" % [twin.ours.name, at, what, now[what], twin.at[at].map(func(span: Array) -> Array: return [span[0][what], span[1][what]])])
 	if until / 10 <= back.size():
 		return false

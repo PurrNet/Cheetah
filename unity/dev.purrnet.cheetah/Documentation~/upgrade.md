@@ -69,6 +69,17 @@ the tick it was made and, in 3D, when its colliders changed. Take out what made 
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
+**A state that `Play` or `CrossFade` starts** now shows its first frame for a tick before it moves on, as in Unity, so its
+clip events, and the hits they time, come a tick later. So does an event at the very start of a state that a transition with
+a duration goes to. If a hit has to land when it did, move its event earlier in the clip.
+
+**A state's `normalizedTime`** no longer counts its **Cycle Offset**, as in Unity. Add the offset where your code needs it.
+
+**A transition or `CrossFade` whose duration is a part of a state's length** now goes by that state's **Speed** too, as in
+Unity: at a Speed of 2 it takes half as long.
+
+**A state that `Play` or a transition of zero duration leaves** now still fires the clip events of its last tick, as in Unity.
+
 **An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
 later. A state's `length` now counts its speed, as in Unity.
 

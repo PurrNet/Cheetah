@@ -252,6 +252,7 @@ static const field transition_fields[] = {
     {.key = "takes", .kind = CHOICE, .of = "Animator.Takes Part Whole Cubic"},
     {.key = "early", .kind = FLAG},
     {.key = "stops", .kind = FLAG},
+    {.key = "onlyActive", .kind = FLAG},
     {.key = "again", .kind = FLAG},
 };
 
@@ -262,6 +263,7 @@ static const field machine_fields[] = {
     {.key = "outs", .kind = OWN},
     {.key = "startsOver", .kind = FLAG},
     {.key = "waits", .kind = FLAG},
+    {.key = "jumps", .kind = FLAG},
 };
 
 static const field state_fields[] = {
@@ -307,7 +309,6 @@ static const field layer_fields[] = {
     {.key = "weightParameter", .kind = PARAMETER, .fallback = -1},
     {.key = "quiet", .kind = FLAG},
     {.key = "steps", .kind = WHOLE, .fallback = 3},
-    {.key = "jumps", .kind = FLAG},
     {.key = "startsOver", .kind = FLAG},
     {.key = "ticks", .kind = FLAG},
     {.key = "hides", .kind = PLACE, .fallback = -1, .table = BAKE_LAYERS},

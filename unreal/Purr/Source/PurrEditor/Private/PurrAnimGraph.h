@@ -52,6 +52,7 @@ struct FPurrAnimGraph
 		ETakes Takes = ETakes::Part;
 		bool bEarly = false; // It's done when its first condition's time is, however late it was taken
 		bool bStops = false; // It stays as far as it was once it's interrupted
+		bool bOnlyActive = false; // It isn't taken in a state machine whose pose fades out
 		bool bAgain = false; // It's taken to the state it's from too
 	};
 	struct FState
@@ -78,6 +79,7 @@ struct FPurrAnimGraph
 	{
 		int32 Parent = INDEX_NONE, Default = INDEX_NONE;
 		bool bStartsOver = false, bWaits = false; // As a state's
+		bool bJumps = false; // What it goes through in the tick it's entered in, it does with no blend
 		TArray<FTransition> Entries;
 	};
 	struct FLayer
@@ -90,7 +92,6 @@ struct FPurrAnimGraph
 		int32 WeightParameter = INDEX_NONE;
 		int32 Synced = INDEX_NONE; // It plays that layer's states again
 		int32 Steps = 3; // How many transitions it takes in a tick at most
-		bool bJumps = false; // ...with no blend in its first
 		bool bStartsOver = false; // It's at its start when it shows again, and else where it was
 		bool bTicks = false; // It goes on where it doesn't show too
 		int32 Hides = INDEX_NONE; // The first of the layers under it that wait while it shows whole

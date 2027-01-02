@@ -10,11 +10,11 @@
 #include "purr_test.h"
 
 // What animator_bridge.c reads of a layer and of the states under it (its layer_play and under_play), field by field
-_Static_assert(sizeof(Animator_LayerPlay) == 88 && offsetof(Animator_LayerPlay, pacer) == 16 && offsetof(Animator_LayerPlay, next) == 20
+_Static_assert(sizeof(Animator_LayerPlay) == 92 && offsetof(Animator_LayerPlay, pacer) == 16 && offsetof(Animator_LayerPlay, next) == 20
     && offsetof(Animator_LayerPlay, nextPacer) == 36 && offsetof(Animator_LayerPlay, transition) == 40 && offsetof(Animator_LayerPlay, elapsed) == 48
     && offsetof(Animator_LayerPlay, held) == 56 && offsetof(Animator_LayerPlay, heldFrom) == 60 && offsetof(Animator_LayerPlay, heldWeight) == 76,
     "a layer has other fields: change animator_bridge.c's layer_play and layer_key with it");
-_Static_assert(sizeof(Animator_Under) == 40 && offsetof(Animator_Under, pacer) == 20 && offsetof(Animator_Under, transition) == 24,
+_Static_assert(sizeof(Animator_Under) == 48 && offsetof(Animator_Under, pacer) == 20 && offsetof(Animator_Under, transition) == 24,
     "a state under a layer has other fields: change animator_bridge.c's under_play with it");
 
 // The pack, as C (purr_add_game's --pack-c for HOST programs)
@@ -140,7 +140,7 @@ PURR_TEST(animator_exit_carries_root_motion)
     purr_world_free(&w);
 }
 
-// CrossFade starts before the step. Any State starts after advancing the source.
+// A CrossFade is a step on its way in its first, with what it goes to at its start. Any State starts after advancing the source.
 PURR_TEST(animator_entry_events_at_45_hz)
 {
     enum { CUT, CROSS_FADE, TIMED };
@@ -161,9 +161,9 @@ PURR_TEST(animator_entry_events_at_45_hz)
         int seen = 0;
         for (int tick = 0; tick <= 65; tick++) {
             purr_world_tick(&w);
-            int step = tick + (mode == CROSS_FADE);
-            PURR_CHECK(w.Fixture.inTransition == (mode != CUT && step < 9));
-            if (w.Fixture.inTransition) PURR_CHECK(near(w.Fixture.transition.normalizedTime, step / 9.0f));
+            const int step = tick, way = tick + (mode == CROSS_FADE);
+            PURR_CHECK(w.Fixture.inTransition == (mode != CUT && way < 9));
+            if (w.Fixture.inTransition) PURR_CHECK(near(w.Fixture.transition.normalizedTime, way / 9.0f));
             int expected[3], n = 0;
             if (mode != CUT && tick == 0) expected[n++] = 20;
             if (mode != CUT && tick == 3) expected[n++] = 21;
@@ -356,7 +356,7 @@ PURR_TEST(animator_mirror)
     w.Fixture.play = TURN;
     w.Fixture.moved = (purr_float3){0, 0, 0};
     w.Fixture.turned = (purr_quaternion){{0, 0, 0, 1}};
-    ticks(&w, 16);
+    ticks(&w, 17); // (the first shows its start)
     PURR_CHECK(current(&w) == TURN);
     const float half = sqrtf(0.5f);
     PURR_CHECK(close(w.Fixture.moved.x, -1) && close(w.Fixture.moved.y, 0) && close(w.Fixture.moved.z, 0));
@@ -369,7 +369,7 @@ PURR_TEST(animator_mirror)
     w.Fixture.play = TURN;
     w.Fixture.moved = (purr_float3){0, 0, 0};
     w.Fixture.turned = (purr_quaternion){{0, 0, 0, 1}};
-    ticks(&w, 16);
+    ticks(&w, 17);
     PURR_CHECK(close(w.Fixture.moved.x, 1) && close(w.Fixture.moved.z, 0));
     PURR_CHECK(close(w.Fixture.turned.value.y, half) && close(w.Fixture.turned.value.w, half));
     PURR_CHECK(w.Fixture.posesDiffer == 0);
@@ -492,16 +492,19 @@ PURR_TEST(animator_one_second_fade_at_60_hz)
     w.Fixture.fade = 1.0f;
     w.Fixture.fixedTime = true;
     ticks(&w, 15);
-    PURR_CHECK(near(w.Fixture.next.normalizedTime, 0.5f));
+    PURR_CHECK(near(w.Fixture.next.normalizedTime, 14.0f / 30));
     PURR_CHECK(near(w.Fixture.transition.normalizedTime, 0.25f));
-    PURR_CHECK(at(w.Fixture.hand, 0, 1, 0.25f));
+    PURR_CHECK(count(w.Fixture.fired, 1) == 0);
+    ticks(&w, 1);
+    PURR_CHECK(near(w.Fixture.next.normalizedTime, 0.5f));
+    PURR_CHECK(at(w.Fixture.hand, 0, 1, 16.0f / 60));
     PURR_CHECK(count(w.Fixture.fired, 1) == 1);
-    ticks(&w, 44);
+    ticks(&w, 43);
     PURR_CHECK(current(&w) == MOVE && next(&w) == JAB);
     PURR_CHECK(near(w.Fixture.transition.normalizedTime, 59.0f / 60.0f));
     purr_world_tick(&w);
     PURR_CHECK(current(&w) == JAB && !w.Fixture.inTransition);
-    PURR_CHECK(near(w.Fixture.current.normalizedTime, 2.0f));
+    PURR_CHECK(near(w.Fixture.current.normalizedTime, 59.0f / 30));
     purr_world_free(&w);
 }
 
@@ -516,17 +519,20 @@ PURR_TEST(animator_play_and_cross_fade)
     purr_world_tick(&w);
     PURR_CHECK(current(&w) == MOVE && next(&w) == JAB && w.Fixture.inTransition);
     PURR_CHECK(near(w.Fixture.transition.normalizedTime, 0.25f) && w.Fixture.transition.transition == -1);
+    PURR_CHECK(w.Fixture.next.normalizedTime == 0); // (it shows its start)
     ticks(&w, 3);
-    PURR_CHECK(current(&w) == JAB && next(&w) == -1 && near(w.Fixture.current.normalizedTime, 0.5f));
+    PURR_CHECK(current(&w) == JAB && next(&w) == -1 && near(w.Fixture.current.normalizedTime, 0.375f));
+    ticks(&w, 1);
     PURR_CHECK(at(w.Fixture.hand, 0, 1, 1) && count(w.Fixture.fired, 1) == 1);
 
-    // Played at a time: there at once, and on from there
+    // Played at a time: there for a tick, and on from there
     w.Fixture.play = JAB;
     w.Fixture.fade = 0;
     w.Fixture.playTime = 0.25f;
     purr_world_tick(&w);
-    PURR_CHECK(current(&w) == JAB && near(w.Fixture.current.normalizedTime, 0.375f));
-    PURR_CHECK(count(w.Fixture.fired, 1) == 1);
+    PURR_CHECK(current(&w) == JAB && w.Fixture.current.normalizedTime == 0.25f);
+    ticks(&w, 1);
+    PURR_CHECK(near(w.Fixture.current.normalizedTime, 0.375f) && count(w.Fixture.fired, 1) == 1);
     purr_world_tick(&w);
     PURR_CHECK(count(w.Fixture.fired, 1) == 2);
     purr_world_free(&w);
@@ -1204,11 +1210,14 @@ PURR_TEST(animator_a_bool_is_a_trigger_where_one_sets_it)
     ticks(&w, 4);
     PURR_CHECK(w.JumpProbe.current == RUN);
 
-    // Set as a bool it stays, and it swings again in the step it goes back in
+    // Set as a bool it stays, and it swings again once it's gone back: in that step its state shows whole still, and is
+    // over, so it's left again
     jump(&w, SWING, 1);
     PURR_CHECK(w.JumpProbe.current == SWINGING && w.JumpProbe.swing == 1);
     ticks(&w, 7);
     PURR_CHECK(near(w.JumpProbe.at, 1));
+    ticks(&w, 1);
+    PURR_CHECK(w.JumpProbe.current == RUN);
     ticks(&w, 1);
     PURR_CHECK(w.JumpProbe.current == SWINGING && w.JumpProbe.swing == 1 && near(w.JumpProbe.at, 0.125f));
     purr_world_free(&w);
@@ -1449,17 +1458,19 @@ static void go(purr_world *w, int parameter, float value)
 }
 
 // Whether a layer plays a motion once, by so much of it and so many ticks in
-static int plays(const purr_world *w, int layer, int motion, float weight, int in)
+static int seen(purr_list shows, int layer, int motion, float weight, int in)
 {
     int found = 0;
-    for (int32_t i = 0; i < purr_list_count(w->GoProbe.shows); i++) {
-        const Seen *s = purr_list_at(w->GoProbe.shows, i, sizeof *s);
+    for (int32_t i = 0; i < purr_list_count(shows); i++) {
+        const Seen *s = purr_list_at(shows, i, sizeof *s);
         if (s->layer != layer || s->state != motion) continue;
         if (!near(s->weight, weight) || !near(s->time, (float)in / 16)) printf("    motion %d: %g at %g\n", motion, s->weight, s->time * 16);
         found += near(s->weight, weight) && near(s->time, (float)in / 16) ? 1 : 100;
     }
     return found == 1;
 }
+
+static int plays(const purr_world *w, int layer, int motion, float weight, int in) { return seen(w->GoProbe.shows, layer, motion, weight, in); }
 
 PURR_TEST(animator_an_interrupted_transition_goes_on)
 {
@@ -1534,6 +1545,121 @@ PURR_TEST(animator_a_layer_that_is_hidden_waits_and_one_that_ticks_does_not)
     PURR_CHECK(plays(&w, 5, 0, 1, 5) && plays(&w, 4, 2, 1, 2));
     go(&w, OVER, 0);
     PURR_CHECK(plays(&w, 5, 0, 0.5f, 6) && plays(&w, 4, 2, 1, 3));
+    purr_world_free(&w);
+}
+
+// ---------------------------------------------------------------- state machines in states, as Unreal's
+
+enum { OUT, IN, ONLY };
+enum { IDLES, WALKS, NODS };
+
+static void nest(purr_world *w, int parameter, float value)
+{
+    w->NestProbe.set = parameter;
+    w->NestProbe.value = value;
+    purr_world_tick(w);
+}
+
+static int nested(const purr_world *w, int layer, int motion, float weight, int in) { return seen(w->NestProbe.shows, layer, motion, weight, in); }
+
+// What was entered and left in the last tick, of the first layer: 100 for none
+static int went(const purr_world *w, int first, int then)
+{
+    int got[3] = {100, 100, 100}, n = 0;
+    for (int32_t i = 0; i < purr_list_count(w->NestProbe.went) && n < 3; i++) {
+        const int32_t s = *(const int32_t *)purr_list_at(w->NestProbe.went, i, sizeof s);
+        if (s >= -3 && s <= 2) got[n++] = s;
+    }
+    if (got[0] != first || got[1] != then) printf("    went %d, %d\n", got[0], got[1]);
+    return got[0] == first && got[1] == then && n < 3;
+}
+
+PURR_TEST(animator_a_machine_that_fades_out_changes_state)
+{
+    static purr_world w;
+    init(&w);
+    PURR_CHECK(nested(&w, 0, IDLES, 1, 1));
+    // Out of the machine: Idle isn't left in it
+    nest(&w, OUT, 1);
+    PURR_CHECK(nested(&w, 0, IDLES, 7 / 8.0f, 2) && nested(&w, 0, NODS, 1 / 8.0f, 1) && went(&w, 2, 100));
+    nest(&w, IN, 1);
+    PURR_CHECK(nested(&w, 0, NODS, 2 / 8.0f, 2) && nested(&w, 0, IDLES, 6 / 8.0f * 3 / 4, 3) && nested(&w, 0, WALKS, 6 / 8.0f * 1 / 4, 1) && went(&w, -1, 1));
+    ticks(&w, 2);
+    PURR_CHECK(nested(&w, 0, NODS, 4 / 8.0f, 4) && nested(&w, 0, IDLES, 4 / 8.0f * 1 / 4, 5) && nested(&w, 0, WALKS, 4 / 8.0f * 3 / 4, 3));
+    ticks(&w, 1); // Idle is gone, and Walk fades on
+    PURR_CHECK(nested(&w, 0, NODS, 5 / 8.0f, 5) && !nested(&w, 0, IDLES, 0, 6) && nested(&w, 0, WALKS, 3 / 8.0f, 4) && w.NestProbe.under == 0);
+    ticks(&w, 3);
+    PURR_CHECK(nested(&w, 0, NODS, 1, 8));
+    // In anew, at its first state, and on to Walk on the way
+    nest(&w, OUT, 0);
+    PURR_CHECK(nested(&w, 0, NODS, 7 / 8.0f, 9) && nested(&w, 0, IDLES, 1 / 8.0f * 3 / 4, 1) && nested(&w, 0, WALKS, 1 / 8.0f * 1 / 4, 1));
+    ticks(&w, 4);
+    PURR_CHECK(nested(&w, 0, NODS, 3 / 8.0f, 13) && nested(&w, 0, WALKS, 5 / 8.0f, 5) && w.NestProbe.under == 0);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_machine_gone_back_to_is_as_far_wherever_it_shows)
+{
+    static purr_world w;
+    init(&w);
+    nest(&w, OUT, 1);
+    ticks(&w, 3);
+    nest(&w, IN, 1); // Out is 5 eighths through, and In a quarter
+    PURR_CHECK(nested(&w, 0, NODS, 5 / 8.0f, 5) && nested(&w, 0, WALKS, 3 / 8.0f * 1 / 4, 1));
+    // Back in over what's left of it, 5 eighths of half a second. Nod is left, and nothing in it is entered
+    nest(&w, OUT, 0);
+    const float back = 1 / 5.0f, nod = 6 / 8.0f * (1 - back);
+    PURR_CHECK(nested(&w, 0, NODS, nod, 6) && nested(&w, 0, IDLES, (1 - nod) / 2, 7) && nested(&w, 0, WALKS, (1 - nod) / 2, 2) && went(&w, -3, 100));
+    // Then to Idle again, from half: it takes half as long, both where it fades out and where it's back
+    nest(&w, IN, 0);
+    const float less = 7 / 8.0f * (1 - 2 / 5.0f), walk = 3 / 4.0f * (1 - 1 / 2.0f);
+    PURR_CHECK(nested(&w, 0, NODS, less, 7) && nested(&w, 0, WALKS, (1 - less) * walk, 3) && nested(&w, 0, IDLES, (1 - less) * (1 - walk), 8) && went(&w, -2, 0));
+    ticks(&w, 3);
+    PURR_CHECK(nested(&w, 0, IDLES, 1, 11) && w.NestProbe.under == 0);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_transition_only_an_active_machine_takes)
+{
+    static purr_world w;
+    init(&w);
+    nest(&w, OUT, 1);
+    nest(&w, ONLY, 1);
+    PURR_CHECK(nested(&w, 0, IDLES, 6 / 8.0f, 3) && !nested(&w, 0, WALKS, 0, 1));
+    nest(&w, OUT, 0); // It's taken where the machine comes back
+    PURR_CHECK(nested(&w, 0, WALKS, (1 - 3 / 8.0f * 1 / 2) / 4, 1));
+    ticks(&w, 8);
+    PURR_CHECK(nested(&w, 0, WALKS, 1, 9));
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_machine_that_fades_out_counts_its_states_time)
+{
+    static purr_world w;
+    init(&w);
+    ticks(&w, 1);
+    nest(&w, OUT, 1); // Idle is three ticks in, and goes to Walk in the fifth
+    PURR_CHECK(nested(&w, 1, IDLES, 7 / 8.0f, 3));
+    ticks(&w, 1);
+    PURR_CHECK(nested(&w, 1, IDLES, 6 / 8.0f, 4) && nested(&w, 1, NODS, 2 / 8.0f, 2));
+    ticks(&w, 1);
+    PURR_CHECK(nested(&w, 1, WALKS, 5 / 8.0f, 1) && nested(&w, 1, NODS, 3 / 8.0f, 3) && !nested(&w, 1, IDLES, 0, 5));
+    // Entered anew, it is so where it fades out too
+    nest(&w, OUT, 0);
+    PURR_CHECK(nested(&w, 1, NODS, 4 / 8.0f * 2 / 3, 4) && nested(&w, 1, IDLES, 2 / 3.0f, 1) && !nested(&w, 1, WALKS, 0, 2));
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_blend_poses_goes_on_as_it_fades_out)
+{
+    static purr_world w;
+    init(&w);
+    nest(&w, IN, 1);
+    PURR_CHECK(nested(&w, 2, IDLES, 7 / 8.0f, 2) && nested(&w, 2, WALKS, 1 / 8.0f, 1));
+    nest(&w, OUT, 1); // Its blend isn't cut short by that
+    PURR_CHECK(nested(&w, 2, NODS, 1 / 8.0f, 1) && nested(&w, 2, WALKS, 7 / 8.0f * 2 / 8, 2) && nested(&w, 2, IDLES, 7 / 8.0f * 6 / 8, 3));
+    nest(&w, IN, 0); // ...and is by one of its own
+    PURR_CHECK(nested(&w, 2, NODS, 2 / 8.0f, 2) && nested(&w, 2, WALKS, 6 / 8.0f * 2 / 8 * 1 / 2, 3) && nested(&w, 2, IDLES, 6 / 8.0f * 7 / 8, 4));
     purr_world_free(&w);
 }
 
@@ -1842,8 +1968,10 @@ PURR_TEST(animator_a_machine_over_what_it_shows)
     // Fading out as another fades in, which moves it by as much of its own as it's over
     p = piled(&w, 3);
     PURR_CHECK(same(p[1].rotation, turned(0, 0, 1, 67.5f)) || same(p[1].rotation, purr_nlerp_q(none, twist, 0.75f)));
-    PURR_CHECK(near(w.PileProbe.moved.z, 1.25f / 16));
-    for (int i = 0; i < 3; i++) p = piled(&w, -1);
+    PURR_CHECK(near(w.PileProbe.moved.z, 0.75f / 16)); // (what comes in shows its start)
+    p = piled(&w, -1);
+    PURR_CHECK(near(w.PileProbe.moved.z, 1.5f / 16));
+    for (int i = 0; i < 2; i++) p = piled(&w, -1);
     PURR_CHECK(same(p[1].rotation, none) && at(p[1].position, 0, 1, 0) && near(w.PileProbe.moved.z, 2 / 16.0f));
     // What it hides fires nothing, nor does the layer that plays the same again
     const int before = w.PileProbe.fired;
