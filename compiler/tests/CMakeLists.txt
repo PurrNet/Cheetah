@@ -2267,6 +2267,7 @@ purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_
 purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
 purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
+purr_e2e_test(shards_ticks) # What crosses a border has run every tick once, as in the same world whole
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
 purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
 purr_add_game(purrc_e2e_shards_trees_range EMBED SOURCES e2e/shards_trees.purr NAME game DEFINES RANGE # ...with a predictionRange, for an engine

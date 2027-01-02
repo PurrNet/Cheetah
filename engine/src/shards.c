@@ -35,7 +35,8 @@ typedef struct here {
     uint64_t match;        // What its host knows it by
     uint32_t ticks_before; // Its ticks before its server's first: the journal numbers them on from there
     journal_ref *journal;
-    float busy; // Its last update's time over the time since the one before, measured here
+    double took; // Its server's updates in the world's last one, in seconds...
+    float busy;  // ...over the time since the one before, measured here
 } here;
 
 struct purr_shards {
@@ -56,6 +57,10 @@ struct purr_shards {
     uint32_t again_count, again_room;
     uint64_t ghost_bytes_gone; // What stopped shards' agents sent of ghosts
     double updated; // When it last updated
+    // The world's clock: `due` ticks of Time.tick were due at `since`, and another every 1 / tick_rate seconds after
+    double since;
+    int64_t due;
+    purr_owed_ticks owed;
 };
 
 static void shard_journal(void *user, const uint32_t tick, const uint8_t *record, const uint32_t size)
@@ -276,6 +281,72 @@ static void act(purr_shards *s, const double now)
     }
 }
 
+// ---------------------------------------------------------------------------
+// The world's clock. What crosses a border goes on with its next tick in the shard it went to, so the shards run the same
+// ticks, one at a time, and what they sent each other is carried before the next: a shard a tick behind would run that
+// tick again for what came, and one a tick ahead would never run it. What their machine is too slow for is dropped for
+// all of them, and one that went on from fewer ticks than the others (a journal that lacks the last) runs those first.
+
+// The tick a shard's world runs next
+static int64_t tick_of(const purr_shards *s, const here *h)
+{
+    return (int64_t)s->game->world_tick(purr_server_world(h->server));
+}
+
+// The first and the last tick a shard that goes on runs next, false where none does
+static bool ticks_of(const purr_shards *s, int64_t *first, int64_t *last)
+{
+    bool any = false;
+    for (uint32_t i = 0; i < s->room; i++) {
+        const here *h = &s->shards[i];
+        if (!h->server || purr_server_ended(h->server)) continue;
+        const int64_t tick = tick_of(s, h);
+        if (!any || tick < *first) *first = tick;
+        if (!any || tick > *last) *last = tick;
+        any = true;
+    }
+    return any;
+}
+
+static int64_t due_by(const purr_shards *s, const double now)
+{
+    return s->due + (int64_t)purr_ticks_between(s->since, now, s->tick_rate);
+}
+
+// Whether a player of another machine is on any shard
+static bool others(const purr_shards *s)
+{
+    for (uint32_t i = 0; i < s->room; i++) {
+        if (s->shards[i].server && purr_server_others(s->shards[i].server)) return true;
+    }
+    return false;
+}
+
+// Each server's clock: no further than the world's next tick, with `more` if another update of it follows at once
+static void set_clocks(purr_shards *s, const int64_t first, const bool more)
+{
+    const uint32_t most = PURR_TICKS_PER_UPDATE + (others(s) && !s->owed.swamped ? purr_owed_most(s->tick_rate) : 0u);
+    for (uint32_t i = 0; i < s->room; i++) {
+        const here *h = &s->shards[i];
+        if (!h->server) continue;
+        const int64_t before = tick_of(s, h) - (int64_t)purr_server_tick(h->server); // Its world's ticks before this server's
+        const int64_t through = first + 1 - before;
+        purr_server_set_clock(h->server, &(purr_world_clock){.since = s->since, .due = s->due - before,
+            .through = through > 0 ? (uint32_t)through : 0u, .most = most, .more = more});
+    }
+}
+
+// The world goes on from its furthest shard's tick, now
+static void start_clock(purr_shards *s, const double now)
+{
+    int64_t first = 0, last = 0;
+    (void)ticks_of(s, &first, &last);
+    s->since = s->updated = now;
+    s->due = last;
+    s->owed.behind_since = -1.0;
+    set_clocks(s, first, false);
+}
+
 // Each shard reports, the coordinator decides, and each shard does as it's told
 static void round_of(purr_shards *s, const double now)
 {
@@ -348,6 +419,7 @@ purr_shards *purr_shards_create(const purr_shards_desc *desc, const double now)
         return NULL;
     }
     act(s, now); // The root and the regions start
+    start_clock(s, now);
     return s;
 }
 
@@ -361,23 +433,69 @@ void purr_shards_destroy(purr_shards *s)
     free(s);
 }
 
-void purr_shards_update(purr_shards *s, const double now)
+// Shards that went on from a checkpoint ask for what was on its way to them and send what they had sent: a round says
+// what each has, the next asks, and the one after carries it. They're over before the next tick, which it is for
+static void catch_up(purr_shards *s, const double now)
 {
-    const double since = now - s->updated;
-    s->updated = now;
+    for (uint32_t rounds = 0; rounds < 3u; rounds++) round_of(s, now);
+}
+
+static void update_servers(purr_shards *s, const double now)
+{
     for (uint32_t i = 0; i < s->room; i++) {
-        if (!s->shards[i].server || s->desc.host_start) continue; // A host updates its own
+        here *h = &s->shards[i];
+        if (!h->server) continue;
         const uint64_t began = purr_time_now_ns();
-        purr_server_update(s->shards[i].server, now);
-        const double took = (double)(purr_time_now_ns() - began) * 1e-9;
-        s->shards[i].busy = since > 0.0 && since < 1.0 ? (float)(took / since) : 0.0f;
+        purr_server_update(h->server, now);
+        h->took += (double)(purr_time_now_ns() - began) * 1e-9;
+        if (s->desc.host_start && s->game->endless) (void)s->game->endless(true); // It has ended by its own (purr_hosting_update)
     }
-    // The ticks are kept before anything they sent goes on, and before the store hears of them
+}
+
+// What the shards' ticks sent each other, once the ticks are kept: before that nothing goes on, and the store hears nothing
+static void carry(purr_shards *s, const double now)
+{
     if (s->desc.flush) s->desc.flush(s->desc.user);
     release(s);
     round_of(s, now);
     // A checkpoint begun is gathered at once: every shard is here
     for (uint32_t rounds = 0; rounds < 4u && purr_shard_coordinator_checkpointing(s->coordinator); rounds++) round_of(s, now);
+}
+
+void purr_shards_update(purr_shards *s, const double now)
+{
+    const double since = now - s->updated;
+    s->updated = now;
+    int64_t first = 0, last = 0;
+    bool goes_on = ticks_of(s, &first, &last);
+    // What the machine is too slow for is dropped for every shard alike
+    const int64_t behind = goes_on ? due_by(s, now) - first - (int64_t)PURR_TICKS_PER_UPDATE : 0;
+    const uint32_t left = behind > 0 ? behind < (int64_t)UINT32_MAX ? (uint32_t)behind : UINT32_MAX : 0u;
+    const uint32_t keep = purr_owed_keep(&s->owed, left, others(s), s->tick_rate, now);
+    if (left > keep) {
+        s->since = now;
+        s->due = first + (int64_t)PURR_TICKS_PER_UPDATE + (int64_t)keep;
+        if (s->due < last) s->due = last;
+    }
+    for (uint32_t i = 0; i < s->room; i++) s->shards[i].took = 0.0;
+    for (uint32_t ran = 1;; ran++) {
+        const int64_t from = first;
+        const bool hosted = s->desc.host_start && ran == 1u; // A host has updated its own
+        if (!hosted) {
+            set_clocks(s, first, goes_on && first + 1 < due_by(s, now) && ran < PURR_TICKS_PER_UPDATE);
+            update_servers(s, now);
+        }
+        carry(s, now);
+        goes_on = ticks_of(s, &first, &last);
+        if (!goes_on || first >= due_by(s, now) || ran == PURR_TICKS_PER_UPDATE) break;
+        if (first == from && !hosted) { // A shard's world is being prepared, and the whole world waits for it, as one that isn't split does
+            s->since = now;
+            s->due = last;
+            break;
+        }
+    }
+    set_clocks(s, first, false); // For a host's next update
+    for (uint32_t i = 0; i < s->room; i++) s->shards[i].busy = since > 0.0 && since < 1.0 ? (float)(s->shards[i].took / since) : 0.0f;
 }
 
 bool purr_shards_quiet(const purr_shards *s)
@@ -530,6 +648,8 @@ static purr_shards *load(const purr_shards_desc *desc, const uint8_t *data, cons
         purr_shards_destroy(s);
         return NULL;
     }
+    catch_up(s, now);
+    start_clock(s, now);
     return s;
 }
 
@@ -565,6 +685,9 @@ bool purr_shards_restart(purr_shards *s, const uint32_t shard, const uint8_t *da
     forget_again(s);
     if (s->failed) return false;
     purr_shard_coordinator_restarted(s->coordinator, shard);
+    catch_up(s, now);
+    int64_t first = 0, last = 0;
+    if (ticks_of(s, &first, &last)) set_clocks(s, first, false);
     return true;
 }
 

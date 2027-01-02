@@ -354,6 +354,7 @@ static bool report_lifetime_message(purr_shard_coordinator *c, const uint32_t sh
         purr_write_u8(&w, 0);
         if (!malformed) {
             purr_write_u32(&w, shard);
+            purr_write_u32(&w, 0); // Tick
             purr_write_u32(&w, 1); // Tree count
             purr_write_u32(&w, 16); // Only the coordinator's opaque record prefix is relevant.
             write_entity(&w, key);
