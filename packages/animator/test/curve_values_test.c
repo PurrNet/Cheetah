@@ -207,6 +207,26 @@ PURR_TEST(one_that_waits_ends_and_begins_again)
     purr_world_free(&w);
 }
 
+PURR_TEST(curve_values_cost)
+{
+    for (int layers = 1; layers <= 2; layers++) {
+        static purr_world w;
+        start(&w);
+        go(&w, JAB, 0);
+        if (layers > 1) arm(&w, ARM_SPIN, 0.5f);
+        double best = 1e30;
+        for (int i = 0; i < 24; i++) {
+            w.Asked.times = i % 2 ? 4096 : 0;
+            const double from = (double)purr_time_now_ns();
+            purr_world_tick(&w);
+            const double ns = ((double)purr_time_now_ns() - from) / 4096;
+            if (i % 2 && ns < best) best = ns;
+        }
+        printf("[measured] CurveValue through %d layer%s: %.0f ns (best of 12 x 4096)\n", layers, layers > 1 ? "s" : "", best);
+        purr_world_free(&w);
+    }
+}
+
 // A loop has it each time around, and goes on with one that is there all the way around
 PURR_TEST(a_loop_begins_it_again)
 {

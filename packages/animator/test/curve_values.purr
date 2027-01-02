@@ -72,7 +72,7 @@ data Controller Hides
     goesOn = true, stacked = true
 }
 
-singleton Asked { int state; float fade; int layer; float weight; bool hides; }
+singleton Asked { int state; float fade; int layer; float weight; bool hides; int times; }
 
 struct Said { float value; bool there; }
 singleton Seen { List<Said> one; List<Said> three; float asked; float rooted; float none; List<int> fired; int passed; float number; int whole; }
@@ -95,8 +95,10 @@ system Ask(mut Asked asked, mut Animated a)
 }
 
 [After(AnimatorStages.Step)]
-system See(Animated a, mut Seen seen)
+system See(Asked asked, Animated a, mut Seen seen)
 {
+    for (var i = 0; i < asked.times; i++) seen.asked += CurveValue(a, 2 + i % 2);
+    if (asked.times > 0) return;
     seen.one.Clear();
     seen.three.Clear();
     for (var i = 0; i < 15; i++)
