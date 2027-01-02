@@ -146,6 +146,7 @@ static void gen_shard_receive(gen *g)
     // ARRIVE: an entity this shard owns from now on
     sb_put(o, "    case PURR_SHARD_ARRIVE: {\n"
               "        const uint8_t flags = purr_read_u8(&r);\n        purr_read_u32(&r);\n"
+              "        purr_read_u32(&r); // The tick, which its server waited for\n"
               "        purr_entity root = {0};\n"
               "        if (r.failed || !purr_shard_take_tree(w, &r, false, 0, &root)) return false;\n"
               "        purr_shard_mark_tree(w, root, false, 0);\n"

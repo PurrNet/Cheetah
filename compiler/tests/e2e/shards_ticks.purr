@@ -1,0 +1,77 @@
+// Runners go to and fro across the borders of a split world, for tests/e2e/shards_ticks_test.c: whatever their shards'
+// machine does meanwhile, each has run every tick once, as in the same world whole.
+settings
+{
+    shards = true;
+    reach = 4;
+    maxPlayers = 4;
+}
+
+input Controls { float2 move; }
+
+component Runner
+{
+    [Position] float2 at;
+    float way;
+    int number;
+    int ran;  // The ticks it was run in
+    int rest; // ...until it drops a mark and strikes again
+}
+
+// What a runner dropped: whose and when, and for how long it's been there
+component Mark
+{
+    [Position] float2 at;
+    int of;
+    int tick;
+    int age;
+}
+
+// Stands well inside a region, and every runner that strikes beside it hurts it
+component Post
+{
+    [Position] float2 at;
+    int life;
+}
+
+// The test says how many there are, and where they start: between `from` and `to`, and all going right unless `both`
+singleton Crowd { int runners; int made; float from; float to; bool both; }
+
+
+scene Main { }
+
+system Gather(mut Crowd crowd)
+{
+    if (crowd.made == 0)
+    {
+        Spawn(Post { at = float2(-6, 0), life = 1000000 });
+        Spawn(Post { at = float2(6, 0), life = 1000000 });
+    }
+    while (crowd.made < crowd.runners)
+    {
+        int i = crowd.made;
+        float x = crowd.from + (crowd.to - crowd.from) * i / crowd.runners;
+        float way = crowd.both && i % 2 == 1 ? -0.13 : 0.11;
+        Spawn(Runner { at = float2(x, i % 5 - 2), way = way, number = i, rest = 1 + i % 7 });
+        crowd.made += 1;
+    }
+}
+
+system Run(mut Runner runner, query (Post post) posts, Time time, mut World world)
+{
+    runner.ran += 1;
+    runner.at.x += runner.way;
+    if (runner.at.x > 8 && runner.way > 0 || runner.at.x < -8 && runner.way < 0) runner.way = -runner.way;
+    runner.rest -= 1;
+    if (runner.rest > 0) return;
+    runner.rest = 7;
+    Spawn(Mark { at = runner.at, of = runner.number, tick = time.tick });
+    foreach (var row in posts)
+        if (Math.Abs(row.post.at.x - runner.at.x) < 3) world.Edit<Post>(row.entity, post) { post.life -= 1 + runner.number; }
+}
+
+system Fade(mut Mark mark)
+{
+    mark.age += 1;
+    if (mark.age >= 20) this.Destroy();
+}
