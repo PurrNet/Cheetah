@@ -234,12 +234,15 @@ bool FPurrAnimInstanceProxy::Evaluate(FPoseContext& Output)
 		Mix(Mixed[0], None, 1, All);
 		Output.Curve.CopyFrom(All);
 	}
-	for (const FCurves& One : Mixed.Num() ? TArray<FCurves>() : Curves)
+	if (Mixed.Num() == 0)
 	{
-		FBlendedCurve Its;
-		Its.InitFrom(Output.Curve);
-		if (One.Of) One.Of->EvaluateCurveData(Its, FAnimExtractContext(double(One.Time)));
-		Output.Curve.Accumulate(Its, One.Weight);
+		for (const FCurves& One : Curves)
+		{
+			FBlendedCurve Its;
+			Its.InitFrom(Output.Curve);
+			if (One.Of) One.Of->EvaluateCurveData(Its, FAnimExtractContext(double(One.Time)));
+			Output.Curve.Accumulate(Its, One.Weight);
+		}
 	}
 	for (const FSlot& Slot : Slots)
 	{
