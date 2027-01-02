@@ -15,11 +15,12 @@
 //   node web/tests/page_bench.mjs --purr <an installed purr> [--browser <chrome or edge>] [--scenes S1,S2] [--runs 5]
 //       [--entities 10000] [--frames 480] [--warmup 240] [--threads on,off] [--hand] [--heap] [--draw] [--instances]
 //       [--renderer three|babylon] [--against <another checkout's web folder, built>] [--against-purr <another installed purr>]
-//       [--json <file>]
+//       [--json <file>] [--profile]
 //
 // With --instances every scene that shows models without a @view that takes them is also played by sim.instances: one
 // InstancedMesh for them all, or one mesh of Babylon.js's thin instances. With --against (or --against-purr) every run is a
 // pair, this checkout's page and the other's, in turns first; what both show, hear and run must be the same.
+// --profile builds the game with its names and prints, after each scene, the functions a run of it spent its time in.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -52,6 +53,7 @@ const scenes = option('--scenes', Object.keys(SCENES).join(',')).split(',');
 for (const scene of scenes) if (!SCENES[scene]) throw new Error(`--scenes takes ${Object.keys(SCENES).join(', ')}, not ${scene}`);
 const runs = Number(option('--runs', '5')), frames = Number(option('--frames', '480')), warmup = Number(option('--warmup', '240'));
 const threads = option('--threads', 'on').split(',').map(t => t !== 'off');
+const profiles = flag('--profile');
 const entities = option('--entities', ''), renderer = option('--renderer', 'three');
 if (!['three', 'babylon'].includes(renderer)) throw new Error(`--renderer takes three or babylon, not ${renderer}`);
 process.env.PURR_HIDDEN = '1';
@@ -86,7 +88,7 @@ async function build(side) {
         const { default: purr } = await import(${JSON.stringify(from('vite/dist/index.js'))});
         await build({ configFile: false, logLevel: 'warn', root: ${JSON.stringify(project)}, base: './',
             resolve: { alias: [${alias.join(', ')}], dedupe: ['three', '@babylonjs/core'] },
-            plugins: [purr({ mode: 'distribution', title: 'crowd', maxPlayers: 4, purr: ${JSON.stringify(side.purr)} })],
+            plugins: [purr({ mode: '${profiles ? 'release' : 'distribution'}', title: 'crowd', maxPlayers: 4, purr: ${JSON.stringify(side.purr)} })],
             build: { outDir: ${JSON.stringify(dist)}, emptyOutDir: true } });`;
     const made = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: project, stdio: 'inherit' });
     if (made.status !== 0) throw new Error(`the page of ${side.web} didn't build`);
@@ -113,6 +115,29 @@ async function play(side, scene, how) {
     clearTimeout(timer);
     if (result.error) throw new Error(`${scene} of ${side.name}: ${result.error}\n${chrome.problems.join('\n')}`);
     return result;
+}
+
+/** The functions one run of `scene` spent its time in themselves, the most first. Its start is in it, so it runs longer. */
+async function profile(side, scene, how) {
+    await chrome.ask('Profiler.enable');
+    await chrome.ask('Profiler.setSamplingInterval', { interval: 200 });
+    await chrome.ask('Profiler.start');
+    await play(side, scene, { ...how, frames: frames * 4 });
+    const { profile: { nodes, samples, timeDeltas } } = await chrome.ask('Profiler.stop');
+    await chrome.ask('Profiler.disable');
+    const names = new Map(nodes.map(n => [n.id, `${n.callFrame.functionName || '(anonymous)'}${n.callFrame.url.startsWith('wasm') ? ' [wasm]' : ''}`]));
+    const spent = new Map();
+    let total = 0;
+    samples.forEach((id, i) => {
+        const name = names.get(id);
+        if (name === '(idle)') return;
+        total += timeDeltas[i];
+        spent.set(name, (spent.get(name) ?? 0) + timeDeltas[i]);
+    });
+    console.log(`  profile of ${side.name}, ${(total / 1000).toFixed(0)} ms:`);
+    for (const [name, time] of [...spent].sort((a, b) => b[1] - a[1]).slice(0, 25)) {
+        console.log(`    ${(time / total * 100).toFixed(1).padStart(5)}%  ${name}`);
+    }
 }
 
 const at = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)];
@@ -191,6 +216,7 @@ try {
                 if (instanced.length) row.heap.push((await play(sides[0], scene, { ...how, heap: 1, instances: 1 })).heap);
                 console.log(`  heap a frame         ${row.heap.map((h, i) => `${i >= sides.length ? 'instances ' : sides.length === 2 ? sides[i].name + ' ' : ''}${h} bytes`).join(', ')}`);
             }
+            if (profiles) for (const side of sides) await profile(side, scene, how);
             report.push(row);
             const starts = taken[0].map(t => t.start);
             row.start = starts;
