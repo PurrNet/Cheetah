@@ -2386,6 +2386,49 @@ PURR_TEST(unity_own_physics2d_auto_tiling)
     free(root);
 }
 
+// An instance of a prefab whose object 100 is named `name` there, with `changes` (A_CHANGE) and the components `removed`
+#define A_COPY(id, guid, name, changes, removed) \
+    "--- !u!1001 &" #id "\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n" \
+    A_CHANGE(guid, 100, "m_Name", name) changes "    m_RemovedComponents:" removed "\n" \
+    "  m_SourcePrefab: {fileID: 100100000, guid: " guid ", type: 3}\n"
+#define A_CHANGE(guid, of, path, value) A_REFERENCE(guid, of, path, value, "{fileID: 0}")
+#define A_REFERENCE(guid, of, path, value, to) \
+    "    - target: {fileID: " #of ", guid: " guid ", type: 3}\n      propertyPath: " path "\n      value: " value "\n" \
+    "      objectReference: " to "\n"
+
+// A prefab's copy whose Material is set to None has none, not its prefab's
+PURR_TEST(unity_own_physics2d_a_copys_material_of_none)
+{
+    char *root = scratch("none");
+    put(root, "Assets/Ice.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                              "PhysicsMaterial2D:\n  m_Name: Ice\n  friction: 0.05\n  bounciness: 0.5\n");
+    put(root, "Assets/Ice.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f03\n");
+    put(root, "Assets/Puck.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_LEVEL(1, "Puck", "  - component: {fileID: 102}\n", " []", "0", "0")
+        A_CIRCLE(102, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000f03, type: 2}\n"));
+    put(root, "Assets/Puck.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f02\n");
+    put(root, "Assets/Level.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_COPY(9001, "7e570000000000000000000000000f02", "Icy", "", " []")
+        A_COPY(9002, "7e570000000000000000000000000f02", "Plain", A_REFERENCE("7e570000000000000000000000000f02", 102, "m_Material", "", "{fileID: 0}"), " []"));
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000f01\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_REQUIRE(level != NULL);
+    const char *icy = strstr(level, "entity Icy"), *plain = strstr(level, "entity Plain");
+    PURR_REQUIRE(icy && plain);
+    PURR_CHECK(times(level, "Box2D.Circle { friction = 0.05, bounce = 0.5 };\n") == 1 && strstr(icy, "friction = 0.05") < plain);
+    PURR_CHECK(has(plain, "Box2D.Circle { friction = 0.4 };\n"));
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // PurrRigidbody2D opts its Box2D.Body into rewind history via m_Rewind: 1.
 PURR_TEST(unity_own_physics2d_rewind)
 {

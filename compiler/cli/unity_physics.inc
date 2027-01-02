@@ -354,25 +354,23 @@ static void physics_read(struct expansion *x)
 
 static bool physics2d_tiles(const owned *o, const char *path);
 
-// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID; a
-// MeshCollider's mesh kept in the instance's own file (`file`), as that file's
+// A prefab instance's change of one of them, by its property path: an object's reference is kept as its GUID and ID (0 for
+// None); a MeshCollider's mesh kept in the instance's own file (`file`), as that file's
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file)
 {
     const char *was = get_flat(o, path);
     if (physics2d_tiles(o, path) && !(was && strcmp(was, value) == 0)) set_flat(o, PHYSICS_TILED, file);
-    char guid[33];
+    char guid[33], at[512], number[32];
     const int64_t id = yaml_reference(reference, guid);
-    if (!id && !guid[0]) {
+    snprintf(at, sizeof at, "%s.fileID", path);
+    if (!id && !guid[0] && !get_flat(o, at)) { // No reference
         set_flat(o, path, value);
         return;
     }
-    char at[512];
-    char number[32];
-    snprintf(at, sizeof at, "%s.fileID", path);
     snprintf(number, sizeof number, "%lld", (long long)id);
     set_flat(o, at, number);
     snprintf(at, sizeof at, "%s.guid", path);
-    set_flat(o, at, !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
+    set_flat(o, at, id && !guid[0] && strcmp(path, "m_Mesh") == 0 && physics_kind_named(o->component) == PHYSICS_MESH ? file : guid);
 }
 
 static const owned *physics_owned(const node *n, const physics_kind kind)
