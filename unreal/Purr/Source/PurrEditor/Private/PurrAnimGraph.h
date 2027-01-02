@@ -137,6 +137,18 @@ struct FPurrAnimGraph
 		int32 Parent = INDEX_NONE;
 		FTransform Rest;
 	};
+	// How the curves of its poses go together, as its AnimGraph is drawn (Animator.Mixed, packages/animator/curves.purr)
+	enum class EMixed : uint8 { Under, Layer, Blend, Adds, Override, DoNotOverride, ByWeight, Normalized, Greatest, Least, Base, Only };
+	struct FMixed // The curves of one of its poses: of what's under it, of a layer, or the first of Of with each of the others over it
+	{
+		EMixed Kind = EMixed::Under;
+		int32 Layer = INDEX_NONE;
+		TArray<FMixed> Of;
+		double Weight = 1;                          // In the one it's Of
+		int32 Weighs = INDEX_NONE;                  // ...times that of this layer, which a parameter has
+		int32 Fades = INDEX_NONE, Off = INDEX_NONE; // ...or a bool fades its layers in, this one among them, whose state Off is out
+		TArray<int32> Takes;                        // Which of a Layered Blend's Of has each bone, none where that one never shows
+	};
 	struct FNotify // That a state sends as it's entered or left
 	{
 		int32 State = 0;
@@ -157,12 +169,16 @@ struct FPurrAnimGraph
 	TArray<FMotion> Motions;
 	TArray<FClip> Clips;
 	TArray<TArray<float>> Eases;
+	FMixed Curves;
 	int32 Groups = 0;
 	TArray<FSlot> Slots;
 	TArray<FNotify> Notifies;
 	TArray<FUnsent> Unsent;
 	bool bExtractsRoot = false; // The poses have their root where it starts
 	bool bMovesActor = false;   // ...and the Actor goes where it went
+
+	/** Code asks for curves: a layer that another covers goes on then, as Unreal's does. To say before Read. */
+	bool bCurves = false;
 
 	/** Reads one for a mesh. False where a graph has what the match can't do, which was said of its node. */
 	bool Read(const UAnimBlueprint* Blueprint, const USkeletalMesh* Mesh, const FTransform& OnActor);

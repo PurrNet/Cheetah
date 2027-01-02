@@ -149,7 +149,7 @@ async function lower(name) {
         copyFileSync(rig, join(out, "rig.purr"));
         if (existsSync(baked)) copyFileSync(baked, join(out, "rig.purrbake"));
         rmSync(join(out, "c"), { recursive: true, force: true });
-        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths", "obstacles-doors", "nav-links"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130", "obstacles-code": "40", "obstacles-asked": "40" }[name] ?? "12");
+        const played = await runs(resolve(installed), "run", out, "--frames", ["cars", "constraints", "paths", "obstacles-doors", "nav-links"].includes(name) ? "480" : readFileSync(join(out, "game.purr"), "utf8").includes("Box3D.") ? "130" : { waits: "40", timers: "120", lifespans: "40", chunks: "80", animator: "130", "animator-curves": "70", "obstacles-code": "40", "obstacles-asked": "40" }[name] ?? "12");
         if (played.code !== 0) return fail(name, played.said);
         // Each can be a Consensus room, the default, which a match that begins by calling native code can't
         const made = join(out, ".purr", "native-debug", "gen");

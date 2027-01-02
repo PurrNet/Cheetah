@@ -1,0 +1,105 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "animator-curves"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+event FStrikeBegin
+{
+    float Power = 1;
+}
+
+event FStrikeEnd
+{
+}
+
+component AJabber
+{
+    float Power = 0;
+}
+
+component ACornerman
+{
+    Entity Of;
+    int Round = 1;
+}
+
+[Tick]
+system AJabber_Drive(with AJabber, mut Animator.Animated purrAnimator, Time purrTime)
+{
+    if (purrTime.tick == 10)
+    {
+        UnrealPlay(purrAnimator, 1700515190, -1, -1, false);
+    }
+    if (purrTime.tick == 50)
+    {
+        UnrealCrossFade(purrAnimator, -601574123, 0.1, -1, 0, true);
+    }
+}
+
+[Tick]
+system AJabber_Watch(AJabber self, Animator.Animated purrAnimator, Time purrTime)
+{
+    long Now = purrTime.tick;
+    if ((Now == 9) || ((Now > 20) && (Now < 60) && (Now % 5 == 0)))
+    {
+        Debug.Log($"{Now}: it reaches {double(Animator.CurveValue(purrAnimator, 224670618)):F2}, with {double(self.Power):F1}");
+    }
+}
+
+event(FStrikeBegin Strike) AJabber_Strikes(mut AJabber self)
+{
+    self.Power = Strike.Power;
+}
+
+event(FStrikeEnd) AJabber_Rests(mut AJabber self)
+{
+    self.Power = 0;
+}
+
+[Tick]
+system ACornerman_Watch(ACornerman self, Time purrTime, World purrWorld)
+{
+    if (!purrWorld.Has<AJabber>(self.Of) || (purrTime.tick != 35))
+    {
+        return;
+    }
+    Debug.Log($"round {self.Round} is {double(Animator.CurveValue(purrWorld.Get<Animator.Animated>(self.Of), UnrealNameHash($"Round{self.Round}"))):F1}, and it reaches {double(Animator.CurveValue(purrWorld.Get<Animator.Animated>(self.Of), 224670618)):F2}");
+}
+
+int UnrealNameHash(string name)
+{
+    mut int crc = -1;
+    foreach (var one in name.ToLower().ToBytes())
+    {
+        crc = crc ^ int(one);
+        for (var i = 0; i < 8; i++) crc = ((crc >> 1) & 2147483647) ^ ((crc & 1) != 0 ? -306674912 : 0);
+    }
+    return ~crc;
+}
+void UnrealPlay(mut Animator.Animated a, int state, int layer, float time, bool seconds)
+{
+    Animator.Start(a);
+    int found = Animator.StateOfHash(a.controller, state, layer);
+    int at = Animator.PlayedLayer(a.controller, found, layer);
+    if (at < 0) return;
+    mut var none = 0.0;
+    mut float from = float(none / none);
+    if (time >= 0)
+    {
+        float length = seconds ? Animator.StateLength(a.controller, a, at, found) : 1;
+        from = length > 0 ? time / length : 0;
+    }
+    Animator.Play(a, found, at, from);
+}
+void UnrealCrossFade(mut Animator.Animated a, int state, float duration, int layer, float offset, bool seconds)
+{
+    Animator.Start(a);
+    int found = Animator.StateOfHash(a.controller, state, layer);
+    int at = Animator.PlayedLayer(a.controller, found, layer);
+    if (at < 0) return;
+    float length = seconds ? Animator.StateLength(a.controller, a, at, found) : 1;
+    Animator.CrossFade(a, found, duration, seconds, at, length > 0 ? offset / length : 0);
+}

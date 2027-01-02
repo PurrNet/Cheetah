@@ -197,6 +197,13 @@ float UPurrAnimatorComponent::GetFloat(FName Parameter) const
 	return Is ? *Is : 0;
 }
 
+float UPurrAnimatorComponent::GetCurveValue(FName Curve) const
+{
+	const USkeletalMeshComponent* Plays = FindMesh();
+	const UAnimInstance* Is = Plays ? Plays->GetAnimInstance() : nullptr;
+	return Is ? Is->GetCurveValue(Curve) : 0;
+}
+
 FString UPurrAnimatorComponent::GetCurrentStateName(int32 Layer) const
 {
 	const Purr::FAnimatorShown::FState* Is = Shown && Layer >= 0 && Layer < Shown->Layers.Num() ? At(Shown->States, Layer) : nullptr;

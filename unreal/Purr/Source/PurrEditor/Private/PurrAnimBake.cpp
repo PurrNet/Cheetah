@@ -5,6 +5,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimNotifies/AnimNotify.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
+#include "Animation/Skeleton.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/Actor.h"
@@ -110,12 +111,12 @@ namespace
 		return Out;
 	}
 
-	// Each notify of an animation and when it is, those of a composite's parts too
-	void EachNotify(const UAnimSequenceBase* Of, TFunctionRef<void(const FAnimNotifyEvent&, double)> Do)
+	// Each notify of an animation, from when to when it is, and whose it is: those of a composite's parts too
+	void EachNotify(const UAnimSequenceBase* Of, TFunctionRef<void(const FAnimNotifyEvent&, double, double, const UAnimSequenceBase*)> Do)
 	{
 		for (const FAnimNotifyEvent& One : Of->Notifies)
 		{
-			Do(One, One.GetTriggerTime());
+			Do(One, One.GetTriggerTime(), One.NotifyStateClass ? One.GetEndTriggerTime() : One.GetTriggerTime(), Of);
 		}
 		const UAnimComposite* Whole = Cast<UAnimComposite>(Of);
 		for (const FAnimSegment& Part : Whole ? Whole->AnimationTrack.AnimSegments : TArray<FAnimSegment>())
@@ -124,11 +125,13 @@ namespace
 			const double Rate = Part.GetValidPlayRate(), Takes = Part.AnimEndTime - Part.AnimStartTime;
 			for (int32 Round = 0; Its && Round < FMath::Max(Part.LoopingCount, 1); Round++)
 			{
-				EachNotify(Its, [&](const FAnimNotifyEvent& One, double At)
+				EachNotify(Its, [&](const FAnimNotifyEvent& One, double At, double Until, const UAnimSequenceBase* From)
 				{
-					if (At >= Part.AnimStartTime && At <= Part.AnimEndTime)
+					if (Until >= Part.AnimStartTime && At <= Part.AnimEndTime && (One.NotifyStateClass || At >= Part.AnimStartTime))
 					{
-						Do(One, Part.StartPos + (Round * Takes + (Rate > 0 ? At - Part.AnimStartTime : Part.AnimEndTime - At)) / FMath::Abs(Rate));
+						const double First = FMath::Max<double>(At, Part.AnimStartTime), Last = FMath::Min<double>(Until, Part.AnimEndTime);
+						const auto On = [&](double Is) { return Part.StartPos + (Round * Takes + (Rate > 0 ? Is - Part.AnimStartTime : Part.AnimEndTime - Is)) / FMath::Abs(Rate); };
+						Do(One, On(Rate > 0 ? First : Last), On(Rate > 0 ? Last : First), From);
 					}
 				});
 			}
@@ -212,6 +215,7 @@ FPurrAnimBake::FPurrAnimBake(TConstArrayView<FString> Fields)
 		if (Count == 6 && Words[0] == TEXT("animator"))
 		{
 			bAny |= Words[2] == TEXT("any");
+			bAnyCurve |= Words[2] == TEXT("any curve");
 			Asks.Add({ Words[1], Words[2], Words[3], Words[4], Words[5] });
 		}
 		else if (Count == 9 && Words[0] == TEXT("notify"))
@@ -275,6 +279,7 @@ FString FPurrAnimBake::Of(const AActor* Actor)
 		New.Key = Key;
 		New.Name = Purr::CodeName(Blueprint->GetName()) + Apart(Key);
 		New.Class = Plays->AnimClass->GetPathName();
+		New.Graph.bCurves = AsksCurves();
 		bGood &= New.Graph.Read(Blueprint, Mesh, On);
 		TSet<TPair<FName, const UEdGraphNode*>> Said;
 		for (const FPurrAnimGraph::FUnsent& One : New.Graph.Unsent)
@@ -430,29 +435,15 @@ TArray<FPurrAnimBake::FEvent> FPurrAnimBake::EventsOf(const FPurrAnimGraph::FCli
 	{
 		return Out;
 	}
-	EachNotify(Is.Of, [&](const FAnimNotifyEvent& One, double At)
+	const auto Send = [&](const FAnimNotifyEvent& One, const UObject* Notify, FName Name, FHeard* Its, double At) -> FEvent*
 	{
-		const UAnimNotify* Notify = One.Notify;
-		const UAnimNotifyState* Lasts = One.NotifyStateClass;
-		const FName Name = Notify ? FName(*Notify->GetNotifyName()) : Lasts ? FName(*Lasts->GetNotifyName()) : One.NotifyName;
-		FHeard* Its = Hears(Name);
-		if (!Its)
-		{
-			return;
-		}
-		if (Lasts)
-		{
-			Fail(FString::Printf(TEXT("%s's %s is a Notify State, which lasts, and the match's event %s is a moment. Put a notify named %s where the match is to hear it."), *Is.Of->GetName(), *Name.ToString(), *Its->Event, *Name.ToString()));
-			return;
-		}
 		if (!Its->bCan)
 		{
 			Fail(FString::Printf(TEXT("%s's notify %s is the match's event %s, which has more than a notify gives one: a float, an int32 and an FString at most, each from a UPROPERTY of its name in the notify's class. Leave the event those, and look up the rest where it's heard."),
 				*Is.Of->GetName(), *Name.ToString(), *Its->Event));
-			return;
+			return nullptr;
 		}
 		Its->bSent = true;
-		FPurrIgnored::OfNotify(One, FString::Printf(TEXT("%s's notify %s"), *Is.Of->GetName(), *Name.ToString()), Ignored);
 		FEvent& New = Out.AddDefaulted_GetRef();
 		New.Time = FMath::Clamp(At, 0.0, Length);
 		New.Name = Name.ToString();
@@ -475,6 +466,44 @@ TArray<FPurrAnimBake::FEvent> FPurrAnimBake::EventsOf(const FPurrAnimGraph::FCli
 			Give(Notify->GetClass(), Notify);
 		}
 		New.Int = int32(Int);
+		return &New;
+	};
+	EachNotify(Is.Of, [&](const FAnimNotifyEvent& One, double At, double Until, const UAnimSequenceBase* From)
+	{
+		const UAnimNotifyState* Lasts = One.NotifyStateClass;
+		const FName Name = One.Notify ? FName(*One.Notify->GetNotifyName()) : Lasts ? FName(*Lasts->GetNotifyName()) : One.NotifyName;
+		if (!Lasts)
+		{
+			if (FHeard* Its = Hears(Name); Its && Send(One, One.Notify, Name, Its, At))
+			{
+				FPurrIgnored::OfNotify(One, FString::Printf(TEXT("%s's notify %s"), *Is.Of->GetName(), *Name.ToString()), Ignored);
+			}
+			return;
+		}
+		// One that lasts is two events: as it begins, and as it ends
+		bool bHeard = false;
+		for (const TCHAR* const End : { TEXT("Begin"), TEXT("End") })
+		{
+			const FName Its(Name.ToString() + End);
+			if (FHeard* By = Hears(Its))
+			{
+				bHeard = true;
+				if (FEvent* New = Send(One, Lasts, Its, By, At))
+				{
+					New->Until = FMath::Clamp(Until, 0.0, Length);
+					New->bEnds = FCString::Strcmp(End, TEXT("End")) == 0;
+					New->Lasting = Purr::NameHash(FString::Printf(TEXT("%s|%d|%s"), *From->GetPathName(), int32(&One - From->Notifies.GetData()), End));
+				}
+			}
+		}
+		if (bHeard)
+		{
+			FPurrIgnored::OfNotify(One, FString::Printf(TEXT("%s's Notify State %s"), *Is.Of->GetName(), *Name.ToString()), Ignored);
+		}
+		else if (const FHeard* By = Hears(Name))
+		{
+			Fail(FString::Printf(TEXT("%s's %s is a Notify State, which begins and ends, and the match has one event for it, %s. Name its events %sBegin and %sEnd."), *Is.Of->GetName(), *Name.ToString(), *By->Event, *By->Event, *By->Event));
+		}
 	});
 	Out.StableSort([](const FEvent& A, const FEvent& B) { return A.Time < B.Time; });
 	return Out;
@@ -512,9 +541,24 @@ FString FPurrAnimBake::Clip(const FPlayed& Its, const FPurrAnimGraph::FClip& Is)
 		Event.Text(TEXT("string"), One.Text);
 		Event.Say(TEXT("least"), One.Least, 0);
 		Event.Flag(TEXT("follows"), One.bFollows);
+		if (One.Until >= 0)
+		{
+			Event.Say(TEXT("lastsUntil"), Number(One.Until));
+			Event.Flag(TEXT("ends"), One.bEnds);
+			Event.Say(TEXT("lasting"), FString::FromInt(One.Lasting));
+		}
 		Events.Add(Event.Object());
 	}
 	Out.List(TEXT("events"), Events);
+	TArray<FString> Curves;
+	for (const FPurrAnimCurve& One : AsksCurves() ? FPurrAnimCurve::Of(Is, Its.Mesh, [this](FName Curve) { return AsksCurve(Curve); }) : TArray<FPurrAnimCurve>())
+	{
+		FFields Curve;
+		Curve.Text(TEXT("name"), One.Name.ToString());
+		Curve.Say(TEXT("keys"), TEXT("[") + FString::JoinBy(One.Keys, TEXT(", "), [](const FPurrAnimCurve::FKey& Key) { return Listed({ Number(Key.Time), Number(Key.Value), Key.bHolds ? TEXT("true") : TEXT("false") }); }) + TEXT("]"));
+		Curves.Add(Curve.Object());
+	}
+	Out.List(TEXT("curves"), Curves);
 	if (!Sequence.IsEmpty())
 	{
 		Lines.AddUnique(FString::Printf(TEXT("clip\t%d\t%s\t%s"), Purr::NameHash(Sequence), Is.bLoop ? TEXT("loop") : TEXT("once"), *Of));
@@ -627,6 +671,59 @@ namespace
 		return Is.Object();
 	}
 
+	// What the curves of a pose are made of goes to Out, each one's own after the last of those before. Gives where it is
+	int32 Place(const FPurrAnimGraph::FMixed& All, const FPurrAnimGraph& Graph, TArray<FString>& Out)
+	{
+		using FMixed = FPurrAnimGraph::FMixed;
+		const TCHAR* const Mixes[] = { TEXT("Under"), TEXT("Layer"), TEXT("Blend"), TEXT("Adds"), TEXT("Override"), TEXT("DoNotOverride"), TEXT("ByWeight"), TEXT("Normalized"), TEXT("Greatest"), TEXT("Least"), TEXT("Base"), TEXT("Only") };
+		const int32 First = Out.Num();
+		TArray<const FMixed*> Each = { &All };
+		for (int32 i = 0; i < Each.Num(); i++)
+		{
+			const FMixed& One = *Each[i];
+			FFields Is;
+			if (One.Kind != FPurrAnimGraph::EMixed::Under) Is.Text(TEXT("mixed"), Mixes[int32(One.Kind)]);
+			Is.Index(TEXT("layer"), One.Layer);
+			Is.Index(TEXT("first"), One.Of.Num() ? First + Each.Num() : 0, 0);
+			Is.Index(TEXT("count"), One.Of.Num(), 0);
+			// Code may set a layer's weight, and its curves go by that too
+			const FPurrAnimGraph::FLayer* Its = One.Kind == FPurrAnimGraph::EMixed::Layer && i > 0 && One.Weighs == INDEX_NONE && One.Fades == INDEX_NONE ? &Graph.Layers[One.Layer] : nullptr;
+			const double Has = Its && Its->WeightParameter == INDEX_NONE && Its->Hides == INDEX_NONE ? Its->Weight : 1;
+			const bool bSet = Its && One.Layer > 0 && Its->WeightParameter == INDEX_NONE && Has > 0;
+			Is.Say(TEXT("weight"), bSet ? One.Weight / Has : One.Weight, 1);
+			Is.Index(TEXT("weighs"), bSet ? One.Layer : One.Weighs);
+			if (One.Fades != INDEX_NONE)
+			{
+				Is.Index(TEXT("fades"), One.Fades);
+				Is.Index(TEXT("off"), One.Off);
+			}
+			Out.Add(Is.Object());
+			for (const FMixed& Child : One.Of) Each.Add(&Child);
+		}
+		return First;
+	}
+
+	// A curve with Linked Bones is that pose's of a Layered Blend which has the first of them that isn't the base's
+	bool Link(FPurrAnimGraph::FMixed& Is, const FCurveMetaData& Curve, const FPurrAnimGraph& Graph)
+	{
+		bool bLinked = false;
+		for (FPurrAnimGraph::FMixed& One : Is.Of)
+		{
+			bLinked |= Link(One, Curve, Graph);
+		}
+		for (const FBoneReference& Linked : Is.Takes.Num() ? Curve.LinkedBones : TArray<FBoneReference>())
+		{
+			const int32 Bone = Graph.Bones.IndexOfByPredicate([&Linked](const FBone& One) { return One.Name == Linked.BoneName; });
+			if (Bone != INDEX_NONE && Is.Takes[Bone] != 0)
+			{
+				Is.Kind = FPurrAnimGraph::EMixed::Only;
+				Is.Layer = Is.Takes[Bone];
+				return true;
+			}
+		}
+		return bLinked;
+	}
+
 	// Epic's skeletons' limbs, spine and head, by the numbers the package has a humanoid's by (Unity's HumanBodyBones)
 	TArray<int32> HumanOf(const FPurrAnimGraph& Graph)
 	{
@@ -642,6 +739,39 @@ namespace
 			Out[One.Key] = Find(One.Value);
 		}
 		return Out;
+	}
+}
+
+// How its curves go together, for code that asks for one. The names of all there are, for what's asked to be held to
+void FPurrAnimBake::Curves(const FPlayed& Its, TArray<FString>& Names, TArray<FString>& Nodes, TArray<FString>& Roots) const
+{
+	const FPurrAnimGraph& Graph = Its.Graph;
+	TSet<FName> Has;
+	for (const FPurrAnimGraph::FClip& One : Graph.Clips)
+	{
+		Has.Append(FPurrAnimCurve::NamesOf(One.Of));
+	}
+	Has.Sort(FNameLexicalLess());
+	for (const FName One : Has)
+	{
+		Names.Add(Quoted(One.ToString()));
+	}
+	if (Has.Num())
+	{
+		Place(Graph.Curves, Graph, Nodes);
+	}
+	for (const FName One : Has)
+	{
+		const USkeleton* Skeleton = Its.Mesh->GetSkeleton();
+		const FCurveMetaData* About = AsksCurve(One) && Skeleton ? Skeleton->GetCurveMetaData(One) : nullptr;
+		FPurrAnimGraph::FMixed Own = Graph.Curves;
+		if (About && Link(Own, *About, Graph))
+		{
+			FFields Root;
+			Root.Text(TEXT("name"), One.ToString());
+			Root.Index(TEXT("node"), Place(Own, Graph, Nodes), 0);
+			Roots.Add(Root.Object());
+		}
 	}
 }
 
@@ -787,6 +917,14 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 		Out.Flag(Has, true);
 	}
 	Out.Say(TEXT("forward"), Values({ 1, 0, 0 }));
+	if (AsksCurves())
+	{
+		TArray<FString> Names, Nodes, Roots;
+		Curves(Its, Names, Nodes, Roots);
+		Out.List(TEXT("curveNames"), Names);
+		Out.List(TEXT("curveNodes"), Nodes);
+		Out.List(TEXT("curveRoots"), Roots);
+	}
 
 	for (const FPurrAnimGraph::FSlot& One : Graph.Slots)
 	{
@@ -819,8 +957,10 @@ FString FPurrAnimBake::Notifies(TArray<FString>& Sent)
 			const FString* Plays = Hear(Playing);
 			if (Plays)
 			{
-				Errors.Add(FPurrSaid::Of(One.Value.At, TEXT("PUE0018"), FString::Printf(TEXT("%s hears %s, and nothing sends it: no simulated code does, and nothing that its Purr Animator plays has a notify of that name, nor a state an Entered or Left State Event. Add a notify named %s where it's to happen, or send it with Send(%s{ ... })."),
-					**Plays, *One.Key.ToString(), *One.Key.ToString(), *One.Value.Event), false));
+				FString Lasts = One.Key.ToString();
+				const bool bLasts = Lasts.RemoveFromEnd(TEXT("Begin"), ESearchCase::CaseSensitive) || Lasts.RemoveFromEnd(TEXT("End"), ESearchCase::CaseSensitive);
+				Errors.Add(FPurrSaid::Of(One.Value.At, TEXT("PUE0018"), FString::Printf(TEXT("%s hears %s, and nothing sends it: no simulated code does, and nothing that its Purr Animator plays has a notify of that name, nor a state an Entered or Left State Event. Add a %s named %s where it's to happen, or send it with Send(%s{ ... })."),
+					**Plays, *One.Key.ToString(), bLasts ? TEXT("Notify State") : TEXT("notify"), *Lasts, *One.Value.Event), false));
 			}
 			if (One.Value.By.Num() && (Plays || !Hear(Here))) // Another level's Actors hear it, or that was said. Never called, so purrc says nothing of it
 			{
@@ -847,7 +987,7 @@ FString FPurrAnimBake::Uses(FString& Map) const
 	for (const FAsk& Ask : Asks)
 	{
 		FString Path, Line;
-		if (!(Ask.Kind == TEXT("parameter") || Ask.Kind == TEXT("state") || Ask.Kind == TEXT("layer") || Ask.Kind == TEXT("bone")) || !Ask.At.Split(TEXT(":"), &Path, &Line, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+		if (!(Ask.Kind == TEXT("parameter") || Ask.Kind == TEXT("state") || Ask.Kind == TEXT("layer") || Ask.Kind == TEXT("bone") || Ask.Kind == TEXT("curve")) || !Ask.At.Split(TEXT(":"), &Path, &Line, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
 		{
 			continue;
 		}
