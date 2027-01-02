@@ -4496,9 +4496,10 @@ foreach(cut IN ITEMS range filters_range filters_owned ties_range ties_owned tie
         elseif(cut STREQUAL "owned")
             set(seeds 7071 30121) # A server dropped a tick it owed, and what came from a neighbour ran one twice; over and back in predicted ticks
         elseif(cut STREQUAL "filters_owned")
-            # Far as it went over; a length to what a neighbour shows (30142); in one shard's client or another's (30163); and
-            # over and back in predicted ticks (30189)
-            set(seeds 30140 30142 30145 30163 30189)
+            # Far as it went over; a length to what a neighbour shows (30142); in one shard's client or another's (30163); over
+            # and back in predicted ticks (30189); and kept ticks with a neighbour as it was then (40012), or from before the
+            # confirmed world had its thing at all (40005)
+            set(seeds 30140 30142 30145 30163 30189 40005 40012)
         endif()
         foreach(seed IN LISTS seeds)
             add_test(NAME ${target}_over_${seed} COMMAND ${target} --seed ${seed} --frames 300)
