@@ -77,7 +77,8 @@ void unity_sources_free(unity_sources *sources);
 
 // A scene the editor has changes to that it hasn't saved is read from the copy the editor writes of it as it is,
 // before each build it makes (UNITY_UNSAVED_FOLDER, then its path from the project's folder; Editor/PurrUnsaved.cs),
-// in its place; messages still name the scene. The editor deletes the copy once the scene is saved, or closed.
+// in its place; messages still name the scene. The editor deletes the copy once the scene is saved, or closed. So is a
+// file of ProjectSettings.
 #define UNITY_UNSAVED_FOLDER "Library/Purr/unsaved/"
 // ...and the editor's first scene that was never saved, which has no file but this copy: the Purr scene
 // UnityEngine.Scenes.Untitled, whose path in the map is Unity's for it, "".

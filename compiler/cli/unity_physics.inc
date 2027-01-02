@@ -1900,21 +1900,10 @@ static void physics_write(emitter *e, node *n, const int depth)
 // ---------------------------------------------------------------------------
 // The project's settings: Unity's Time and Physics
 
-// What a Unity settings asset of the project's (ProjectSettings/<file>) says, malloc'd, or NULL where it has none
-static char *physics_settings_text(const project *p, const char *file)
-{
-    text path = {0};
-    put(&path, p->assets, p->project_length);
-    putf(&path, "ProjectSettings/%s", file);
-    char *body = disk_read(path.s, NULL);
-    free(path.s);
-    return body;
-}
-
-// ...as its document's top map, or NULL
+// What a settings file of the project's says (settings_text), as its document's top map, or NULL
 static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f)
 {
-    char *body = physics_settings_text(p, file);
+    char *body = settings_text(p, file);
     memset(f, 0, sizeof *f);
     if (!body || !yaml_read(body, f)) {
         free(body);
@@ -1976,7 +1965,7 @@ static void settings_warn(const char *file, const char *format, ...)
 // is Unity's default, as with no file, which is no fault. `defaults` says which those are. Asked once a build for each file
 static bool physics_settings_unread(const project *p, const char *file, const char *defaults)
 {
-    char *body = physics_settings_text(p, file);
+    char *body = settings_text(p, file);
     const settings_fault *fault = body ? physics_settings_fault(body) : NULL;
     if (fault) {
         settings_warn(file, "this file %s, so the simulation may use Unity's default %s. %s", fault->what, defaults, fault->fix);
