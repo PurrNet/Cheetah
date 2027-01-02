@@ -62,6 +62,35 @@ data Controller Leaves
     mixesLooks = true
 }
 
+// A turn past the whole one, and one on its other side
+data Clip Turn { length = 1, loop = true, hash = 4, curves = [Curve { hash = 6, firstKey = 0, keys = 2 }], keys = [Key { time = 0, value = 6 }, Key { time = 1, value = 6.5 }] }
+data Clip Back { length = 1, loop = true, hash = 5, curves = [Curve { hash = 6, firstKey = 0, keys = 1 }], keys = [Key { time = 0, value = 0.3, holds = true }] }
+
+// What plays says what it is, as in Godot
+data Controller Plays
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { motion = 2 }, State { motion = 3 }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Turn }, MotionNode { clip = Clip.Back }],
+    clipCurves = [ClipCurve { hash = 1, mixes = Mixes.Half }, ClipCurve { hash = 2 }, ClipCurve { hash = 3, mixes = Mixes.Whole }, ClipCurve { hash = 4 },
+        ClipCurve { hash = 5, mixes = Mixes.Whole }, ClipCurve { hash = 6, mixes = Mixes.Angle }, ClipCurve { hash = 1, mixes = Mixes.Keys }],
+    curveSets = 0
+}
+
+// ...and what none has goes back
+data Controller Forced
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0 }, State { motion = 1 }, State { motion = 2 }, State { motion = 3 }],
+    motions = [MotionNode { clip = Clip.Idle }, MotionNode { clip = Clip.Jab }, MotionNode { clip = Clip.Turn }, MotionNode { clip = Clip.Back }],
+    clipCurves = [ClipCurve { hash = 1, mixes = Mixes.Half }, ClipCurve { hash = 2 }, ClipCurve { hash = 3, mixes = Mixes.Whole }, ClipCurve { hash = 4 },
+        ClipCurve { hash = 5, mixes = Mixes.Whole }, ClipCurve { hash = 6, mixes = Mixes.Angle }, ClipCurve { hash = 1, mixes = Mixes.Keys }],
+    curveSets = 0,
+    deterministic = true
+}
+
 enum Stance { None, Low, Middle, High }
 
 // Under each animated one, saved on, with a size of 1, a stance of 1, a power of 4 and a bonus of 2
@@ -72,13 +101,16 @@ component Hitbox
     Stance stance = Stance.Low;
     float power = 4;
     int bonus = 2;
+    float angle = 9;
+    int keyed = 9;
+    int times; // it was put there
 }
 
 component Who { int index; }
 
 // What the test looks at after a tick
-struct Looked { bool on; float size; int stance; float power; int bonus; }
-singleton Seen { Looked writes; Looked leaves; }
+struct Looked { bool on; float size; int stance; float power; int bonus; float angle; int keyed; int times; }
+singleton Seen { Looked writes; Looked leaves; Looked plays; Looked forced; }
 
 singleton Asked { int who; int state; float fade; int layer; float weight; }
 
@@ -87,6 +119,8 @@ event(EarlySpawned) Setup(with Main, mut Asked asked)
     asked.state = -1;
     Put(0, Spawn(Who { }, Animated { controller = Controller.Writes }));
     Put(1, Spawn(Who { index = 1 }, Animated { controller = Controller.Leaves }));
+    Put(2, Spawn(Who { index = 2 }, Animated { controller = Controller.Plays }));
+    Put(3, Spawn(Who { index = 3 }, Animated { controller = Controller.Forced }));
 }
 
 void Put(int index, Entity animated)
@@ -107,9 +141,9 @@ system Ask(mut Asked asked, mut Animated a, Who who)
 }
 
 [After(AnimatorStages.Step), Before(AnimatorStages.Taken)]
-system SetHitbox(mut SetByClips by, mut Hitbox hitbox, World world)
+system SetHitbox(mut SetByClips by, mut Hitbox hitbox, Who who, World world)
 {
-    if (!world.TryGet<Animated>(by.animated, out var a)) return;
+    if (who.index > 1 || !world.TryGet<Animated>(by.animated, out var a)) return;
     for (var i = 0; i < by.sets.count; i++)
     {
         var one = by.sets[i];
@@ -122,10 +156,31 @@ system SetHitbox(mut SetByClips by, mut Hitbox hitbox, World world)
     }
 }
 
-[After(SetHitbox)]
+[After(AnimatorStages.Step), Before(AnimatorStages.Taken)]
+system SetPlayed(SetByClips by, mut Hitbox hitbox, Who who, World world)
+{
+    if (who.index < 2 || !world.TryGet<Animated>(by.animated, out var a)) return;
+    for (var i = 0; i < 7; i++)
+    {
+        mut float value = 0;
+        if (!PlayedCurve(a, i, value)) continue;
+        if (i == 0) hitbox.on = value > 0;
+        if (i == 1) hitbox.size = value;
+        if (i == 2) hitbox.stance = Stance(int(value));
+        if (i == 3) hitbox.power = value;
+        if (i == 4) hitbox.bonus = int(value);
+        if (i == 5) hitbox.angle = value;
+        if (i == 6) hitbox.keyed = int(value);
+        if (i == 6) hitbox.times += 1;
+    }
+}
+
+[After(SetHitbox), After(SetPlayed)]
 system See(Hitbox h, Who who, mut Seen seen)
 {
-    var shown = Looked { on = h.on, size = h.size, stance = int(h.stance), power = h.power, bonus = h.bonus };
+    var shown = Looked { on = h.on, size = h.size, stance = int(h.stance), power = h.power, bonus = h.bonus, angle = h.angle, keyed = h.keyed, times = h.times };
     if (who.index == 0) seen.writes = shown;
-    else seen.leaves = shown;
+    else if (who.index == 1) seen.leaves = shown;
+    else if (who.index == 2) seen.plays = shown;
+    else seen.forced = shown;
 }

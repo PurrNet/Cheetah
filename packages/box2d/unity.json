@@ -9,7 +9,8 @@
         "stepAngle",
         "stepVelocity",
         "stepSpin",
-        "stepAsleep"
+        "stepAsleep",
+        "early?"
       ]
     },
     "Box2D.Box": {
@@ -299,10 +300,23 @@
     "    system PartOfTheBodyAbove(mut Part part, World world)",
     "    {",
     "        if (part.of != default) return;",
-    "        mut var above = world.Parent(this);",
-    "        while (above != default && !world.Has<Body>(above)) above = world.Parent(above);",
-    "        part.of = above;",
+    "        part.of = BodyAbove(world, this);",
     "    }",
+    "",
+    "    Entity BodyAbove(World world, Entity part)",
+    "    {",
+    "        mut var above = world.Parent(part);",
+    "        while (above != default && !world.Has<Body>(above)) above = world.Parent(above);",
+    "        return above;",
+    "    }",
+    "",
+    "#if PACKAGE_NAMED_LocalCenterOf || PACKAGE_NAMED_CenterOf || PACKAGE_NAMED_PushAt || PACKAGE_NAMED_ImpulseAt",
+    "    // What it weighs is that body's before its first step too (WeighEarly, in a game that asks as the package does)",
+    "    event(EarlySpawned) WeighPartAbove(Part part, mut World world)",
+    "    {",
+    "        if (part.of == default) WeighPart(world, this, BodyAbove(world, this));",
+    "    }",
+    "#endif",
     "}"
   ],
   "partsSourceAbout": "Added to the glue above in a game where a collider's object under a Rigidbody2D has a script that hears touches (Touched, Parted or Hit, OnCollision2D or OnTrigger2D), and in no other (compiler/cli/unity_physics.inc, physics_part_hears), so another game's glue is as it was byte for byte: the bake marks such a part PartHears, and its body sends it each Touched, Parted and Hit of its shapes, which its own handlers hear in the same tick, after the body's. Unity's 2D physics sends a collision's and a trigger's messages to the collider's object's scripts as well as to the Rigidbody2D's",

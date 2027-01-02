@@ -1,0 +1,34 @@
+class_name Lopsided
+extends SimulatedRigidBody2D
+
+# A body whose weight isn't about its middle, given a speed and a spin in its first tick. At tick 20 its shapes change, and at
+# 40 they're as they were: 1 one is disabled, 2 its own is elsewhere, 3 its own is another, larger one
+
+@export var push := Vector2.ZERO
+@export var turn := 0.0
+@export var how := 0
+var ticks := 0
+var goes := Vector2.ZERO
+var turns := 0.0
+@onready var part: CollisionShape2D = $Shape1
+@onready var shape: CollisionShape2D = $Shape0
+@onready var large: CollisionShape2D = $Shape2
+
+
+#@simulate
+func _step(_delta: float) -> void:
+	ticks += 1
+	if ticks == 1:
+		linear_velocity = push
+		angular_velocity = turn
+	if ticks == 20 or ticks == 40:
+		var back := ticks == 40
+		if how == 1:
+			part.disabled = not back
+		elif how == 2:
+			shape.position = Vector2.ZERO if back else Vector2(-50, 0)
+		elif how == 3:
+			shape.disabled = not back
+			large.disabled = back
+	goes = linear_velocity
+	turns = angular_velocity

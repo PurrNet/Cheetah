@@ -377,6 +377,7 @@ func _lower_as_build(root: Node, scripts: Array) -> PurrLower:
 	for s: Dictionary in scripts:
 		simulated[s.path] = true
 	build._walk(root, root, simulated, scene)
+	build.bake_curves(root, scene)
 	build._navigation.read(root, PurrLower.main_scene_path(), PurrBuild._world_of)
 	var lower := PurrLower.new()
 	lower.navigation = build._navigation
@@ -684,13 +685,18 @@ func _texts_of_tracks(says: Callable) -> void:
 	says_of.call("a shape's Disabled and its size", {"attack": [[shape + ":disabled", [true, false]]], "grow": [[shape + ":shape:size", [Vector2(1, 1), Vector2(2, 2)]]]},
 		["The animation attack sets Disabled of SHAPE, which does nothing in the match. Set it in a tick instead.",
 		"The animation grow sets Shape > Size of SHAPE, which does nothing in the match. Set it in a tick instead."])
+	says_of.call("where its shape is", {"swing": [[shape + ":position", [Vector2.ZERO, Vector2.ONE]]], "turn": [[shape + ":rotation", [0.0, 1.0]]], "grow": [[shape + ":scale", [Vector2.ONE, Vector2(2, 2)]]]},
+		["The animation grow sets Scale of SHAPE, which does nothing in the match. Set the size of its Shape in a tick instead.",
+		"The animation swing sets Position of SHAPE, which does nothing in the match. Set it in a tick instead.",
+		"The animation turn sets Rotation of SHAPE, which does nothing in the match. Turn its body instead."])
 	says_of.call("a simulated field", {"heal": [[".:hp", [1, 2]], [".:_glow", [1.0, 2.0]]]},
 		["The animation heal sets `hp` of Sword, which does nothing in the match. Set it in a tick instead."])
 	says_of.call("the Monitoring of three", {"attack": [[".:monitoring", [false, true]]]},
 		["The animation attack sets Monitoring of Sword1 and 2 more, which does nothing in the match. Set them in a tick instead."], {}, 3)
 	says_of.call("looks, what stays as the scene has it, and RESET", {"glow": [["Light:energy", [0.0, 1.0]], [".:modulate", [Color.RED, Color.BLUE]], [".:visible", [false, true]]],
 		"stay": [[".:monitoring", [true, true]], [".:hp", [3]]], "RESET": [[".:monitoring", [false]]]}, [])
-	# One the match plays hears its Call Method keys, and nothing that it sets plays
+	# One the match plays sets what a track says of a shape and the like, and hears its Call Method keys. `tracks`: [a path, its
+	# keys' values, or what it is at each second]
 	var hero := func(tracks: Array) -> Array:
 		var its := _animated()
 		var lamp := OmniLight3D.new()
@@ -698,8 +704,9 @@ func _texts_of_tracks(says: Callable) -> void:
 		for track: Array in tracks:
 			var t: int = its.walk.add_track(Animation.TYPE_VALUE)
 			its.walk.track_set_path(t, NodePath(track[0]))
+			its.walk.value_track_set_update_mode(t, Animation.UPDATE_DISCRETE if track[1] is Dictionary else Animation.UPDATE_CONTINUOUS)
 			for i in track[1].size():
-				its.walk.track_insert_key(t, 0.1 * i, track[1][i])
+				its.walk.track_insert_key(t, track[1].keys()[i] if track[1] is Dictionary else 0.1 * i, track[1].values()[i] if track[1] is Dictionary else track[1][i])
 		if tracks.is_empty():
 			its.walk.track_set_path(its.walk.add_track(Animation.TYPE_AUDIO), ^"Rig/Lamp")
 			its.walk.audio_track_insert_key(its.walk.get_track_count() - 1, 0.0, AudioStreamWAV.new())
@@ -708,6 +715,30 @@ func _texts_of_tracks(says: Callable) -> void:
 		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
 	says.call("...and that changes looks too, which each machine plays", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Held/Blade:collision_layer", [2]]]),
 		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
+	var at := "Rig/Held/Blade/Shape:"
+	says.call("...that turns a hitbox on and sizes it", hero.call([[at + "disabled", {0.0: true, 0.2: false, 0.4: true}], [at + "shape:size", [Vector3.ONE, Vector3.ONE * 2]], [at + "position", [Vector3.ZERO, Vector3.UP]]]), [])
+	says.call("...on for less than a tick", hero.call([[at + "disabled", {0.0: true, 0.2: false, 0.21: true}]]),
+		["Walk has Rig/Held/Blade/Shape on for 0.01 s, less than a tick (0.017 s), so it can hit nothing. Make it longer, or raise the tick rate."])
+	# One that the scene has off is on without RESET, as in Godot, which doesn't say so
+	var resting := func(off: bool, rest := [], deterministic := true, of := "disabled") -> Array:
+		var made: Array = hero.call([[at + "disabled", {0.0: off, 0.2: not off, 0.4: off}]])
+		var root: Node = made[0]
+		root.find_child("Blade", true, false).get_node("Shape").disabled = off
+		(root.find_child("AnimationTree", true, false) as AnimationTree).deterministic = deterministic
+		if not rest.is_empty():
+			(root.find_child("AnimationPlayer", true, false) as AnimationPlayer).get_animation_library("").add_animation("RESET",
+				_library({"RESET": [[at + of, rest]]}).get_animation("RESET"))
+		return made
+	says.call("...that turns one on which the scene has off, with no RESET", resting.call(true), ["There is no RESET animation, so Hero/Rig/Held/Blade/Shape is on while Stand plays. Add one with a track for Disabled, on."])
+	says.call("...with one that hasn't the track", resting.call(true, [Vector3.ZERO], true, "position"),
+		["The RESET animation has no track for Disabled of Hero/Rig/Held/Blade/Shape, so the shape is on while Stand plays. Add one, with Disabled on."])
+	says.call("...with one", resting.call(true, [true]), [])
+	says.call("...in a tree that isn't Deterministic", resting.call(true, [], false), ["Hero's AnimationTree has Deterministic off, but in the match a bone that an animation doesn't move goes back to its rest. Give every animation tracks for the same bones."])
+	says.call("...that turns one off which the scene has on", resting.call(false), [])
+	says.call("...that turns a shape", hero.call([[at + "rotation", [Vector3.ZERO, Vector3.UP]]]),
+		["The animation Walk sets Rotation of Hero/Rig/Held/Blade/Shape, which does nothing in the match. Turn its body instead."])
+	says.call("...that scales one", hero.call([[at + "scale", [Vector3.ONE, Vector3.ONE * 2]]]),
+		["The animation Walk sets Scale of Hero/Rig/Held/Blade/Shape, which does nothing in the match. Animate the size of its Shape instead."])
 	says.call("...and that plays a sound", hero.call([]),
 		["The animation Walk plays a sound, which a PurrAnimator doesn't. Play it on a Call Method key's signal."])
 

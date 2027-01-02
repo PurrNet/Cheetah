@@ -35,8 +35,20 @@ data Controller Mover
     tellsClips = true
 }
 
+// One that tells how much of its layer each clip is, and the layers' weights
+data Controller Sharer
+{
+    layers = [Layer { machine = 0 }, Layer { machine = 1, weight = 0, firstMask = 0 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 1 }],
+    states = [State { motion = 0 }, State { machine = 1, motion = 1 }, State { machine = 1, motion = 0 }],
+    motions = [MotionNode { clip = Clip.Right }, MotionNode { clip = Clip.Up }],
+    bones = [Bone { }, Bone { }],
+    masks = [false, true],
+    tellsClips = true, tellsShares = true
+}
+
 // What the test asks for in a tick
-singleton Asked { int play; int layer; float at; bool cut; bool fade; bool snap; bool sets; float set; }
+singleton Asked { bool shares; float weight; int play; int layer; float at; bool cut; bool fade; bool snap; bool sets; float set; }
 
 local singleton Screen { bool unseen; float3 a; float3 b; float3 match; List<ShownClip> clips; }
 
@@ -49,7 +61,12 @@ event(EarlySpawned) Setup(with Main, mut Asked asked)
 [Before(AnimatorStages.Step)]
 system Ask(mut Asked asked, mut Animated a)
 {
-    if (a.values.count > 0)
+    if (asked.shares)
+    {
+        a.controller = Controller.Sharer;
+        SetLayerWeight(a, 1, asked.weight);
+    }
+    else if (a.values.count > 0)
     {
         a.values[0] = asked.cut ? 1 : 0;
         a.values[1] = asked.fade ? 1 : 0;

@@ -269,17 +269,19 @@ static void gen_shard_prelude(gen *g)
 }
 
 // What views draw (purr_frame_shards): the frame's own world and each other
-// shard's this machine follows, each entity once. A world that owns it draws
-// it. One that none of them owns (yet: what moves between two is a copy in
-// both for a moment) is drawn from the first that has a copy, the frame's own
-// first.
+// shard's this machine follows, each entity once (purr_view_by). A world that
+// owns it draws it. One that two of them own (what moved between two, where
+// this machine heard it from one server only) is drawn from the one whose
+// confirmed world is the later, as that one knows where it is now. One that
+// none of them owns (yet: it can be a copy in both for a moment) is drawn from
+// the first that has a copy, the frame's own first.
 static void gen_shard_views(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     bool confirmed = false;
     for (int i = 0; i < prog->views.count && !confirmed; i++) confirmed = prog->views.items[i]->takes_verified;
-    confirmed |= predicts_near(g); // A far entity's are there too (gen_far_drawn)
+    const bool confirmed_heap = confirmed || predicts_near(g); // A far entity's are there too (gen_far_drawn)
     // Grids copied out of other worlds for views to read (gen_scratch_value), in the local state's heap until the frame ends
     sb_put(o, "typedef struct purr_view_grid {\n    purr_grid grid;\n    const purr_grid_shape *shape;\n} purr_view_grid;\n"
               "static purr_view_grid *purr_view_grids;\nstatic uint32_t purr_view_grid_count;\nstatic uint32_t purr_view_grid_room;\n\n"
@@ -299,12 +301,19 @@ static void gen_shard_views(gen *g)
               "static purr_view_worlds purr_view_more[PURR_SESSION_VIEWS];\n"
               "static uint32_t purr_view_more_count;\n"
               "static purr_view_worlds purr_view_home;\n"
-              "static int32_t purr_view_drawing = -1;\n\n"
+              "static int32_t purr_view_drawing = -1;\n"
+              "#define PURR_VIEW_NONE INT32_MIN\n"
+              "// What two of the worlds drawn own, and which of them draws it: the one whose confirmed world is the later. One\n"
+              "// shard's server has handed it to the other, and this machine has heard that from one of them only. In the order of\n"
+              "// their keys, as shown and as confirmed\n"
+              "typedef struct purr_view_two {\n    purr_entity entity;\n    int32_t by;\n} purr_view_two;\n"
+              "static purr_view_two *purr_view_twos[2];\nstatic uint32_t purr_view_two_count[2];\nstatic uint32_t purr_view_two_room[2];\n\n"
               "void purr_frame_shards(const purr_view_worlds *more, uint32_t count)\n{\n"
               "    if (!more) count = 0u;\n"
               "    if (count > PURR_SESSION_VIEWS) count = PURR_SESSION_VIEWS;\n"
               "    for (uint32_t i = 0; i < count; i++) purr_view_more[i] = more[i];\n"
-              "    purr_view_more_count = count;\n}\n\n"
+              "    purr_view_more_count = count;\n"
+              "    purr_view_two_count[0] = purr_view_two_count[1] = 0u; // Until the frame's own world is known (purr_view_find_twos)\n}\n\n"
               "PURR_SHARD_FN const purr_view_worlds *purr_view_of(const int32_t k)\n{\n"
               "    return k < 0 ? &purr_view_home : &purr_view_more[k];\n}\n\n"
               // What views read of a world: its heap, and what it owns
@@ -314,34 +323,79 @@ static void gen_shard_views(gen *g)
               "    purr_view_drawing = k;\n"
               "    purr_shard_use(w, w ? purr_shard_owns_world : NULL, w ? purr_shard_moves_world : NULL);\n"
               "    purr_text_use(w ? (purr_heaps *)(uintptr_t)&w->heap : NULL, &local->heap);\n");
-    if (confirmed) {
+    if (confirmed_heap) {
         sb_put(o, "    const purr_world *verified = v->verified;\n"
                   "    purr_text_use_verified(verified ? &verified->heap : w ? &w->heap : NULL);\n");
     }
     sb_put(o, "}\n\n"
+              // Of the kind views read: as shown, or as confirmed
+              "PURR_SHARD_FN const purr_world *purr_view_at(const int32_t k, const bool sure)\n{\n"
+              "    const purr_view_worlds *v = purr_view_of(k);\n"
+              "    return sure && v->verified ? v->verified : v->current;\n}\n\n"
+              "PURR_SHARD_FN bool purr_view_own(const void *w, const purr_location at)\n{\n"
+              "    return !purr_has_purr_ghost_at(w, at);\n}\n\n"
+              "PURR_SHARD_FN int purr_view_two_order(const void *a, const void *b)\n{\n"
+              "    return purr_entity_compare(((const purr_view_two *)a)->entity, ((const purr_view_two *)b)->entity);\n}\n\n"
+              "// Once the worlds a frame draws are known\n"
+              "PURR_SHARD_FN void purr_view_find_twos(const bool sure)\n{\n"
+              "    purr_view_two_count[sure] = 0u;\n"
+              "    if (!purr_view_more_count) return;\n"
+              "    const purr_entities *tables[PURR_SESSION_VIEWS + 1u];\n    const void *worlds[PURR_SESSION_VIEWS + 1u];\n"
+              "    int32_t at[PURR_SESSION_VIEWS + 1u];\n    uint32_t count = 0u;\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *w = purr_view_at(k, sure);\n        if (!w) continue;\n"
+              "        tables[count] = &w->entities;\n        worlds[count] = w;\n        at[count++] = k;\n    }\n"
+              "    const uint64_t mark = purr_scratch_mark();\n    purr_entity *found;\n"
+              "    const uint32_t n = purr_entities_owned_twice(tables, worlds, count, purr_view_own, &found);\n"
+              "    if (n > purr_view_two_room[sure]) {\n"
+              "        purr_view_two_room[sure] = n * 2u;\n"
+              "        purr_view_twos[sure] = realloc(purr_view_twos[sure], purr_view_two_room[sure] * sizeof(purr_view_two));\n"
+              "        if (!purr_view_twos[sure]) purr_out_of_memory();\n    }\n"
+              "    for (uint32_t i = 0; i < n; i++) {\n"
+              "        int32_t by = PURR_VIEW_NONE;\n        uint32_t latest = 0u;\n"
+              "        for (uint32_t k = 0; k < count; k++) {\n"
+              "            if (!purr_entity_alive(tables[k], found[i]) || purr_has_purr_ghost(worlds[k], found[i])) continue;\n"
+              "            const uint32_t tick = (uint32_t)purr_view_at(at[k], true)->Time.tick; // (The match's clock, which the shards share)\n"
+              "            if (by != PURR_VIEW_NONE && (int32_t)(tick - latest) <= 0) continue;\n"
+              "            by = at[k];\n            latest = tick;\n        }\n"
+              "        purr_view_twos[sure][i] = (purr_view_two){found[i], by};\n    }\n"
+              "    if (n > 1u) qsort(purr_view_twos[sure], n, sizeof(purr_view_two), purr_view_two_order);\n"
+              "    purr_view_two_count[sure] = n;\n    purr_scratch_reset(mark);\n}\n\n"
+              "PURR_SHARD_FN void purr_view_begin(void)\n{\n    purr_view_find_twos(false);\n");
+    if (confirmed) sb_put(o, "    purr_view_find_twos(true);\n");
+    sb_put(o, "}\n\n"
+              "PURR_SHARD_FN int32_t purr_view_two_by(const purr_entity e, const bool sure)\n{\n"
+              "    for (uint32_t from = 0u, to = purr_view_two_count[sure]; from < to;) {\n"
+              "        const uint32_t i = from + (to - from) / 2u;\n"
+              "        const int order = purr_entity_compare(purr_view_twos[sure][i].entity, e);\n"
+              "        if (!order) return purr_view_twos[sure][i].by;\n"
+              "        if (order < 0) from = i + 1u;\n        else to = i;\n    }\n"
+              "    return PURR_VIEW_NONE;\n}\n\n"
+              "// Which world drawn draws an entity: the one that owns it, or the first with a copy. PURR_VIEW_NONE where none has it\n"
+              "PURR_SHARD_FN int32_t purr_view_by(const purr_entity e, const bool sure)\n{\n"
+              "    const int32_t two = purr_view_two_by(e, sure);\n    if (two != PURR_VIEW_NONE) return two;\n"
+              "    int32_t copy = PURR_VIEW_NONE;\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *w = purr_view_at(k, sure);\n"
+              "        if (!w || !purr_entity_alive(&w->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(w, e)) return k;\n"
+              "        if (copy == PURR_VIEW_NONE) copy = k;\n    }\n"
+              "    return copy;\n}\n\n"
+              "// Whether another world than the one drawn now, which `w` is of (or of its confirmed ones), draws an entity `w` has\n"
               "PURR_HELPER bool purr_view_hides(const purr_world *w, const purr_entity e)\n{\n"
-              "    if (!purr_view_more_count || !purr_has_purr_ghost(w, e)) return false;\n"
-              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) { // A world drawn that owns it\n"
-              "        const purr_world *other = purr_view_of(k)->current;\n"
-              "        if (other && other != w && purr_entity_alive(&other->entities, e) && !purr_has_purr_ghost(other, e)) return true;\n"
-              "    }\n"
-              "    for (int32_t k = -1; k < purr_view_drawing; k++) { // ...or the first with a copy\n"
-              "        const purr_world *before = purr_view_of(k)->current;\n"
-              "        if (before && purr_entity_alive(&before->entities, e)) return true;\n    }\n"
-              "    return false;\n}\n\n");
-    // What a view reads of an entity by its handle: the world drawn that owns
-    // it, or the one the view runs on when that has a copy, or the first that has one
+              "    if (!purr_view_more_count) return false;\n"
+              "    const bool sure = w != purr_view_of(purr_view_drawing)->current;\n"
+              "    if (purr_has_purr_ghost(w, e)) return purr_view_by(e, sure) != purr_view_drawing;\n"
+              "    if (!purr_view_two_count[sure]) return false;\n"
+              "    const int32_t two = purr_view_two_by(e, sure);\n"
+              "    return two != PURR_VIEW_NONE && two != purr_view_drawing;\n}\n\n");
+    // What a view reads of an entity by its handle: the world that draws it
     sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_world_of(const purr_world *w, const purr_entity e)\n{\n"
               "    if (!purr_view_more_count || !w) return w;\n"
-              "    const purr_world *copy = NULL;\n"
-              "    if (purr_entity_alive(&w->entities, e)) {\n"
-              "        if (!purr_has_purr_ghost(w, e)) return w;\n        copy = w;\n    }\n"
-              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
-              "        const purr_world *other = purr_view_of(k)->current;\n"
-              "        if (!other || other == w || !purr_entity_alive(&other->entities, e)) continue;\n"
-              "        if (!purr_has_purr_ghost(other, e)) return other;\n"
-              "        if (!copy) copy = other;\n    }\n"
-              "    return copy ? copy : w;\n}\n\n");
+              "    const bool sure = w != purr_view_of(purr_view_drawing)->current;\n"
+              "    if (!purr_view_two_count[sure] && purr_entity_alive(&w->entities, e) && !purr_has_purr_ghost(w, e)) return w;\n"
+              "    const int32_t by = purr_view_by(e, sure);\n"
+              "    return by == PURR_VIEW_NONE ? w : purr_view_at(by, sure);\n}\n\n");
     // Where an entity was a tick ago, for one the world drawn owns and had as a copy then: in the world it came from,
     // which had it itself or has the copy it left there. This one's own copy is as old as the server's last word of it
     sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_before(const purr_world *w, const purr_world *now, const purr_entity e)\n{\n"

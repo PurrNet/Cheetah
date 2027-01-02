@@ -346,6 +346,12 @@ uint64_t purr_entities_slot_page_hash(const purr_entities *t, uint32_t page);
 // of it need be compared. False says nothing: the pages may still hold the same.
 bool purr_entities_page_shared(const purr_entities *a, const purr_entities *b, uint32_t page);
 
+// How many entities more than one of `count` tables own, and those, each once, in `*found` (scratch memory: purr/text.h).
+// `owns` says whether what is at a place of a table is that world's own: `worlds` has each table's, for it alone. It goes
+// through every table's slots, at about 2 ns an entity. To look for each in every other table takes 17.
+uint32_t purr_entities_owned_twice(const purr_entities *const *tables, const void *const *worlds, uint32_t count,
+                                   bool (*owns)(const void *world, purr_location at), purr_entity **found);
+
 // For snapshots: `to` becomes `from`, sharing its pages (see purr/page.h). The hash covers private allocation
 // state and the current-clock spawn registry; map capacity and pointers are excluded.
 void purr_entities_copy(purr_entities *to, const purr_entities *from);

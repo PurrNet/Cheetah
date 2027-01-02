@@ -255,7 +255,6 @@ func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 	_level_text = ""
 	_turns = false
 	_gives = false
-	_parts_hold = false
 	_src_dir = src_dir
 	_node_ids.clear()
 	_ids_taken.clear()
@@ -369,6 +368,7 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 	var of := ident
 	while not of.is_empty():
 		var fields := {}
+		var typed := {}   # what an animation can set, [Export] or not (_typed)
 		var links := {}
 		var empty_slots := []
 		var makes := {}
@@ -380,6 +380,9 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 			if typeof(f) != TYPE_DICTIONARY:
 				continue
 			var name := str(f.get("name", ""))
+			if str(f.get("kind", "")) == "state":
+				var its := _typed(name, name, int(f.get("shape", -1)), shapes, purrs)
+				typed.merge(its, its.has(name))
 			if purrs and int(f.shape) >= 0 and shapes[int(f.shape)].form == "struct":
 				var said := _struct_literal(node, name, int(f.shape), shapes, own)
 				if said != "":
@@ -431,7 +434,7 @@ static func _chain_components(node: Node, ident: Dictionary, by_name: Dictionary
 				lost_nodes.append(f.merged({"is": _class_named(found)} if found != null else {}))
 			else:
 				lost_nodes.append(f)
-		out.push_front({"class": str(of.get("name", "")), "fields": fields, "links": links, "makes": makes, "requires": of.get("requires", []), "of_body": of.get("body", false)})
+		out.push_front({"class": str(of.get("name", "")), "fields": fields, "typed": typed, "links": links, "makes": makes, "requires": of.get("requires", []), "of_body": of.get("body", false)})
 		if not empty_slots.is_empty():
 			out[0]["empty_slots"] = empty_slots
 		if not lost.is_empty():
@@ -580,6 +583,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	_rays_asked = PurrLowerRay.asked_in(game_text)
+	_ticks = _ticks_of(game_text)
 	var moves := PurrLowerCarried.moves(game_text)
 	_gives = moves.gives
 	_navigation.moves = moves
@@ -1035,12 +1039,17 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 		elif sroot is Node3D:
 			sdesc.merge({"body": _build()._body(sroot), "scale": sroot.scale, "position": sroot.position, "rotation": sroot.quaternion}, true)
 		var animator := PurrBuildAnimator.describe(sroot, path)
-		_walker(by_path, by_name).look(animator, _simulated(sroot, by_path, by_name))
-		sdesc["animator_desc"] = PurrBuildAnimator.apart(animator, _animators)
+		_walker(by_path, by_name, shapes).look(animator, _simulated(sroot, by_path, by_name))
 		_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints)
 		_scenes_held(sroot, sdesc.nodes, levels, made, holds)
 		_check_unresolved_links(sp, sdesc.nodes)
 		_from_root(sroot, sdesc)
+		for s: Dictionary in sdesc.body.get("shapes", []) + sdesc.body.get("shapes_off", []):   # what the animations set of them is said of the root's
+			for its: Dictionary in (sdesc.root.body.get("shapes", []) + sdesc.root.body.get("shapes_off", []) if sdesc.root.has("body") else []):
+				if its.has("puts") and its.node == s.get("node", ""):
+					s["puts"] = its.puts
+		PurrLowerCurves.bake(animator, ".", [sdesc.root.merged({"body": sdesc.body}, true)] + sdesc.nodes + sdesc.fixed)
+		sdesc["animator_desc"] = PurrBuildAnimator.apart(animator, _animators)
 		_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 			"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, path)
 		if sdesc.root.has("tilemap"):   # Its body is one its tiles are in
@@ -1199,6 +1208,13 @@ func _place(game_text: String, at: int) -> Dictionary:
 # settings: the project's are the match's only where there is none
 static func _settings_block(game_text: String) -> RegExMatch:
 	return RegEx.create_from_string("(?ms)^settings\\b.*?\\}[ \\t]*$").search(game_text)
+
+
+# How many ticks a second the match has
+static func _ticks_of(game_text: String) -> int:
+	var block := _settings_block(game_text)
+	var said := RegEx.create_from_string("\\btickRate = (\\d+);").search(block.get_string()) if block != null else null
+	return PurrLower.tick_rate() if block == null else said.get_string(1).to_int() if said != null else DEFAULT_TICK_RATE
 
 
 # Warns of what Project Settings has for the match in a game whose settings are in code, where it does nothing
@@ -1552,6 +1568,28 @@ static func _read_chain(root: Node, node: Node, ident: Dictionary, by_path: Dict
 	return chain_comps
 
 
+# Says of each field of a node's that the animations set (PurrLowerCurves) which component has it, and its type there
+func _typed_puts(n: Dictionary, shapes: Array) -> void:
+	for put: Dictionary in n.get("puts", []).filter(func(one: Dictionary) -> bool: return one.kind == "field"):
+		put["is"] = []
+		for holder: Dictionary in [n] + n.components:
+			for cc: Dictionary in holder.chain_comps if holder.path == put.on else []:
+				if cc.typed.has(put.field) and put["is"].is_empty():
+					put["is"] = [cc["class"]] + cc.typed[put.field]
+
+
+# A class's field as its node has it: {the property: [its place in the component, its type, whether that's an enum]}. Of a .purr
+# component's, `purrs`, a struct is a property for each of its fields (`stats__armor`)
+static func _typed(property: String, place: String, shape: int, shapes: Array, purrs: bool) -> Dictionary:
+	var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
+	if not purrs or of.get("form", "") != "struct":
+		return {property: [place, str(of.get("type", "")), of.get("form", "") == "enum"]}
+	var out := {}
+	for f: Dictionary in of.fields:
+		out.merge(_typed(property + "__" + str(f.name), place + "." + str(f.name), int(f.shape), shapes, true))
+	return out
+
+
 # Whether an animator of the match is a node's (PurrBuildAnimator.describe)
 static func _plays(n: Dictionary) -> bool:
 	return n.get("animator_desc", {}).get("purr_name", "") != ""
@@ -1566,8 +1604,9 @@ static func _all_chain_comps(n: Dictionary) -> Array:
 
 
 # PurrBuild's walk of a scene, which asks of a C# class the fields its simulated code has nodes in (the build's facts of it)
-static func _walker(by_path: Dictionary, by_name: Dictionary) -> RefCounted:
+static func _walker(by_path: Dictionary, by_name: Dictionary, shapes: Array) -> RefCounted:
 	var walk: RefCounted = _build().new()
+	walk.ticks = _ticks
 	walk.fields_held = func(node: Node) -> Array:
 		var names := []
 		var seen := {}
@@ -1576,7 +1615,8 @@ static func _walker(by_path: Dictionary, by_name: Dictionary) -> RefCounted:
 			seen[str(of.get("name", ""))] = true
 			for f in of.get("fields", []):
 				if typeof(f) == TYPE_DICTIONARY and str(f.get("kind", "")) == "state":
-					names.append(str(f.get("name", "")))
+					names.append_array(_typed(str(f.get("name", "")), "", int(f.get("shape", -1)), shapes,
+						PurrSchema.node_component("res://" + str(of.get("file", ""))) != "").keys())
 			var base := str(of.get("base", ""))
 			of = by_name.get(base, by_name.get(base.get_slice(".", base.get_slice_count(".") - 1), {})) if base != "" else {}
 		return names
@@ -1629,9 +1669,10 @@ func _settle(nodes: Array, fixed: Array, root: Dictionary, moves: Dictionary, fi
 func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: Array,
 		scene_nodes: Array, fixed_nodes: Array, joint_nodes: Array, quiet := false) -> void:
 	var said := diagnostics.size()
-	var walk := _walker(by_path, by_name)
+	var walk := _walker(by_path, by_name, shapes)
 	var found := []
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
+	walk.bake_curves(root, found)
 	if not root.has_meta(PurrBuild.MADE_BY_CODE):
 		walk._from_root(root, found)
 		for one: Dictionary in _reached:
@@ -1670,6 +1711,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 			var its := _ident_of(child, by_path, by_name)
 			return {"path": c.path, "class": str(its.get("name", "")), "chain_comps": _read_chain(root, child, its, by_path, by_name, shapes, reqs)})
 		n["animator"] = reqs.has("Animator.Animated") or not n.animator_desc.is_empty()
+		_typed_puts(n, shapes)
 		var pedals := PurrLowerVehicle.pedals_problem(n)
 		if pedals == "" and node != null:
 			for child in node.get_children():
@@ -1713,6 +1755,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_fields.clear()
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
+	_curves = PurrLowerCurves.new()
 	_rigid = _rigid_asked(game_text)
 	_belts = game_text.contains("Box3D.Belt>(") or game_text.contains("Box2D.Belt>(")
 	_links = PurrLower.new()
@@ -1875,9 +1918,6 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("")
 	out.append_array(_links.link_handlers())
 	var parted := "\n".join(out).contains("Godot.ScenePart {")
-	if parted:
-		out.append(PurrLower.parts_code(_parts_hold))
-		out.append("")
 	if carried:
 		out.append(PurrLower.follow_body(phys_mode == "2d", _takes))
 		out.append("")
@@ -1942,7 +1982,12 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_fields = {}
 	var lower := PurrLower.new()
 	lower.flat = phys_mode == "2d"
-	var text := PurrLowerLayers.resolve(lower, "\n".join(out) + "\n", _layers_in_code(game_text))
+	var animated := _curves.text("" if phys_mode == "none" else "Box2D" if phys_mode == "2d" else "Box3D")
+	if animated != "":
+		out.append(animated)
+	for put: Dictionary in _curves.unset:
+		_say({"file": PurrLower.main_scene_path(), "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": put.unset, "notes": []})
+	var text := PurrLowerLayers.resolve(lower, "\n".join(out) + "\n", _layers_in_code(game_text + animated))
 	for e in lower.errors:
 		diagnostics.append(e.merged({"severity": "error", "notes": []}))
 	return text
@@ -2040,6 +2085,7 @@ static func _writer() -> PurrLower:
 	lower.navigation = _navigation
 	lower.tiles = _tiles
 	lower.shapes_sized = _shapes_sized
+	lower.curves = _curves
 	lower._body_tags = _rigid
 	lower.belts = _belts
 	lower.turns = _turns
@@ -2195,6 +2241,9 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 		"animator_desc": s.get("animator_desc", {})}, true)
 	var parts: Array = lower._place(root, lower._float2(s.position) if flat else lower._float3(s.position), lower._float(s.angle) if flat else lower._quat(s.rotation))
 	parts.append_array(_values(root))
+	var animated := _curves.component(lower, root, {}, root.path) if PurrLowerCurves.by_itself(root) else ""
+	if animated != "":
+		parts.append(animated)
 	parts.append_array(_navigation.of_made_root(s.path))
 	if root.has("ray"):
 		parts.append(PurrLowerRay.component(lower, root.ray, {}))
@@ -2218,7 +2267,6 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	}), {"node": root, "parts": parts, "walked": _navigation.of_made(s.path) != ""})
 	s["carried"] = lower._carries
 	_takes = _takes or lower.carried
-	_parts_hold = _parts_hold or lower.parts_hold
 	return out
 
 
@@ -2367,9 +2415,10 @@ static func _field_double(v: float) -> String:
 
 static var _resources: PurrBuildResources   # The rows of the game's own Resources, while it is baked
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
-static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
+static var _ticks := 60   # How many ticks a second the match has
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
+static var _curves := PurrLowerCurves.new()   # ...and what its animations set of the match
 static var _belts := false   # ...or reads or sets how fast what is on a body is carried (PurrLowerBelt)
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)
 var _link_types := {}           # What the game's components hold nodes as (_node_field_types)

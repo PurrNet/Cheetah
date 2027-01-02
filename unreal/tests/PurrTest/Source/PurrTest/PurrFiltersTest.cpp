@@ -129,7 +129,7 @@ void CheckFilterGraphs(UPurrMatch* Match, UWorld* World)
 	Under.Then(Parent, Under.Result);
 
 	// A component's, by what the player's camera sees
-	FFilterDrawing Sight(TEXT("BP_Sight"), USimulatedComponent::StaticClass());
+	FFilterDrawing Sight(TEXT("BP_InView"), USimulatedComponent::StaticClass());
 	UEdGraphNode* const Camera = Sight.Call(UPurrInputNodes::StaticClass(), TEXT("MatchGetPlayerCamera"));
 	Sight.Wire(Sight.Entry, TEXT("Player"), Camera, TEXT("Player"));
 	GetDefault<S>()->SplitPin(FDrawing::Pin(Camera, TEXT("ReturnValue"), EGPD_Output));
@@ -143,7 +143,13 @@ void CheckFilterGraphs(UPurrMatch* Match, UWorld* World)
 
 	TArray<AActor*> Placed = { World->SpawnActor<AActor>(Class), World->SpawnActor<AActor>(Under.Compile()), World->SpawnActor<AActor>(Watched.Compile()) };
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("Blueprints with a Should Predict build"));
-	Check(Wrote(TEXT("predict BP_LoneTracker\\w*_ShouldPredict\\(PlayerID Player, .*without BP_TrackerUnder")) && Wrote(TEXT("predict BP_TrackerUnder\\w*_ShouldPredict\\(PlayerID Player")) && Wrote(TEXT("predict BP_Sight\\w*_ShouldPredict\\(PlayerID Player")),
+	FString Text;
+	FFileHelper::LoadFileToString(Text, *(FPaths::ProjectIntermediateDir() / TEXT("PurrSource/game.purr")));
+	for (FRegexMatcher Each(FRegexPattern(TEXT("predict [^\n]*ShouldPredict[^\n]*")), Text); Each.FindNext();)
+	{
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s"), *Each.GetCaptureGroup(0));
+	}
+	Check(Wrote(TEXT("predict BP_LoneTracker\\w*_ShouldPredict\\(PlayerID Player, .*without BP_TrackerUnder")) && Wrote(TEXT("predict BP_TrackerUnder\\w*_ShouldPredict\\(PlayerID Player")) && Wrote(TEXT("predict BP_InView\\w*_ShouldPredict\\(PlayerID Player")),
 		TEXT("and each is asked in the match, a Blueprint's under another in place of that one's"));
 	Match->Stop();
 

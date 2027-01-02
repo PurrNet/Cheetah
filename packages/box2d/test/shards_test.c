@@ -14,13 +14,13 @@ static purr_shards *shards;
 static double now;
 
 typedef struct crates {
-    int owned[26];      // By id: how many shards own it
-    Box2D_Body body[26]; // ...and its Body on the one that does
-    int shard[26];
-    int hits[26];
-    int touched[26];
-    int parted[26];
-    int part[26]; // ...and the id of the collider it touched last
+    int owned[29];      // By id: how many shards own it
+    Box2D_Body body[29]; // ...and its Body on the one that does
+    int shard[29];
+    int hits[29];
+    int touched[29];
+    int parted[29];
+    int part[29]; // ...and the id of the collider it touched last
     int bodies;          // Bodies the shards' Box2D worlds have, by their maps of whose each is
 } crates;
 
@@ -40,7 +40,7 @@ static crates count(void)
             const purr_entity e = purr_entity_in_slot(&w->entities, index);
             if (purr_entity_is_null(e) || !purr_has_Crate(w, e) || purr_has_purr_ghost(w, e)) continue;
             const int id = purr_get_Crate(w, e).id;
-            if (id < 0 || id >= 26) continue;
+            if (id < 0 || id >= 29) continue;
             c.owned[id]++;
             if (purr_has_Box2D_Body(w, e)) c.body[id] = purr_get_Box2D_Body(w, e);
             c.shard[id] = (int)i;
@@ -61,8 +61,11 @@ static void step(const double seconds)
         now += 1.0 / 120.0;
         purr_shards_update(shards, now);
         const crates c = count();
-        for (int id = 0; id < 26; id++) PURR_CHECK(c.owned[id] <= 1); // Never two shards' at once
-        PURR_CHECK(c.bodies <= 21); // ...and never a body for a crate on two shards' worlds
+        for (int id = 0; id < 29; id++) PURR_CHECK(c.owned[id] <= 1); // Never two shards' at once
+        PURR_CHECK(c.bodies <= 23); // ...and never a body for a crate on two shards' worlds
+        for (int id = 26; id < 28; id++) { // The two that spin go as they were told, whichever shard has them, from the first
+            if (c.body[id].id != 0) PURR_CHECK(c.body[id].velocity.x == 6.0f && c.body[id].velocity.y == 0.0f);
+        }
     }
 }
 
@@ -83,7 +86,7 @@ PURR_TEST(box2d_bodies_cross_shards_and_keep_their_speed)
     // Four seconds on: from x = -12 at 6 m/s, across the border at x = 0 to about 12
     step(3.5);
     c = count();
-    PURR_CHECK(c.bodies == 21); // One body for each crate, on the shard that owns it
+    PURR_CHECK(c.bodies == 23); // One body for each crate, on the shard that owns it
     for (int id = 0; id < 4; id++) {
         PURR_CHECK(c.owned[id] == 1 && c.shard[id] == 2);
         PURR_CHECK(c.body[id].id != 0);
@@ -122,6 +125,8 @@ PURR_TEST(box2d_bodies_cross_shards_and_keep_their_speed)
     PURR_CHECK(c.part[20] == 19);
     // The crates that fell onto the copies of a belt and of a part that is one: each goes with it
     PURR_CHECK(c.shard[22] == 2 && c.shard[25] == 2 && fabsf(c.body[22].velocity.x - 1.0f) < 0.05f && fabsf(c.body[25].velocity.x - 1.0f) < 0.05f);
+    // The two that spin crossed, with the part
+    PURR_CHECK(c.shard[26] == 2 && c.shard[27] == 2 && c.shard[28] == 2 && c.body[26].id != 0 && c.body[27].id != 0);
     purr_shards_destroy(shards);
     shards = NULL;
 }

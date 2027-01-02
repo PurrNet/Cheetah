@@ -29,3 +29,19 @@ data Animator.Controller K_fighter
     curvesKeep = true,
 }
 
+data Animator.Controller K_swinger
+{
+    layers = [Animator.Layer { hash = 1619415391 }],
+    layerNames = ["Base"],
+    machines = [Animator.Machine { defaultState = 0 }],
+    states = [Animator.State { motion = 0, hash = 1561758614, pathHash = 495276147 }],
+    stateNames = ["Jab"],
+    statePaths = ["Base.Jab"],
+    stateTags = [""],
+    motions = [Animator.MotionNode { clip = Animator.Clip.C_jab }],
+    lookSets = 0,
+    clipCurves = [Animator.ClipCurve { hash = -1243661146, mixes = Animator.Mixes.Half }, Animator.ClipCurve { hash = 1633893057 }],
+    curveSets = 1,
+    deterministic = true,
+}
+

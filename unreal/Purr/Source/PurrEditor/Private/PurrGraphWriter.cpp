@@ -788,7 +788,8 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 		else if (const UK2Node_VariableSet* Sets = Cast<UK2Node_VariableSet>(Node))
 		{
 			const FString Set = Variable(Node);
-			Put(Node, Set + TEXT(" = ") + In(Node, Sets->GetVarName()) + TEXT(";"));
+			const bool bHears = Set.EndsWith(TEXT("->GetGenerateOverlapEvents()")); // A component's, which has a function that sets it
+			Put(Node, bHears ? On(Node) + TEXT("SetGenerateOverlapEvents(") + In(Node, Sets->GetVarName()) + TEXT(");") : Set + TEXT(" = ") + In(Node, Sets->GetVarName()) + TEXT(";"));
 		}
 		else if (const UK2Node_VariableSetRef* SetsBy = Cast<UK2Node_VariableSetRef>(Node))
 		{

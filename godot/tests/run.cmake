@@ -95,11 +95,12 @@ function(godot what limit)
         message(FATAL_ERROR "${what}: this rig must build and play without errors or warnings")
     endif()
     # Godot 4.5 can crash on Windows once it has ended, unloading scripts that name each other's types (docs/pages/testing.md):
-    # let be where the test said it passed (`ok: ...`, or `37 of 37 ... as they should be`) and Godot then said it still held scripts
+    # let be where the test said it passed: `ok: ...`, and Godot then that it still held scripts, or `37 of 37 ... as they should be`,
+    # a test's last words, which Godot at times crashes right after
     set(passed OFF)
     if("${out}${err}" MATCHES "\nok: .*resources still in use at exit")
         set(passed ON)
-    elseif("${out}${err}" MATCHES "\n([0-9]+) of ([0-9]+) [^\n]*as they should be[\r\n].*resources still in use at exit" AND CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    elseif("${out}${err}" MATCHES "\n([0-9]+) of ([0-9]+) [^\n]*as they should be[\r\n]" AND CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
         set(passed ON)
     endif()
     if(code STREQUAL "Access violation" AND passed AND "${out}${err}" MATCHES "Godot Engine v4\\.5\\.")
@@ -543,9 +544,9 @@ if(MODE MATCHES "^spawner(_csharp)?$")
 endif()
 
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
-# plain nodes that fields are set to (tests/pointed), of nodes under moved, turned and scaled plain ones (tests/under), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), of nodes turned by their angles (tests/angles), of scenes that another build numbers otherwise (tests/numbers), of objects of C#'s classes (tests/objects), or of TileMapLayers it changes (tests/tiles), as this copy's main scene, its 3D scene or its 2D one; the same scenes
+# plain nodes that fields are set to (tests/pointed), of nodes under moved, turned and scaled plain ones (tests/under), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), of nodes turned by their angles (tests/angles), of scenes that another build numbers otherwise (tests/numbers), of objects of C#'s classes (tests/objects), of TileMapLayers it changes (tests/tiles), or of what animations set (tests/strikes), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found|paths|resources)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found|paths|resources|strikes)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
@@ -612,6 +613,12 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
                 set(walked Number)
             elseif(rigs STREQUAL "resources")
                 set(walked Weapon Shop Kin Damage Title Upgrades Next Shot Icon Heat Edge)
+            elseif(rigs STREQUAL "strikes")
+                set(walked Striker)
+                foreach(field Power Combo Blocking Stance Aim Spot Tint Anger Reach)   # (as the animations' tracks name them)
+                    string(TOLOWER "${field}" name)
+                    string(REGEX REPLACE "(NodePath\\(\"[A-Za-z.]+:)${name}([:\"])" "\\1${field}\\2" scene "${scene}")
+                endforeach()
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
                     Counter Hero Above Mover Saved Dozer Door Ball Trap Itself Eye Watch Guard Sleeper Pooled From To Keep Ferry Pier Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them
@@ -1315,7 +1322,7 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found|paths|resources)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found|paths|resources|strikes)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()

@@ -55,6 +55,7 @@ var physics := false
 var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
+var curves := PurrLowerCurves.new()   # what the match's animations set of it beside bones
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 var belts := false          # Whether code sets how fast what is on a body is carried (PurrLowerBelt)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
@@ -242,7 +243,6 @@ var _signals := {}
 var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
-var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
 var moves := PurrLowerCarried.moves("")   # what the game's own code moves (PurrLowerCarried.moves)
 var typed := {}   # the types of the nodes it moves or frees, by the words the Purr names each by (PurrLowerWho)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
@@ -802,6 +802,14 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	var animated := curves.text(box() if physics else "")
+	if animated != "":
+		_emit(animated, "", 0)
+	if curves.monitors:
+		_helpers_used["Layers"] = true
+		layers_of_others = true
+	for put: Dictionary in curves.unset:
+		_warn({"file": _scene_file(), "line": 0, "col": 0, "code": "PGD0092", "message": put.unset})
 	var late: Array = _scene_index.keys().slice(made.size())
 	if not late.is_empty():
 		_keeping = angles.settled(self, before + made + late.map(_nodes_made))
@@ -822,8 +830,6 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		_emit(follow_body(flat, carried), "", 0)
 	if carried:
 		_emit(PurrLowerCarried.glue(flat, _carries, _parted), "", 0)
-	if _parted:
-		_emit(parts_code(parts_hold), "", 0)
 	if _helpers_used.has("Animate2D"):
 		_emit(animate_2d(), "", 0)
 	if _helpers_used.has("Animate3D"):
@@ -5598,30 +5604,6 @@ system Godot_FollowBody(Box%s.Body body, mut Transform transform%s)
 ## Godot.ScenePart.node: which of its scene's parts it is, and the scene's number times this
 const PART_SCENE := 65536
 
-## What stands under the root of a scene code makes goes with it (Godot.ScenePart: packages/godot/scenes.purr). `hold`:
-## whether others go with one that isn't the root, which takes them along (PurrLower.parts_hold)
-static func parts_code(hold: bool) -> String:
-	var out := """// A scene's root destroyed: what goes with it does (a body is placed in the world, under no parent)
-event(Destroyed) Godot_PartsGo(with GodotScene, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	if hold:
-		out += """
-
-event(Destroyed) Godot_HeldGo(with Godot.SceneHolds, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
-    }
-}"""
-	return out.replace("\r", "")
-
-
 ## A 3D body's Godot settings (PurrBuild._body) as Box3D.Body's fields, [name, value] each, its type first: those it has
 ## from the start, in GDScript's games and in C#'s (PurrBuildCSharp)
 static func body_settings_3d(body: Dictionary) -> Array:
@@ -5795,7 +5777,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			continue   # _shapes_held said it
 		var f := PackedStringArray()
 		# A capsule as short as it's wide is a circle, but where code can make it longer
-		var kind: String = "Capsule" if shapes_sized and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
+		var kind: String = "Capsule" if PurrLowerShape.sizes_of(self, s) and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
 		if kind != s.kind:
 			s.merge({"a": s.offset, "b": s.offset})
 		match kind:
@@ -6601,6 +6583,9 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if _animator_classes.has(root) or not anim_desc.is_empty():
 		parts.append(_animated(root, anim_desc))
 	var comps := []
+	var animated := curves.component(self, info, {}, info.path) if PurrLowerCurves.by_itself(info) else ""
+	if animated != "":
+		parts.append(animated)
 	parts.append_array(_component_values(info, comps, {"part_node": -1}))
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
@@ -6650,7 +6635,7 @@ func _prefab(i: int, info: Dictionary) -> PackedStringArray:
 		"values": func(n: Dictionary) -> Array: return _own_values(n) + _component_values(n, scene_comps, {"part_node": shown.size()}),
 		"node_of": func(n: Dictionary) -> String:
 			if _still(n):
-				return part.call(-1)   # not shown; it goes with the root (Godot_PartsGo)
+				return part.call(-1)   # not shown; it goes with the root (Godot.TakesParts)
 			at[n.path] = shown.size()
 			shown.append(_scaled({"path": n.path, "class": PurrLowerObstacle.shown_as(navigation, n), "parent": at.get(PurrLowerCarried.up(n), -1)}, n))
 			return part.call(shown.size() - 1),

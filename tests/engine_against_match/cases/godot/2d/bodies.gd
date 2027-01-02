@@ -135,6 +135,23 @@ func _pushes() -> void:
 			watch(one, "place turn")
 	scenario("made_lopsided_and_pushed", 1.5, "A script makes a scene whose body has its shape off its middle, and that pushes itself at a point two ticks later.")
 	watch(script(add(Node2D.new(), "Rafter"), "rafter"), "at turned")
+	for how: Array in [["as_made", "nothing else"], ["shape_off", "one is disabled for a while"], ["shape_moved", "one is elsewhere for a while"], ["larger", "one is a larger one for a while"],
+			["woken", "it's off for a while"], ["hinged", "it's on a pin"]]:
+		scenario("lopsided_%s" % how[0], 1.2, "A body of two boxes, whose weight isn't about its middle, goes and turns: %s." % how[1])
+		var lopsided := _rigid("Body", box(BOX), Vector2.ZERO, {"gravity_scale": 0.0, "mass": 2.0}, 30.0)
+		hold(lopsided, box(BOX), Vector2(100, 0))
+		hold(lopsided, box(Vector2(150, 50)), Vector2(-50, 0)).disabled = true
+		# (What is off goes off a tick later in the match: so slowly that a tick of it is little)
+		var slowly := 0.3 if how[0] == "woken" else 1.0
+		script(lopsided, "lopsided", {"push": Vector2(50, 100) * slowly, "turn": 3.0 * slowly, "how": ["as_made", "shape_off", "shape_moved", "larger"].find(how[0])})
+		watch(lopsided, "place turn goes turns")
+		if how[0] == "woken":
+			script(add(Node2D.new(), "Waker"), "waker", {"body": lopsided})
+		if how[0] == "hinged":
+			var post := body(StaticBody2D.new(), "Post", box(Vector2(10, 10)), Vector2(0, -400))
+			var pin := add(PinJoint2D.new(), "Pin") as PinJoint2D
+			pin.node_a = pin.get_path_to(post)
+			pin.node_b = pin.get_path_to(lopsided)
 	scenario("spin_on_itself", 1.5, "A script sets its body's angular velocity after half a second.")
 	watch(script(_rigid("Body", box(BOX), Vector2.ZERO, {"gravity_scale": 0.0}), "crate", {"how": "spin", "spin": 3.0, "at": 30}), "place turn")
 	scenario("turn_on_itself", 1.5, "A script sets its body's rotation after half a second.")
@@ -179,7 +196,8 @@ func _together() -> void:
 		watch(_rigid("Box%d" % i, box(BOX), Vector2(0, -25 - 50 * i)), "place turn")
 	scenario("pushed_by_a_door", 2.0, "A door that goes along pushes a crate over the floor.", {"place": {"within": 8.0, "ticks": 2}})
 	ground()
-	script(body(AnimatableBody2D.new(), "Door", box(Vector2(30, 100)), Vector2(-100, -52)), "mover", {"way": Vector2(100, 0)})
+	# (Godot now and then flings the crate away with a door down to its foot, by what else there is)
+	script(body(AnimatableBody2D.new(), "Door", box(Vector2(30, 60)), Vector2(-100, -40)), "mover", {"way": Vector2(100, 0)})
 	watch(_rigid("Crate", box(BOX), Vector2(0, -25)), "place turn")
 	scenario("rides_a_platform", 2.0, "A crate lies on a platform that goes along at 60 px/s.", {"place": {"within": 10.0, "ticks": 2}})
 	script(body(AnimatableBody2D.new(), "Platform", box(Vector2(300, 30)), Vector2(0, 15)), "mover", {"way": Vector2(60, 0)})

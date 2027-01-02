@@ -39,7 +39,12 @@ event(EarlySpawned) Setup(with Main, mut Bag bag)
     Part first = Part { };
     bag.parts.Add(first);
     bag.lead = first;
-    Spawn(Spot { });
+}
+
+[Tick]
+system Put(Time time)
+{
+    if (time.tick == 1) Spawn(Spot { }); // (Not in Setup: that runs before a shard's world is another than the first's)
 }
 
 [Tick]

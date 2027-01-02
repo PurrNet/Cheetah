@@ -416,6 +416,7 @@ static bool retyped;
 // ...and whether ConfigureBodies and Weigh had anything to tell Box3D in this tick (controls.inc)
 static bool settings_moved, weights_moved;
 static bool no_copies(void); // changed.inc
+static uint8_t wanted(const body *b, b3BodyType type); // controls.inc
 static void body_table_seen(const purr_rows *rows); // parts.inc
 static void parts_start(void);
 
@@ -1376,7 +1377,7 @@ static bool sync_body(body *b)
         }
         if (b->type != b->step_type) {
             // One let go of goes on as fast as it was sent, which Box3D has of it now, and turns from then on about
-            // where its weight is, whose speed is what's kept
+            // where its weight is: as fast as that went, as it was its place's speed while it was kinematic
             if (goes_as_sent) b3Body_SetLinearVelocity(id, vec(b->velocity));
             if (turns_as_sent) b3Body_SetAngularVelocity(id, vec(b->angular_velocity));
             // Box3D centers one that's kinematic on where it is. It says where its weight was (LocalCenterOf), as Unity's
@@ -1386,7 +1387,15 @@ static bool sync_body(body *b)
                 b->center_of_mass = b3IsValidVec3(center) ? float3(center) : (purr_float3){0, 0, 0};
             }
             b3Body_SetType(id, (b3BodyType)b->type);
-            if (goes_as_sent) b->velocity = float3(b3Body_GetLinearVelocity(id));
+            if (goes_as_sent) {
+                b3Vec3 goes = b3Body_GetLinearVelocity(id);
+                if (b->step_type == b3_kinematicBody && b->type == b3_dynamicBody) {
+                    const b3Vec3 center = wanted(b, b3_dynamicBody) & WEIGHED_CENTER ? vec(b->center_of_mass) : b3Body_GetLocalCenter(id);
+                    goes = b3Add(goes, b3Cross(b3Body_GetAngularVelocity(id), b3RotateVector(b3Body_GetRotation(id), center)));
+                    b3Body_SetLinearVelocity(id, goes);
+                }
+                b->velocity = float3(goes);
+            }
             if (turns_as_sent) b->angular_velocity = float3(b3Body_GetAngularVelocity(id));
             b->weighed &= (uint8_t)~SENT;
             retyped = true;

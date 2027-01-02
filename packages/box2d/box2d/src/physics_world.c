@@ -141,6 +141,9 @@ static void b2DestroyWorkerContexts( b2World* world )
 	b2Array_Destroy( world->sensorTaskContexts );
 }
 
+// Purr: whether a body of each world keeps its velocity where its center of mass moves (b2World_KeepSpeeds)
+static bool b2_keepingSpeeds[B2_MAX_WORLDS];
+
 b2WorldId b2CreateWorld( const b2WorldDef* def )
 {
 	_Static_assert( B2_MAX_WORLDS < UINT16_MAX, "B2_MAX_WORLDS limit exceeded" );
@@ -182,6 +185,7 @@ b2WorldId b2CreateWorld( const b2WorldDef* def )
 	world->worldId = (uint16_t)worldId;
 	world->generation = generation;
 	world->inUse = true;
+	b2_keepingSpeeds[worldId] = false;
 
 	world->stack = b2CreateStack( 2048 );
 	b2CreateBroadPhase( &world->broadPhase, &def->capacity );
@@ -908,6 +912,16 @@ void b2World_DampFirst( b2WorldId worldId )
 		return;
 	}
 	b2_dampingFirst[world->worldId] = true;
+}
+
+void b2World_KeepSpeeds( b2WorldId worldId, bool keep )
+{
+	b2_keepingSpeeds[b2GetWorldFromId( worldId )->worldId] = keep;
+}
+
+bool b2KeepsSpeeds( const b2World* world )
+{
+	return b2_keepingSpeeds[world->worldId];
 }
 
 // Purr: how fast bodies may spin in each world's next step, where it's said (b2World_LimitSpin)

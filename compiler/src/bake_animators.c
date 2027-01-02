@@ -366,7 +366,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault unityStates " \
-                        "groups tellsClips lookSets mixesLooks curves curveSets blendClocks stacked forward rigPosition rigRotation rigScale"
+                        "groups tellsClips lookSets mixesLooks curves curveSets curveNames curveNodes curveRoots deterministic blendClocks stacked tellsShares forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events curves"
 
 // ---------------------------------------------------------------------------
@@ -481,13 +481,18 @@ bake_controller *bake_controller_read(baker *b, const graph_json *is, const bool
     for (int i = 0; curves && i < curves->count; i++) {
         const graph_json *one = curves->items[i];
         bake_known(b, one, "a controller's curve", "name set mixes");
-        const bake_curve curve = {bake_text(b, one, "name", ""), place_of(one, "set", -1), bake_text(b, one, "mixes", "Evenly")};
-        static const char *const mixes[] = {"Evenly", "Whole", "Any", "Half", "Most"}; // Animator.Mixes's
+        const bake_curve curve = {bake_text(b, one, "name", ""), place_of(one, "set", sets && sets->count ? -1 : 0), bake_text(b, one, "mixes", "Evenly")};
+        static const char *const mixes[] = {"Evenly", "Whole", "Any", "Half", "Most", "Angle", "Keys"}; // Animator.Mixes's
         int how = COUNT(mixes) - 1;
         while (how >= 0 && !str_eq_c(curve.mixes, mixes[how])) how--;
-        if (how < 0) bake_fault(b, one, "'mixes' must be one of: Evenly Whole Any Half Most");
+        if (how < 0) bake_fault(b, one, "'mixes' must be one of: Evenly Whole Any Half Most Angle Keys");
         if (curve.set < 0) bake_fault(b, one, "'set' must be a number from 0");
         vec_push(c->curves, curve);
+    }
+    const graph_json *names = bake_list(b, is, "curveNames");
+    for (int i = 0; names && i < names->count; i++) {
+        if (names->items[i]->kind == GJ_STRING) vec_push(c->curve_names, names->items[i]->text);
+        else bake_fault(b, names->items[i], "'curveNames' must be names");
     }
     c->tells = bake_flag(b, is, "tellsClips", false);
     c->mixes = bake_flag(b, is, "mixesLooks", false);
@@ -512,7 +517,7 @@ bake_clip *bake_clip_read(baker *b, const graph_json *is)
     if (!clip->name.len) bake_fault(b, is, "a clip must have a 'name', its row's");
     const graph_json *events = bake_list(b, is, "events");
     for (int i = 0; events && i < events->count; i++) {
-        bake_known(b, events->items[i], "a clip's event", "time function float int string least follows");
+        bake_known(b, events->items[i], "a clip's event", "time function float int string least follows lastsUntil ends lasting");
         vec_push(clip->functions, bake_text(b, events->items[i], "function", ""));
     }
     const graph_json *curves = bake_list(b, is, "curves");
@@ -859,6 +864,53 @@ static void write_look(const bake_look *look, const int from, rows *into)
     row_end(t);
 }
 
+// How the curves of its layers' clips go together, where code asks for one
+static void write_curve_nodes(baker *b, const bake_controller *c, sb *out)
+{
+    static const char *const mixed[] = {"Under", "Layer", "Blend", "Adds", "Override", "DoNotOverride", "ByWeight", "Normalized", "Greatest", "Least", "Base"}; // Animator.Mixed's
+    const graph_json *nodes = bake_list(b, c->is, "curveNodes"), *roots = bake_list(b, c->is, "curveRoots");
+    rows all = {0}, others = {0};
+    for (int i = 0; nodes && i < nodes->count; i++) {
+        const graph_json *one = nodes->items[i];
+        bake_known(b, one, "a curve's node", "mixed layer first count only weight weighs fades off");
+        const str how = bake_text(b, one, "mixed", "Under");
+        int is = COUNT(mixed) - 1;
+        while (is > 0 && !str_eq_c(how, mixed[is])) is--;
+        const int layer = place_of(one, "layer", -1), first = place_of(one, "first", 0), count = place_of(one, "count", 0), only = place_of(one, "only", 0), weighs = place_of(one, "weighs", -1), fades = place_of(one, "fades", -1), off = place_of(one, "off", 0);
+        if ((is == 1 && (layer < 0 || layer >= c->counts[BAKE_LAYERS])) || weighs >= c->counts[BAKE_LAYERS] || fades >= c->counts[BAKE_LAYERS] || off < 0 || off >= c->counts[BAKE_STATES])
+            bake_fault(b, one, "'layer', 'weighs' and 'fades' must be the places of 'layers', and 'off' of 'states'");
+        if (is > 1 && (count < 1 || first <= i || first + count > nodes->count)) // So that none is in itself
+            bake_fault(b, one, "'first' and 'count' must be the places of nodes after this one");
+        if (only && (only < 0 || only >= count)) bake_fault(b, one, "'only' must be one of its 'count'");
+        sb *t = row(&all, "Animator.CurveNode");
+        if (is) sb_printf(t, " mixed = Animator.Mixed.%s", mixed[is]);
+        int_field(t, "layer", layer, -1);
+        int_field(t, "first", first, 0);
+        int_field(t, "count", count, 0);
+        int_field(t, "only", only, 0);
+        const double weight = bake_number(b, one, "weight", 1);
+        if (weight != 1) {
+            field_name(t, "weight");
+            bake_put_float(t, weight);
+        }
+        int_field(t, "weighs", weighs, -1);
+        int_field(t, "fades", fades, -1);
+        int_field(t, "off", off, 0);
+        row_end(t);
+    }
+    for (int i = 0; roots && i < roots->count; i++) {
+        bake_known(b, roots->items[i], "a curve's root", "name node");
+        const int node = place_of(roots->items[i], "node", 0);
+        if (!nodes || node < 0 || node >= nodes->count) bake_fault(b, roots->items[i], "'node' must be one of 'curveNodes'");
+        sb *t = row(&others, "Animator.CurveRoot");
+        int_field(t, "hash", bake_name_hash(bake_text(b, roots->items[i], "name", ""), c->folds), 0);
+        int_field(t, "node", node, 0);
+        row_end(t);
+    }
+    put_list(out, "curveNodes", &all);
+    put_list(out, "curveRoots", &others);
+}
+
 void bake_controller_write(baker *b, const bake_controller *c)
 {
     controller_rows r = {.own_motions = -1};
@@ -989,9 +1041,15 @@ void bake_controller_write(baker *b, const bake_controller *c)
             row_end(t);
         }
         put_list(out, "clipCurves", &curves);
-        if (c->curves.count) sb_printf(out, "    curveSets = %d,\n%s", curve_sets(c), bake_controller_keeps(c) ? "    curvesKeep = true,\n" : "");
+        if (c->curves.count) {
+            sb_printf(out, "    curveSets = %d,\n", curve_sets(c));
+            if (!c->curve_looks.count) sb_printf(out, "%s", bake_flag(b, is, "deterministic", false) ? "    deterministic = true,\n" : "");
+            else if (bake_controller_keeps(c)) sb_put(out, "    curvesKeep = true,\n");
+        }
     }
+    write_curve_nodes(b, c, out);
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
+    if (bake_flag(b, is, "tellsShares", false)) sb_put(out, "    tellsShares = true,\n");
     put_vector(b, is, "forward", "float3", 3, out);
     const bool placed = put_vector(b, is, "rigPosition", "float3", 3, out);
     const bool turned = put_vector(b, is, "rigRotation", "quaternion", 4, out);
@@ -1069,6 +1127,15 @@ void bake_clip_write(baker *b, const bake_clip *clip, const bool folds)
                 field_name(t, "follows");
                 sb_put(t, "true");
             }
+            if (graph_json_get(one, "lastsUntil")) {
+                field_name(t, "lastsUntil");
+                bake_put_float(t, bake_number(b, one, "lastsUntil", 0));
+                if (bake_flag(b, one, "ends", false)) {
+                    field_name(t, "ends");
+                    sb_put(t, "true");
+                }
+                int_field(t, "lasting", place_of(one, "lasting", 0), 0);
+            }
             row_end(t);
             vec_push(functions, function);
             vec_push(texts, bake_text(b, one, "string", ""));
@@ -1082,7 +1149,7 @@ void bake_clip_write(baker *b, const bake_clip *clip, const bool folds)
         for (int i = 0; i < clip->curves.count; i++) {
             const bake_clip_curve *one = &clip->curves.items[i];
             sb *t = row(&curves, "Animator.Curve");
-            int_field(t, "hash", bake_name_hash(one->name, false), 0);
+            int_field(t, "hash", bake_name_hash(one->name, folds), 0);
             int_field(t, "firstKey", all.count, 0);
             int_field(t, "keys", one->keys.count, 0);
             row_end(t);
@@ -1314,6 +1381,18 @@ bool bake_controller_lacks(const diag_host host, const bake_controller *c, const
         if (words->add_layer[0]) sb_printf(fix, ", or %s", words->add_layer);
         return true;
     }
+    if (str_eq_c(use->kind, "curve")) {
+        for (int k = 0; k < c->curve_names.count; k++) {
+            if (bake_name_is(c->curve_names.items[k], use->name, c->folds)) return false;
+        }
+        sb_printf(problem, "uses the curve \"" STR_FMT "\", which none of its animations has", STR_ARG(use->name));
+        if (c->curve_names.count) {
+            sb_put(problem, ". They have ");
+            put_said(problem, c->curve_names.items, c->curve_names.count, NULL);
+        }
+        sb_put(fix, c->curve_names.count ? "Use one of those, or add it to an animation" : "Add it to one");
+        return true;
+    }
     if (str_eq_c(use->kind, "bone")) {
         // One whose last name is the one asked is offered
         const str *like = NULL;
@@ -1386,7 +1465,13 @@ static void check_use(animators *a, const graph_json *is)
     const bake_use use = {bake_text(b, is, "kind", ""), bake_text(b, is, "name", ""), bake_text(b, is, "type", ""), place_of(is, "layer", -1)};
     const str of = bake_text(b, is, "class", "");
     const bool own = !bake_text(b, is, "on", "").len; // (else another object's animator)
-    for (int i = 0; own && of.len && i < a->players.count; i++) {
+    // (a curve is 0 where no animation has it, so one that another of the class's controllers has is fine)
+    bool had = false;
+    for (int i = 0; str_eq_c(use.kind, "curve") && own && i < a->players.count; i++) {
+        sb problem = {0}, fix = {0};
+        had |= plays_as(&a->players.items[i], of) && !bake_controller_lacks(b->host, a->players.items[i].plays, &use, &problem, &fix);
+    }
+    for (int i = 0; own && of.len && !had && i < a->players.count; i++) {
         const player *p = &a->players.items[i];
         if (!plays_as(p, of)) continue;
         bool before = false;

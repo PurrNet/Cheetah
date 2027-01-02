@@ -238,10 +238,14 @@ static func link(lower: RefCounted, nodes: Array, file: String, once := false) -
 	mark(nodes, wanted, file if once else "")
 
 
-## Marks the shapes of the paths in `wanted`: `linked`, those off in the scene brought in among them. Those whose Shape
-## another node has too, in this scene or an instance of one, have it in `shared`: {resource (its number), with (the path of
-## the first of them, where no file's is it)}. `own`: the file of a scene that's there once
+## Marks the shapes of the paths in `wanted`, and those the match's animations set: `linked`, those off in the scene brought in
+## among them. Those whose Shape another node has too, in this scene or an instance of one, have it in `shared`: {resource (its
+## number), with (the path of the first of them, where no file's is it)}. `own`: the file of a scene that's there once
 static func mark(nodes: Array, wanted: Dictionary, own := "") -> void:
+	for n: Dictionary in nodes:
+		for s: Dictionary in n.get("body", {}).get("shapes", []) + n.get("body", {}).get("shapes_off", []):
+			if s.get("puts", []).any(func(put: Dictionary) -> bool: return put.has("index")):
+				wanted[path_of(n, s)] = true
 	for n: Dictionary in nodes:
 		var body: Dictionary = n.get("body", {})
 		if body.is_empty():
@@ -371,13 +375,18 @@ static func moves_by(n: Dictionary, names: Dictionary) -> String:
 	return "Godot.MovesBy { shapes = [%s] }" % ", ".join(by)
 
 
+## Whether a shape may be moved or resized, by the game's code or by an animation
+static func sizes_of(lower: RefCounted, s: Dictionary) -> bool:
+	return lower.shapes_sized or s.get("puts", []).any(PurrLowerCurves.sizes)
+
+
 # What the match has of a shape's node: its `disabled`, and in a game whose code moves or resizes one its place and its
 # Shape's sizes, with what makes its collider of them (Godot.ShapeSize)
 static func _said(lower: RefCounted, n: Dictionary, s: Dictionary, names: Dictionary) -> Array:
 	var its := PackedStringArray()
 	if s.has("off"):
 		its.append("disabled = true")
-	if not lower.shapes_sized or not s.has("sized"):
+	if not sizes_of(lower, s) or not s.has("sized"):
 		return ["Godot.CollisionShape { %s }" % ", ".join(its)]
 	var z: Dictionary = s.sized
 	var flat: bool = n.get("flat", false)

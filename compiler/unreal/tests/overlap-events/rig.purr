@@ -1,0 +1,71 @@
+// What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): a turnstile's eye is two Parts of its body, one that is asked for
+// and one that hears (UnrealTwin), both unheard where it generates no overlap events. 1's does, 2's is turned off as it spawns,
+// and 3's doesn't as it's made, and is woken by who stands on it. Who stands on 1 hides from it for ten ticks
+prefab PurrWheels0
+{
+    ATurnstile { Number = 1, Eye = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1 }; }
+}
+prefab PurrWheels1
+{
+    ATurnstile { Number = 2, bMuted = true, Eye = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1 }; }
+}
+prefab PurrWheels2
+{
+    ADeafTurnstile; ATurnstile { Number = 3, Eye = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 1, Enabled = 1, Overlaps = false }; }
+}
+prefab PurrWheels3
+{
+    ABystander { Box = PurrShape0 };
+    entity PurrShape0 { UPrimitiveComponent { Which = 2 }; }
+}
+
+event(EarlySpawned) Rig(with Main, mut World world)
+{
+    Spawn(PurrWheels0, ASimulatedActor, Transform { localPosition = float3(0, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(200, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts { Which = 0 });
+    Spawn(PurrWheels1, ASimulatedActor, Transform { localPosition = float3(500, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(200, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts { Which = 0 });
+    Entity deaf = Spawn(PurrWheels2, ASimulatedActor, Transform { localPosition = float3(1000, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+        Box3D.Box { size = float3(200, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts { Which = 1 });
+    Visits(world, float3(0, 0, 551), true, default);
+    Visits(world, float3(500, 0, 551), false, default);
+    Visits(world, float3(1000, 0, 551), false, deaf);
+}
+
+void Visits(mut World world, float3 at, bool hides, Entity wakes)
+{
+    Entity one = Spawn(PurrWheels3, ASimulatedActor, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(80, 80, 80), density = 0.001 },
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealShapes, PurrParts { Which = 2 });
+    world.Edit<ABystander>(one, its) { its.bHides = hides; its.Wakes = wakes; }
+}
+
+component PurrParts { int Which; }
+
+event(EarlySpawned) PurrAddParts(PurrParts parts, mut World world)
+{
+    if (parts.Which == 0)
+    {
+        Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 80), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0x4000003F00000000 },
+            UnrealPiece { Which = 1, enabled = 1, mask = 0x3F00000000, density = 0.001 });
+        Entity part1 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 80), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x200000002, mask = 63 },
+            UnrealTwin, UnrealPiece { Which = 1, enabled = 1, mask = 0x3F00000000, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); }
+    }
+    if (parts.Which == 1)
+    {
+        Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 80), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0x4000003F00000000, unheard = true },
+            UnrealPiece { Which = 1, enabled = 1, mask = 0x3F00000000, density = 0.001 });
+        Entity part1 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 80), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x200000002, mask = 63, unheard = true },
+            UnrealTwin, UnrealPiece { Which = 1, enabled = 1, mask = 0x3F00000000, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); }
+    }
+    if (parts.Which == 2)
+    {
+        Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(80, 80, 80), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x2000000020, mask = 0 },
+            UnrealTwin, UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
+    }
+}

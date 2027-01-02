@@ -38,8 +38,7 @@ collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces of
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
 bodies/weighs/by_default: differs: the page says so: no Raise Mass To Power
-bodies/center/spins: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
-collisions/shapes/compound_in_the_air: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
+collisions/shapes/compound_in_the_air: differs: a hammer's spin wanders from the axis it was given, and Unreal's does not
 bodies/center/tips_over: differs: a box whose center of mass is out over its edge tips over more slowly
 bodies/pushed/tumbles: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
 bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
@@ -91,6 +90,7 @@ collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCo
 collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
+collisions/zones/goes_deaf_still: differs: the page says so: events turned on again tell of what is inside in that tick, in Unreal once one of the two moves
 collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
 
 # Constraints

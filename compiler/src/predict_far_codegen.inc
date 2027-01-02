@@ -3276,9 +3276,8 @@ static void gen_far_reads(gen *g)
     sb_put(o, "    free(cache);\n}\n\n");
 }
 
-static void gen_draw_begin(gen *g, bool more, bool packet)
+static void gen_draw_worlds(gen *g, const bool more, const bool packet)
 {
-    if (!far_reads(g)) return;
     sb *o = &g->c;
     if (packet) sb_put(o, "    purr_local *local = (purr_local *)(uintptr_t)l;\n    const purr_world *verified = out->far_world;\n");
     sb_printf(o, "    const uint64_t purr_draw_mark = purr_scratch_mark();\n"
@@ -3297,6 +3296,14 @@ static void gen_draw_begin(gen *g, bool more, bool packet)
                   "        if (draw_more[k]) v->current = draw_more[k];\n    }\n"
                   "    if (purr_view_more_count) purr_view_switch(-1, local);\n", packet ? "true" : "false");
     }
+}
+
+// The worlds a frame or a packet draws, and then which of them draws what two of them own: what's far from the player is
+// there as the confirmed world has it, and so is whose it is
+static void gen_draw_begin(gen *g, const bool more, const bool packet)
+{
+    if (far_reads(g)) gen_draw_worlds(g, more, packet);
+    if (sharded(g)) sb_put(&g->c, "    purr_view_begin();\n");
 }
 
 static void gen_draw_end(gen *g, bool more)

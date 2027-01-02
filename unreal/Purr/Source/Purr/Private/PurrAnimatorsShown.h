@@ -21,9 +21,18 @@ namespace Purr
 			FString Path;
 			bool bLoop = false;
 		};
+		struct FMixed // How the curves of its poses go together: a layer's, or those of Count nodes from First on, each over the ones before by its weight (Animator.CurveNode)
+		{
+			FString Kind;
+			int32 Layer = INDEX_NONE, First = 0, Count = 0;
+			float Weight = 1;
+			int32 Weighs = INDEX_NONE, Fades = INDEX_NONE;
+			TMap<FName, int32> Only; // Curves that are one of those nodes' alone, by their Linked Bones
+		};
 		TMap<int32, FClip> Clips;              // Each sequence, once as it loops and once as it doesn't
 		TMap<int32, FString> States;           // ...and each state's name
 		TMap<FString, TArray<FSlot>> Slots;    // An Animation Blueprint's
+		TMap<FString, TArray<FMixed>> Curves;  // ...and of one that puts poses together
 	};
 
 	/** What an animator plays, as the match's view Animator.Shown left it for this machine (packages/animator/animator.purr). */
@@ -47,7 +56,7 @@ namespace Purr
 		struct FClip
 		{
 			int32 Hash = 0, Layer = 0;
-			float Weight = 0, Time = 0;
+			float Weight = 0, Time = 0, Share = 0; // Of its layer, as if that one alone showed
 		};
 		TSharedPtr<const FAnimatorNames> Names;
 		uint32 Controller = 0;       // Whose the names below are: what plays it is, by its number
@@ -59,6 +68,7 @@ namespace Purr
 		FVector3f Moved = FVector3f::ZeroVector;
 		FQuat4f Turned = FQuat4f::Identity;
 		TArray<float> Values, Weights;
+		TMap<int32, float> Fades;    // The weight between two ticks of each layer that a variable fades, where it shows
 		TArray<FState> States;       // A layer each, then a layer each of those they go to
 		TArray<FTransition> Transitions;
 		TArray<FTransform> Pose;     // Each bone on its parent. The first is the mesh on its Actor
@@ -91,6 +101,6 @@ private:
 	uint32 Type = PURR_UNREAL_NONE, Local = PURR_UNREAL_NONE; // Animator.Animated, and what this machine has of it
 	uint32 SpeedAt = 0, RootMotionAt = 0, MovedAt = 0, TurnedAt = 0, ControllerAt = 0, ControllerSize = 0, UnseenAt = 0;
 	FList Values, Weights, Pose, States, Transitions, Parameters, Layers, Bones, Keys, Clips;
-	uint32 PoseAt[3] = {}, StateAt[8] = {}, TransitionAt[3] = {}, KeyAt[3] = {}, ClipAt[4] = {};
+	uint32 PoseAt[3] = {}, StateAt[8] = {}, TransitionAt[3] = {}, KeyAt[3] = {}, ClipAt[5] = {};
 	TSharedPtr<Purr::FAnimatorNames> Names;
 };

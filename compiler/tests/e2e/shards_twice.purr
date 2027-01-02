@@ -1,0 +1,66 @@
+// Two of the worlds a frame draws own one thing: it went from one shard to the other, and this machine has heard that from
+// one of the two servers only. One world draws it, and everything a view asks of it says what that one has
+settings
+{
+    shards = true;
+    reach = 8;
+#if RANGE
+    predictionRange = 200; // Views then look at each row for whether it's far
+#endif
+}
+
+component Ball
+{
+    [Position] float2 position;
+}
+
+local singleton Seen
+{
+    int drawn; // By a view that runs for each, and where
+    float x;
+    int of;
+    int sure; // ...of the confirmed ones
+    float sureX;
+    int rows; // By a query
+    float rowX;
+    Entity who; // By its handle
+    bool there;
+    float got;
+    int owner;
+}
+
+scene Main;
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Ball { position = float2(1, 0) });
+}
+
+view Each(Ball ball, mut Seen seen)
+{
+    seen.drawn += 1;
+    seen.x = ball.position.x;
+    seen.of = Shards.Of(this);
+}
+
+view Sure(verified Ball ball, mut Seen seen)
+{
+    seen.sure += 1;
+    seen.sureX = ball.position.x;
+}
+
+view Rows(query (Ball ball) balls, mut Seen seen)
+{
+    foreach (var row in balls)
+    {
+        seen.rows += 1;
+        seen.rowX = row.ball.position.x;
+    }
+}
+
+view Ask(World world, mut Seen seen)
+{
+    seen.there = world.Exists(seen.who);
+    seen.got = world.Get<Ball>(seen.who).position.x;
+    seen.owner = Shards.Of(seen.who);
+}

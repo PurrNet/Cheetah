@@ -26,6 +26,7 @@ public:
 
 private:
 	using FClause = FPurrAnimGraph::FClause;
+	using FMixed = FPurrAnimGraph::FMixed;
 	using FClauses = TArray<FClause>; // Any of them. None is never, and an empty one always
 
 	// What a graph has where the match takes a number: a variable, how far a state has played, or the number
@@ -111,12 +112,13 @@ private:
 	// PurrAnimGraph.cpp: poses
 	const UAnimGraphNode_Base* Peel(const UEdGraphPin* Pose, bool bSays, bool* bCached = nullptr); // What makes it, past the nodes the match has no part in
 	const UEdGraphPin* InputOf(const UAnimGraphNode_Base* Node, const TCHAR* Name) const;
-	void Stack(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below);
-	void Blend(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below, const TArray<float>& Mask, const FAlpha& Weight, bool bOnMesh, const UEdGraphNode* At);
-	void Add(const UAnimGraphNode_Base* Differences, FPurrAnimGraph::EBlending Blending, const UAnimGraphNode_Base* By);
+	FMixed Stack(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below);
+	void Blend(const UEdGraphPin* Pose, const UAnimGraphNode_Base* Below, const TArray<float>& Mask, const FAlpha& Weight, bool bOnMesh, const UEdGraphNode* At, FMixed& Over);
+	void Add(const UAnimGraphNode_Base* Differences, FPurrAnimGraph::EBlending Blending, const UAnimGraphNode_Base* By, FMixed& Over);
+	void Join(FMixed& Over, FMixed Its, int32 First, const TArray<float>& Mask, const FAlpha& Weight) const;
 	void Weigh(int32 First, const TArray<float>& Mask, const FAlpha& Weight, const UEdGraphNode* At);
 	bool IsBlankSomewhere(int32 Machine) const; // Whether a state of it shows what's under its layer
-	void Source(const UAnimGraphNode_Base* Node, const UAnimGraphNode_Base* Below);
+	FMixed Source(const UAnimGraphNode_Base* Node, const UAnimGraphNode_Base* Below);
 	const UEdGraphPin* PoseUnder(const UAnimGraphNode_Base* Machine, const UAnimGraphNode_Base* Below); // That its states show, or put differences on
 	int32 AddLayer(const FString& Name);
 	void AddBase(); // The reference pose, where nothing is under what goes over it
