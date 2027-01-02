@@ -3954,6 +3954,18 @@ foreach(mode range owned shards spawn)
     target_compile_definitions(${draw} PRIVATE DRAW_${mode})
     add_test(NAME ${draw} COMMAND ${draw})
 endforeach()
+foreach(mode IN ITEMS UNDER FLAT FILTERED) # What says what it's part of, with and without a hierarchy, and under a filter
+    set(parts purrc_e2e_predict_parts_${mode})
+    set(defines ${mode})
+    if(mode STREQUAL "FILTERED")
+        list(APPEND defines UNDER)
+    endif()
+    purr_add_game(${parts} SOURCES e2e/predict_parts.purr NAME game DEFINES ${defines}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_parts_test.c)
+    target_include_directories(${parts} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${parts} PRIVATE ${defines})
+    add_test(NAME ${parts} COMMAND ${parts})
+endforeach()
 foreach(mode IN ITEMS RANGE OWNED)
     set(plan purrc_e2e_predict_plan_${mode})
     purr_add_game(${plan} SOURCES e2e/predict_plan.purr NAME game DEFINES ${mode}
