@@ -11,6 +11,7 @@
 #include <signal.h>
 #endif
 
+#undef NDEBUG // Whether a row fits is only looked at with assertions, which a release of these tests has none of
 #include "purr/rows.h"
 
 typedef struct place {
@@ -66,6 +67,8 @@ int main(const int argc, char **argv)
     else if (strcmp(call, "mut") == 0) purr_rows_floats_mut(&rows, 0, offsetof(place, y));
     else if (strcmp(call, "set") == 0) purr_rows_set(&rows, 0, 1, &p);
     else if (strcmp(call, "row") == 0) purr_rows_get(&rows, 1, 4, &p);
+    else if (strcmp(call, "get_fits") == 0) purr_rows_get(&rows, 0, 1, &p.y);
+    else if (strcmp(call, "set_fits") == 0) purr_rows_set(&rows, 1, 1, &p.y);
     else if (strcmp(call, "same") == 0) {
         uint64_t content = 0, version = 0;
         purr_rows_same(&rows, 0, offsetof(place, y), 8, &content, &version);

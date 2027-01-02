@@ -83,7 +83,11 @@ typedef struct body {
     purr_float3 center_of_mass;
     float step_sleep_time;
     float spin_limit; // Only in a game that has one (box3d.purr), for b3t_limit_spins: nothing's there in any other
+    float rest[4]; // Room for what else only some games' has after that (earlyCenter), as purr_rows_get copies a whole row
 } body;
+
+// What every game's Body has: notes and keys are of this much, as `rest` holds nothing in most
+#define BODY_BYTES offsetof(body, rest)
 
 typedef struct box {
     purr_float3 size;
@@ -198,7 +202,7 @@ typedef struct physics {
     purr_map copied_parts; // ...and the parts whose shapes are on one
 } physics;
 
-_Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
+_Static_assert(BODY_BYTES == 200 && sizeof(body) == 216 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
                    && sizeof(strike) == 48 && sizeof(found) == 48 && sizeof(physics) == 480 && offsetof(physics, moved) == 88
                    && offsetof(physics, shard_moves) == 376 && offsetof(physics, copies) == 384,
                "box3d.purr's types changed: these are theirs");
@@ -255,13 +259,13 @@ enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
 // by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
 enum { SENT = 4 };
 // ...and that what its shapes weigh is in it before its first step, for the code that asks then (box3d.purr, WeighEarly):
-// in its step speeds, which are nothing until a step was taken
+// in its step spin, which is nothing until a step was taken
 enum { WEIGHED_EARLY = 8 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
                    && offsetof(body, center_of_mass) == WEIGHT + 8 && offsetof(body, step_sleep_time) == WEIGHT + WEIGHT_BYTES
-                   && offsetof(body, spin_limit) == WEIGHT + 24 && sizeof(body) == WEIGHT + 28 && WEIGHT % 4 == 0,
+                   && offsetof(body, spin_limit) == WEIGHT + 24 && BODY_BYTES == WEIGHT + 28 && WEIGHT % 4 == 0,
                "a Body's mass, and what Box3D has of it, aren't where Weigh looks for them any more");
 
 // A step with fewer bodies awake than this runs on its own thread: sharing it
@@ -973,9 +977,9 @@ void b3t_gone(const int64_t *bodies, const int32_t count, const bool per_body)
 int64_t b3t_copy(const int64_t id, const body *b)
 {
     world *w = active;
-    body mended;
+    body mended = {0};
     if (!numbers_good(b)) { // What its own shard's Enter refuses, and says, in the same tick
-        mended = *b;
+        memcpy(&mended, b, BODY_BYTES); // No more: `b` is the game's own Body, which ends there in most
         mend_numbers(&mended, NULL);
         b = &mended;
     }
@@ -997,7 +1001,7 @@ int64_t b3t_copy(const int64_t id, const body *b)
         const b3BodyId made = b3CreateBody(w->id, &def);
         const int64_t copy = handle(made.index1, made.generation);
         note('c', &copy, sizeof copy);
-        note('c', b, sizeof *b);
+        note('c', b, BODY_BYTES);
         return copy;
     }
     const b3BodyId at = body_of(w, id);
@@ -1013,7 +1017,7 @@ int64_t b3t_copy(const int64_t id, const body *b)
         if (memcmp(&spin, &spun, sizeof spin) != 0) b3Body_SetAngularVelocity(at, spun);
     }
     note('m', &id, sizeof id);
-    note('m', b, sizeof *b);
+    note('m', b, BODY_BYTES);
     return id;
 }
 
@@ -1319,7 +1323,7 @@ static bool sync_body(body *b)
     if (b->step_sleep_time < 0) b->step_sleep_time = 0; // First attachment starts its sleep clock
     if (b->weighed & WEIGHED_EARLY) {
         b->weighed &= (uint8_t)~WEIGHED_EARLY;
-        b->step_velocity = b->step_angular_velocity = (purr_float3){0, 0, 0};
+        b->step_angular_velocity = (purr_float3){0, 0, 0};
     }
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each
@@ -1472,7 +1476,7 @@ static bool sync_body(body *b)
         did |= 32u;
     }
     if (did) {
-        note('b', &was, sizeof was);
+        note('b', &was, BODY_BYTES);
         note('d', &did, sizeof did);
     }
     return did & 1u;
@@ -1665,7 +1669,7 @@ void b3t_enter(purr_rows *rows, physics *p)
     if (purr_rows_asked(rows)) {
         let_go_near(rows);
         touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
-        const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
+        const uint64_t key = content_key(rows, 'E', 0, 0, BODY_BYTES);
         if (kept_has(key)) return;
         const body_fields f = fields_of(rows);
         uint8_t wrote[AT_ONCE];
