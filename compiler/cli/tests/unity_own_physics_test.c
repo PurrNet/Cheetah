@@ -14,6 +14,7 @@
 #include "sys.h"
 #include "purr_test.h"
 #include "unity_assets.h"
+#include "unity_doll.h"
 #include "unity_layer_matrix.h"
 #include "unity_settings_unread.h"
 #include "unity_twins.h"
@@ -795,6 +796,44 @@ PURR_TEST(unity_own_physics_joints_the_code_measures_and_connects)
     free(root);
 }
 
+// A prefab's joints to its own root (unity_doll.h): in its own text, which code spawns, the root is `this.root`, as it has no
+// name there; in a scene that has the prefab it is the object's name. All four joints are in both, and so where the code
+// connects joints elsewhere, each with a body of its own
+PURR_TEST(unity_own_physics_joints_to_their_prefabs_root)
+{
+    char *root = scratch("doll");
+    static const unity_doll doll = {PURR_RIGIDBODY_YAML, PURR_HINGE_JOINT_YAML, PURR_FIXED_JOINT_YAML, "m_ConnectedBody"};
+    put(root, "Assets/Doll.prefab", doll_prefab(&doll));
+    put(root, "Assets/Doll.prefab.meta", DOLL_META);
+    put(root, "Assets/Shelf.unity", doll_scene);
+    put(root, "Assets/Shelf.unity.meta", DOLL_SCENE_META);
+    char *assets = path_join(root, "Assets");
+    for (int reconnected = 0; reconnected < 2; reconnected++) {
+        if (reconnected) {
+            put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [], "
+                                                                         "\"shapes\": [], \"enums\": [], \"jointsReconnected\": true}\n");
+        }
+        unity_sources s;
+        static char said[8192];
+        PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+        PURR_CHECK(lacks(said, "Joint"));
+        const char *prefab = text_of(&s, "Assets/Doll.prefab"), *scene = text_of(&s, "Assets/Shelf.unity");
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = Head, b = this.root, anchorA = float3(0, 1, 0) };\n"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = this.root, b = Torso, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = Torso, b = Torso.Arm, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(prefab, "Box3D.Joint { a = this.root, b = Torso.Arm, anchorA = float3(0, -2, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll.Head, b = Doll, anchorA = float3(0, 1, 0) };\n"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll, b = Doll.Torso, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll.Torso, b = Doll.Torso.Arm, anchorA = float3(0, -1, 0)"));
+        PURR_CHECK(has(scene, "Box3D.Joint { a = Doll, b = Doll.Torso.Arm, anchorA = float3(0, -2, 0)"));
+        PURR_CHECK(times(prefab, "Box3D.Joint {") == 4 && times(scene, "Box3D.Joint {") == 4);
+        PURR_CHECK(!reconnected || (each_joint_has_a_body(prefab) && each_joint_has_a_body(scene)));
+        unity_sources_free(&s);
+    }
+    free(assets);
+    free(root);
+}
+
 // A prefab of one object with the simulated class Kicker, whose C# reads GetComponent<Rigidbody>() (its facts need a
 // Box3D.Body, Lowerer.Unity.Physics.cs), and `more`: Unity's documents of its other components, 103 on
 static void kicker_prefab(const char *root, const char *name, const char *guid, const char *components, const char *more)
@@ -835,6 +874,42 @@ PURR_TEST(unity_own_physics_a_character_controllers_material)
     const char *skater = text_of(&s, "Assets/Skater.prefab");
     PURR_CHECK(has(skater, "friction = 0.05, bounce = 0.5 }") && has(skater, "    Box3D.Mixing { friction = Box3D.Mix.Minimum };\n"));
     PURR_CHECK(lacks(said, "warning"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// A prefab's copy whose collider's Material or Mesh is set to None has none, not its prefab's
+PURR_TEST(unity_own_physics_a_copys_material_and_mesh_of_none)
+{
+    char *root = scratch("none");
+    put(root, "Assets/Ice.physicMaterial", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicMaterial:\n"
+                                           "  m_Name: Ice\n  dynamicFriction: 0.05\n  staticFriction: 0.05\n  bounciness: 0.5\n"
+                                           "  frictionCombine: 0\n  bounceCombine: 0\n");
+    put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    kicker_prefab(root, "Rock", "7e570000000000000000000000000001", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n",
+                  "--- !u!135 &103\nSphereCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Radius: 0.5\n"
+                  "  m_Material: {fileID: 13400000, guid: 7e570000000000000000000000000009, type: 2}\n"
+                  "--- !u!64 &104\nMeshCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n  m_Convex: 0\n"
+                  "  m_Mesh: {fileID: 4300000, guid: 7e5700000000000000000000000000ee, type: 3}\n");
+#define ROCK "guid: 7e570000000000000000000000000001, type: 3}\n"
+    put(root, "Assets/Level.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &900\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications:\n"
+        "    - target: {fileID: 103, " ROCK "      propertyPath: m_Material\n      value: \n      objectReference: {fileID: 0}\n"
+        "    - target: {fileID: 104, " ROCK "      propertyPath: m_Mesh\n      value: \n      objectReference: {fileID: 0}\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, " ROCK);
+    put(root, "Assets/Level.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000002\n");
+#undef ROCK
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(text_of(&s, "Assets/Rock.prefab"), "Box3D.Sphere { friction = 0.05, bounce = 0.5 };\n"));
+    const char *level = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(level, "Box3D.Sphere;\n") && lacks(level, "friction = 0.05"));
+    PURR_CHECK(times(said, "a MeshCollider whose mesh ") == 1);
+    PURR_CHECK(has(said, "Assets/Rock.prefab: warning: Rock (\"\") has a MeshCollider whose mesh "));
     unity_sources_free(&s);
     free(assets);
     free(root);

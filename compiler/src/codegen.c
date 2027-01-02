@@ -3137,9 +3137,11 @@ static void gen_causal_helpers(gen *g)
     // A client of a match that hides things is told the numbers of the objects it may see, and neighbours' would say how many
     // it isn't told of are between: there each is mixed once more
     const char *const key = objects_keyed(g->prog) ? "purr_causal_mix(by, now)" : "by + now * UINT64_C(0x9E3779B97F4A7C15)";
-    sb_printf(&g->c, "// The number an object is told apart from others by: of what makes it (`by`, which one making alone has), as the clock says `now`\n"
-                     "PURR_HELPER int64_t purr_object_key(const uint64_t by, const uint32_t now)\n{\n"
-                     "    const uint64_t key = %s;\n    return key ? (int64_t)key : 1;\n}\n", key);
+    sb_printf(&g->c, "// The number an object of `st` is told apart from others by: of what makes it (`by`, which one making alone has), and when\n"
+                     "PURR_HELPER int64_t purr_object_key(const uint64_t by, const purr_store *st, const purr_objects_desc *desc)\n{\n"
+                     "    const uint32_t now = purr_objects_clock(st, desc);\n%s"
+                     "    const uint64_t key = %s;\n    return key ? (int64_t)key : 1;\n}\n",
+              g->prog->local_objects ? "    if (now == PURR_STORE_FIXED) return (int64_t)PURR_STORE_FIXED;\n" : "", key);
     sb_put(&g->c,
                   "// ...of one that only this machine has, whose number is told to no one\n"
                   "#define PURR_BY_THIS_MACHINE UINT64_C(1)\n\n");
@@ -29520,8 +29522,8 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
         }
         sb call = {0}, clear_text = {0};
         if (mask_any(h->row_objects)) {
-            sb_printf(&call, "purr_own_objects_%s(purr_w, true); ", decl_cname(h));
-            sb_printf(&clear_text, "%s purr_own_objects_%s(purr_w, false);", row_objects_land(h), decl_cname(h));
+            sb_printf(&call, "purr_own_objects_%s(true); ", decl_cname(h));
+            sb_printf(&clear_text, "%s purr_own_objects_%s(false);", row_objects_land(h), decl_cname(h));
         }
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
         sb_printf(o, "    // " STR_FMT "\n", STR_ARG(h->qualified));
@@ -37489,7 +37491,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (prog->uses_text) {
         sb_printf(o, "    %suint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n", queries ? "" : "const ");
     }
-    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, true);\n", name);
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(true);\n", name);
     if (!sys->per_entity) {
         if (queries && g->row_queries) sb_printf(o, "    %s\n", g->row_queries);
         sb_printf(o, "    %s", call.data);
@@ -37535,7 +37537,7 @@ static void gen_system_run(gen *g, const decl *sys)
                 for (int a = 0; a < prog->archetypes.count; a++) {
                     if (runs_on(g, sys, a)) sb_printf(o, " + purr_rows_cache_work(purr_w->purr_rows_cache, %du, &purr_w->%s)", rows_cache_id(g, sys, a), arch_name(g, a));
                 }
-                if (row_objects) sb_printf(o, ") == 0u) {\n        purr_own_objects_%s(purr_w, false);\n        return;\n    }\n", name);
+                if (row_objects) sb_printf(o, ") == 0u) {\n        purr_own_objects_%s(false);\n        return;\n    }\n", name);
                 else sb_put(o, ") == 0u) return;\n");
             }
             sb_put(o, "    static const uint32_t purr_system_arches[] = {");
@@ -37916,7 +37918,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (queries) sb_put(o, "    purr_scratch_reset(purr_qmark);\n");
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
-    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, false);\n", name);
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(false);\n", name);
     if (object_runs) {
         sb_printf(o, "    if (purr_runs_on) {\n        purr_stores_use(purr_w->purr_stores);\n        purr_stores_run_leave(purr_views, purr_objects_part_%s());\n"
                      "        if (purr_pieces == 1u) purr_runs_end_%s(purr_w);\n    }\n", name, name);
@@ -42065,8 +42067,7 @@ static void gen_world_copy(gen *g)
     if (predicts_near(g) && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_share(&to->purr_rows_cache, from->purr_rows_cache);\n");
     if (filters_on(g)) sb_put(o, "    purr_filtered_share(&to->purr_filtered, NULL); // A client's alone, of the one it asked about\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
-                  prog->shared_structs.count);
+        sb_printf(o, "    purr_stores_copy(to->purr_stores, from->purr_stores, purr_objects_descs, %du);\n", prog->shared_structs.count);
     }
     // The loops' indexes: the copy takes its source's when it next runs (index_codegen.inc)
     if (g->ix_any) sb_put(o, "    purr_index_cache_share(&to->purr_index_cache, from->purr_index_cache);\n");

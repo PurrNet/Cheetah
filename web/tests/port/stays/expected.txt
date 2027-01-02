@@ -28,16 +28,16 @@ Done:
 
 Stays as it is:
   src/pool.ts:1: Pool<T> is made for any type, which a simulated class can't be.
-  src/game.ts:5: Player calls its update, so Weapon stays a plain class.
-  src/game.ts:35: Eye holds a camera, so it stays the page's.
-  src/game.ts:43: Hud shows things or runs the page, by its name.
-  src/game.ts:13: Player keeps it, and it has no tick of its own. Bag stays a plain class.
+  src/game.ts:6: Player calls its update, so Weapon stays a plain class.
+  src/game.ts:37: Eye holds a camera, so it stays the page's.
+  src/game.ts:45: Hud shows things or runs the page, by its name.
+  src/game.ts:14: Player keeps it, and it has no tick of its own. Bag stays a plain class.
 
 Check these:
   src/game.ts:25: These lines run once a tick now. Check their speed.
 
 Left for you (3 things):
-  src/game.ts:27: Tree is a Three.js Object3D. Put its game part in a class that extends Simulated.
+  src/game.ts:29: Tree is a Three.js Object3D. Put its game part in a class that extends Simulated.
   src/main.ts:4: The page can't make a Player. Make it in a @simulate, @on or @command method.
   src/main.ts:6: The match calls Player.update each tick. Take this call out.
 

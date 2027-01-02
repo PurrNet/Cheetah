@@ -32,6 +32,8 @@ export interface Stays {
     readonly why: string;
     /** There is something to do about it, and not only to know. */
     readonly todo: boolean;
+    /** Where, in the scripts as they were. Where the class is, where that isn't said. */
+    readonly at?: ts.Node;
     /** It's a plain class that the match has. */
     readonly isMatchs?: boolean;
 }
@@ -43,6 +45,8 @@ export interface Chosen {
     readonly stays: readonly Stays[];
     /** Those that extend an engine's object and are a thing of the game's: what may be split (split.ts). */
     readonly things: readonly Line[];
+    /** ...and those of them with no tick that nothing of the match's keeps: one is split where its scene pairs it with one that is. */
+    readonly beside: readonly Line[];
     /** Who calls a tick from inside the match's classes. */
     readonly loops: Loops;
 }
@@ -124,7 +128,7 @@ export const keyOf = (one: Made): string => `${one.file.fileName}|${one.name}`;
 
 /** `chosen`: the scripts named and those found in a folder, where one that shows things stays plain. `at`: a file's path in the project. */
 export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: Calls, chosen: ReadonlyMap<string, "named" | "found">, at: (file: string) => string, parted?: Parted): Chosen {
-    const stays: Stays[] = [], ported: Line[] = [], already: Line[] = [], things: Line[] = [], lineOf = new Map<ts.Node, Line>(lines.flatMap(line => line.all.map(one => [one.node, line] as const)));
+    const stays: Stays[] = [], ported: Line[] = [], already: Line[] = [], things: Line[] = [], beside: Line[] = [], lineOf = new Map<ts.Node, Line>(lines.flatMap(line => line.all.map(one => [one.node, line] as const)));
     const isNamed = (line: Line) => line.all.some(one => chosen.get(one.file.fileName) === "named"), isChosen = (line: Line) => line.all.some(one => chosen.has(one.file.fileName));
     const hasTick = (line: Line) => line.ticks.some(m => m.body), isFramed = (line: Line) => hasTick(line) || line.all.some(one => one.node.members.some(m => m.name?.getText() === "preUpdate"));
     const base = new Map(lines.map(line => [line, engineClass(checker, line.top.node)])), isOurs = (line: Line) => !!base.get(line) && isSimulated(base.get(line)!);
@@ -164,16 +168,17 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
         const { top } = line, made = chosen.has(top.file.fileName) ? top : line.all.find(one => chosen.has(one.file.fileName))!, { name } = made, stay = (why: string, todo = false, isMatchs = false) => stays.push({ made, why, todo, isMatchs }), is = engine.get(line);
         if (isOurs(line)) (parted?.done.has(keyOf(top)) ? ported : already).push(line);
         else if (is?.isScreen) stay(`${name} is ${a(is.is)}, so it stays the page's.`);
-        else if (is && (isFramed(line) || isKept(line))) {
+        else if (is && (isFramed(line) || isKept(line) || parted?.whole.has(keyOf(top)))) {
             const shown = hasTick(line) && !isAsked(line) ? page.get(line) : null;
             if (shown) stay(ticking.get(top.file) === 1 ? `${shown} Name its file to make it simulated.` : shown);
             else {
                 things.push(line);
                 const whole = parted?.whole.get(keyOf(top)), one = whole && line.all.find(one => keyOf(one) === keyOf(whole.one));
-                if (whole && one) stays.push({ made: one, why: whole.why, todo: true });
+                if (whole && one) stays.push({ made: one, why: whole.why, todo: true, at: whole.at });
                 else stay(`${name} is ${a(is.is)}. Put its game part in a class that extends Simulated.`, true);
             }
         } else if (!hasTick(line)) {
+            if (is) beside.push(line);
             const held = line.all.flatMap(one => one.node.members.filter(m => ts.isPropertyDeclaration(m) && TICKS.includes(m.name.getText()) && m.initializer && ts.isFunctionLike(m.initializer)).map(m => ({ one, tick: m.name!.getText() })))[0];
             if (held && (isNamed(line) || !pages(checker, line, at))) stay(`${held.one.name}'s ${held.tick} is a field. Write it as a method: ${held.tick}() { ... }.`, true);
             else if (isNamed(line)) stay(`${name} has no update, tick or fixedUpdate, so it stays as it is.`);
@@ -206,7 +211,7 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
             }
         }
     }
-    return { ported, already, stays, things, loops };
+    return { ported, already, stays, things, beside, loops };
 }
 
 /** `type`, and what is in it where it's a list, a Map, a Set or one that may be missing. */

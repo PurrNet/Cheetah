@@ -670,7 +670,7 @@ static void gen_prefab_recorders(gen *g)
         const bool local = site->local_world;
         const int count = p->entities.count;
         const bool active = g->stores_active;
-        g->stores_active = local; // Its objects are this machine's own, made with the stores the code that spawns it has
+        g->stores_active = true; // Its objects are made in the stores of the code that spawns it: this machine's own, or a run's of a system's rows on threads
         sb name = {0}, below = {0};
         prefab_recorder_name(g, &name, s);
         prefab_recorder_name(g, &below, r->rows);

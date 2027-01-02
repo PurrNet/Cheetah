@@ -1734,6 +1734,71 @@ int b2Shapes_LetThroughTogether( const b2ShapeId* shapeIds, int count )
 	return taken;
 }
 
+// Purr: whether the filters of two shapes let them meet, and the world's custom filter, where either asks it
+static bool b2ShapesMayMeet( b2World* world, int shapeIdA, int shapeIdB )
+{
+	b2Shape* shapeA = b2Array_Get( world->shapes, shapeIdA );
+	b2Shape* shapeB = b2Array_Get( world->shapes, shapeIdB );
+	if ( b2ShouldShapesCollide( shapeA->filter, shapeB->filter ) == false )
+	{
+		return false;
+	}
+
+	if ( world->customFilterFcn == NULL || ( shapeA->enableCustomFiltering == false && shapeB->enableCustomFiltering == false ) )
+	{
+		return true;
+	}
+
+	b2ShapeId idA = { shapeIdA + 1, world->worldId, shapeA->generation };
+	b2ShapeId idB = { shapeIdB + 1, world->worldId, shapeB->generation };
+	return world->customFilterFcn( idA, idB, world->customFilterContext );
+}
+
+// Purr: the contact of two shapes that the next step would find (b2FlushCandidatePairs), made ahead of it, for a shape
+// that's in another's place. Where `heldOff` it has the answer that the other's had of the pre-solve callback
+// (b2_simHeldOff), so what a one-way platform lets through goes on through it. None where the step would make none, or
+// where there's one. Not recorded, as b2Shapes_LetThroughTogether isn't.
+bool b2Shapes_MakeContact( b2ShapeId shapeIdA, b2ShapeId shapeIdB, bool heldOff )
+{
+	b2World* world = b2GetWorldLocked( shapeIdA.world0 );
+	if ( world == NULL )
+	{
+		return false;
+	}
+
+	// In the order the step has a pair's shapes in
+	bool inOrder = shapeIdA.index1 < shapeIdB.index1;
+	b2Shape* shapeA = b2GetShape( world, inOrder ? shapeIdA : shapeIdB );
+	b2Shape* shapeB = b2GetShape( world, inOrder ? shapeIdB : shapeIdA );
+	b2Body* bodyA = b2Array_Get( world->bodies, shapeA->bodyId );
+	b2Body* bodyB = b2Array_Get( world->bodies, shapeB->bodyId );
+	if ( bodyA == bodyB || bodyA->setIndex == b2_disabledSet || bodyB->setIndex == b2_disabledSet ||
+		 shapeA->sensorIndex != B2_NULL_INDEX || shapeB->sensorIndex != B2_NULL_INDEX ||
+		 b2CanCollide( shapeA->type, shapeB->type ) == false || b2ShouldBodiesCollide( world, bodyA, bodyB ) == false ||
+		 b2AABB_Overlaps( world->fatAABBs.data[shapeA->id], world->fatAABBs.data[shapeB->id] ) == false ||
+		 b2ShapesMayMeet( world, shapeA->id, shapeB->id ) == false )
+	{
+		return false;
+	}
+
+	uint64_t pairKey = B2_SHAPE_PAIR_KEY( shapeA->id, shapeB->id );
+	if ( b2ContainsKey( &world->broadPhase.pairSet, pairKey ) )
+	{
+		return false;
+	}
+
+	b2CreateContact( world, shapeA, shapeB );
+	if ( heldOff )
+	{
+		// It heads both bodies' lists, and the set it's in is said to have changed
+		b2Contact* contact = b2Array_Get( world->contacts, bodyA->headContactKey >> 1 );
+		b2GetContactSim( world, contact )->simFlags |= b2_simHeldOff;
+	}
+
+	b2ValidateSolverSets( world );
+	return true;
+}
+
 // What b2Shape_Refilter and b2World_RefilterCategories do of a shape whose filter is set
 static void b2RefilterShape( b2World* world, b2Shape* shape, bool destroyProxy )
 {
@@ -1757,17 +1822,7 @@ static void b2RefilterShape( b2World* world, b2Shape* shape, bool destroyProxy )
 			continue;
 		}
 
-		b2Shape* shapeA = b2Array_Get( world->shapes, contact->shapeIdA );
-		b2Shape* shapeB = b2Array_Get( world->shapes, contact->shapeIdB );
-		bool keep = b2ShouldShapesCollide( shapeA->filter, shapeB->filter );
-		if ( keep && ( shapeA->enableCustomFiltering || shapeB->enableCustomFiltering ) && world->customFilterFcn != NULL )
-		{
-			b2ShapeId idA = { shapeA->id + 1, world->worldId, shapeA->generation };
-			b2ShapeId idB = { shapeB->id + 1, world->worldId, shapeB->generation };
-			keep = world->customFilterFcn( idA, idB, world->customFilterContext );
-		}
-
-		if ( keep == false )
+		if ( b2ShapesMayMeet( world, contact->shapeIdA, contact->shapeIdB ) == false )
 		{
 			b2DestroyContact( world, contact, true );
 		}

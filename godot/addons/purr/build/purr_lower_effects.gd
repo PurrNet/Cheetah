@@ -133,11 +133,12 @@ func _reaches(ctx: PurrLowerCtx, e: Dictionary, whose: PurrLowerWhose) -> bool:
 static func _calls(node, wanted: Callable, had := []) -> Array:
 	if node is Array:
 		for part in node:
-			_calls(part, wanted, had)
+			if part is Dictionary or part is Array:
+				_calls(part, wanted, had)
 	elif node is Dictionary:
 		if node.get("k", "") == "call" and wanted.call(node):
 			had.append(node)
-		for key in node:
-			if node[key] is Array or node[key] is Dictionary:
-				_calls(node[key], wanted, had)
+		for part in node.values():
+			if part is Array or part is Dictionary:
+				_calls(part, wanted, had)
 	return had

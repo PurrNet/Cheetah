@@ -54,6 +54,24 @@ char *disk_package_now(const char *path);
 // it names ("line", "lines"), which move with every edit above them and only an error or a warning's text can hold.
 char *disk_read_facts(const char *path, size_t *size);
 
+// A package of the project's in Unity's Package Manager, whose assets Unity names Packages/<name>/...
+typedef struct disk_package {
+    char *name;   // com.studio.props
+    char *folder; // Where its files are
+    bool fetched; // Unity's own copy of it, in Library/PackageCache, whose files never change: another version of the
+                  // package is in another folder
+} disk_package;
+
+// The packages of the project in `project`: those in its Packages folder, those in a folder its manifest.json names,
+// and those Unity fetched. One of each name, the first of these, as Unity takes them; none of purr's own. To free with
+// disk_packages_free. Noted: which there are, and where.
+disk_package *disk_packages(const char *project, int *count);
+void disk_packages_free(disk_package *packages, int count);
+
+// Every file in the folder of a fetched package ending in `extension`, as disk_find has them. Not noted, as they
+// never change.
+void disk_find_fetched(const char *dir, const char *extension, disk_found_fn found, void *user);
+
 // Whether a file under `dir` ending in `extension` has one of `words` (to a NULL). Noted: the answer.
 bool disk_says(const char *dir, const char *extension, const char *const *words);
 

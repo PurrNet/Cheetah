@@ -87,7 +87,7 @@ static void free_kept_source(asset *a)
 }
 
 // The objects of a prefab (or a model) for one instance of it, `depth` files down, with what's wrong with its own
-// simulated classes marked as said there: a prefab is read as an asset of its own too
+// simulated classes marked as said there: a prefab is read as an asset of its own too, but a package's
 static bool expand_source(project *p, asset *source, const int depth, node ***roots, int *root_count)
 {
     if (source->kept && depth + source->kept_below <= DEPTH_MOST) {
@@ -108,7 +108,7 @@ static bool expand_source(project *p, asset *source, const int depth, node ***ro
     p->failed |= failed;
     if (p->deepest < deepest) p->deepest = deepest;
     if (!ok) return false;
-    for (int k = 0; ends_with(source->path, ".prefab") && k < *root_count; k++) {
+    for (int k = 0; !source->packaged && ends_with(source->path, ".prefab") && k < *root_count; k++) {
         node *n = (*roots)[k];
         if (*root_count == 1) said_by_source(n, true);
         else if (in_match(n)) said_by_source(n, emitted_entity(n));

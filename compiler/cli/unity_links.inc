@@ -178,7 +178,7 @@ static void link_part_name(const node *n, const owned *const *all, const int at,
 // The value of a field set to the link `part` of the object `n`, where that isn't the object's entity: false then, and for any other
 static bool put_link(const emitter *e, const node *n, const map_component *part, text *t)
 {
-    if (!part || !link_component(part) || !n || (!n->emitted && n != e->root)) return false;
+    if (!part || !link_component(part) || !n || !entity_here(e, n)) return false;
     const owned **all;
     const int count = link_entity(n) ? links_of(n, &all) : (all = NULL, 0);
     int at = 0;

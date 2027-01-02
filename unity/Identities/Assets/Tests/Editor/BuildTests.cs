@@ -106,10 +106,10 @@ namespace Identities.EditorTests
             Assert.GreaterOrEqual(schema.TypeIndex("Identities.Builder_Pick"), 0, "a command that takes an asset is a command");
         }
 
-        // purr reads the project's physics settings, layers, input axes and list of scenes, which Unity says no import of:
-        // Play would go on with the game made of the old ones, and a player build have the new
+        // purr reads the project's physics settings, layers, input axes, list of scenes and NavMesh areas, which Unity says
+        // no import of: Play would go on with the game made of the old ones, and a player build have the new
         [Test]
-        public void AChangedProjectSettingOwesABuild([Values("DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings")] string name)
+        public void AChangedProjectSettingOwesABuild([Values("DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "NavMeshAreas")] string name)
         {
             Assert.IsTrue(PurrBuild.Now(), string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             Assert.IsFalse(PurrBuild.Stale(), "nothing is owed once a build is made");
@@ -147,6 +147,10 @@ namespace Identities.EditorTests
                 Assert.IsTrue(PurrChanges.Matters(new[] { other, used }, true), "the model a collider of the game has");
                 Assert.IsFalse(PurrChanges.Matters(new[] { other }, true), "a model the game has nothing of");
                 Assert.IsTrue(PurrChanges.Matters(new[] { "Assets/Ice.physicMaterial" }, true), "a physics material");
+                Assert.IsTrue(PurrChanges.Matters(new[] { "Packages/com.studio.props/Ice.physicMaterial" }, true), "a package's");
+                Assert.IsTrue(PurrChanges.Matters(new[] { "Packages/com.studio.props/Crate.prefab" }, false), "a package's prefab");
+                Assert.IsFalse(PurrChanges.Matters(new[] { "Packages/com.studio.props/Demo.unity", "Packages/com.studio.props/Demo.asset" }, false), "a package's own scene or data");
+                Assert.IsFalse(PurrChanges.Matters(new[] { "Packages/dev.purrnet.cheetah.generated/Made.prefab" }, true), "what a build writes");
             }
             finally
             {
@@ -378,8 +382,9 @@ namespace Identities.EditorTests
             heard.Line("{\"event\":\"message\",\"severity\":\"info\",\"text\":\"built the game\",\"shown\":\"purr: built the game\"}");
             heard.Line("{\"event\":\"message\",\"severity\":\"err"); // Cut short
             heard.Line("{\"event\":\"end\",\"result\":1,\"reads\":[{\"file\":\"C:/Shared/Combat\",\"kinds\":\"purr.packages .purr .h\"}," +
-                "{\"file\":\"C:/Shared/Art/\",\"kinds\":\"\"},{\"file\":\"C:/Shared/one.txt\"}]}");
-            Assert.AreEqual(3, heard.Reads.Length);
+                "{\"file\":\"C:/Shared/Art/\",\"kinds\":\"\"},{\"file\":\"C:/Shared/one.txt\"},{\"file\":\"C:/Shared/Props\",\"kinds\":\".prefab .unity .meta\"}]}");
+            Assert.AreEqual(4, heard.Reads.Length);
+            CollectionAssert.AreEqual(new[] { false, false, false, true }, heard.Reads.Select(read => read.Assets), "a folder of Unity's assets is the one whose scenes are read");
             var (folder, all, one) = (heard.Reads[0], heard.Reads[1], heard.Reads[2]);
             Assert.IsTrue(folder.Has("C:/Shared/Combat/deep/Damage.h") && folder.Has("c:/shared/combat/purr.packages"));
             Assert.IsFalse(folder.Has("C:/Shared/Combat/notes.md") || folder.Has("C:/Shared/Combat2/Damage.h") || folder.Has("C:/Shared/Combat"));

@@ -1,7 +1,7 @@
 // Play builds the scenes as the editor shows them: a scene with changes that aren't saved is built from a copy the
-// editor writes of it before the build (Library/Purr/unsaved), which goes once the scene is saved or closed. A prefab's
-// changes in Prefab Mode that aren't saved are said, and played as the prefab is saved, as Unity plays its own
-// instances of it.
+// editor writes of it before the build (Library/Purr/unsaved), which goes once the scene is saved or closed. So are the
+// project's settings. A prefab's changes in Prefab Mode that aren't saved are said, and played as the prefab is saved, as
+// Unity plays its own instances of it.
 
 using System.IO;
 using System.Linq;
@@ -158,6 +158,63 @@ namespace Identities.EditorTests
             finally
             {
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+            Assert.IsTrue(PurrBuild.Now(), "put back, it builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+        }
+
+        // Each of the project's settings that purr reads, with a field changed as Project Settings does and what the file
+        // then has. Unity writes it only as the project is saved
+        [TestCase("DynamicsManager", "m_Gravity.y", -33f, "m_Gravity: {x: 0, y: -33, z: 0}")]
+        [TestCase("Physics2DSettings", "m_Gravity.y", -33f, "m_Gravity: {x: 0, y: -33}")]
+        [TestCase("TagManager", "layers.Array.data[10]", "Ghost", "  - Ghost")]
+        [TestCase("InputManager", "m_Axes.Array.data[0].dead", 33f, "    dead: 33")]
+        [TestCase("EditorBuildSettings", "m_Scenes.Array.data[0].enabled", false, "  - enabled: 0")]
+        [TestCase("NavMeshAreas", "areas.Array.data[3].cost", 33f, "    cost: 33")]
+        public void SettingsWithChangesThatArentSavedAreBuiltAsTheEditorHasThem(string name, string field, object value, string written)
+        {
+            var path = $"ProjectSettings/{name}.asset";
+            var file = Path.Combine(Project, path);
+            var bytes = File.ReadAllBytes(file);
+            var settings = AssetDatabase.LoadAllAssetsAtPath(path)[0];
+            var was = new SerializedObject(settings).FindProperty(field).boxedValue;
+            try
+            {
+                Builds();
+                FileAssert.DoesNotExist(CopyOf(path), "settings with no change have no copy");
+                Set(settings, field, p => p.boxedValue = value);
+                Builds();
+                StringAssert.Contains(written, File.ReadAllText(CopyOf(path)), "the build is of the change");
+                CollectionAssert.AreEqual(bytes, File.ReadAllBytes(file), "...and the file as it was");
+                Assert.IsTrue(EditorUtility.IsDirty(settings), "...with the change still to save");
+                Assert.IsFalse(PurrBuild.Stale(), "nothing is owed once Play's build is made");
+                Set(settings, field, p => p.boxedValue = was);
+                Assert.IsTrue(PurrUnsaved.Write(), "changed again, they're copied again");
+                StringAssert.DoesNotContain(written, File.ReadAllText(CopyOf(path)));
+
+                // With a scene's changes beside them: Unity saves the settings as it copies the scene
+                Set(settings, field, p => p.boxedValue = value);
+                EditorSceneManager.MarkSceneDirty(EditorSceneManager.OpenScene(ArenaScene, OpenSceneMode.Single));
+                Builds();
+                FileAssert.Exists(CopyOf(ArenaScene));
+                StringAssert.Contains(written, File.ReadAllText(PurrUnsaved.FileOf(name)));
+
+                // A player's build has them too, as Unity gives them to the player, and the scenes as they're saved
+                Set(settings, field, p => p.boxedValue = was);
+                Assert.IsTrue(PurrUnsaved.WriteForPlayer());
+                FileAssert.DoesNotExist(CopyOf(ArenaScene));
+                StringAssert.DoesNotContain(written, File.ReadAllText(CopyOf(path)));
+
+                Set(settings, field, p => p.boxedValue = value);
+                AssetDatabase.SaveAssets();
+                StringAssert.Contains(written, File.ReadAllText(file));
+                DirectoryAssert.DoesNotExist(Copies, "saved, they have no copy");
+            }
+            finally
+            {
+                EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                Set(settings, field, p => p.boxedValue = was);
+                File.WriteAllBytes(file, bytes);
+                EditorUtility.ClearDirty(settings);
             }
             Assert.IsTrue(PurrBuild.Now(), "put back, it builds: " + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
         }

@@ -66,13 +66,9 @@ static void animated_read(expansion *x, const yaml_document *d)
     add_id_indexed(x, n, x->file->guid, d->file_id, 4, c);
 }
 
-// A prefab instance's change `m` of one, if `target` is one. What it plays from then on is the instance's file's to say
-static void animated_modified(const id_table *ids, const char *guid, const int64_t target, const yaml_node *m, const char *file)
+// A prefab instance's change `m` of one. What it plays from then on is the instance's file's to say
+static void animated_modified(owned *o, const yaml_node *m, const char *file)
 {
-    node *n = NULL;
-    const ident *its = id_table_find_id(ids, guid, target, 4, 0, &n);
-    if (!its) return;
-    owned *o = &n->owned[owned_slot(n, its->component)];
     const char *path = yaml_text(m, "propertyPath", "");
     const bool plays = strcmp(path, "m_Controller") == 0 || strcmp(path, "m_Animation") == 0 || strncmp(path, "m_Animations.Array.data[", 24) == 0;
     if (plays || strcmp(path, "m_Enabled") == 0 || strcmp(path, "m_ApplyRootMotion") == 0 || strcmp(path, "m_Animations.Array.size") == 0)
@@ -266,6 +262,7 @@ static const animated_file *animated_file_of(project *p, const char *guid)
 {
     load_metas(p, META_ANIMATION);
     asset *a = asset_lookup(p, guid);
+    if (!a) a = packaged_asset(p, guid);
     if (!a || meta_kind_of(p, a->path) != META_ANIMATION) return NULL;
     if (a->animated) return a->animated;
     animated_file *f = a->animated = grab(sizeof *f);
@@ -402,7 +399,7 @@ static bool animated_meets(animated_search *s, const node *n)
 {
     static const physics_kind kinds[] = {PHYSICS_BOX, PHYSICS_SPHERE, PHYSICS_CAPSULE, PHYSICS_MESH, PHYSICS_TERRAIN, PHYSICS_CONTROLLER, PHYSICS_BOX_2D,
                                          PHYSICS_CIRCLE_2D, PHYSICS_CAPSULE_2D, PHYSICS_POLYGON_2D, PHYSICS_EDGE_2D, PHYSICS_TILEMAP_2D, PHYSICS_COMPOSITE_2D};
-    const bool emitted = n->emitted || n == s->e->root, entity = emitted && physics_entity(n);
+    const bool emitted = entity_here(s->e, n), entity = emitted && physics_entity(n);
     const bool walks = entity && hides_controller(n), solid = entity && !physics_switched(n), flat = emitted && physics2d_entity(n) && !physics2d_switched(n);
     for (size_t k = 0; (solid || flat || walks) && k < sizeof kinds / sizeof kinds[0]; k++) {
         const physics_kind kind = kinds[k];

@@ -77,14 +77,15 @@ void unity_sources_free(unity_sources *sources);
 
 // A scene the editor has changes to that it hasn't saved is read from the copy the editor writes of it as it is,
 // before each build it makes (UNITY_UNSAVED_FOLDER, then its path from the project's folder; Editor/PurrUnsaved.cs),
-// in its place; messages still name the scene. The editor deletes the copy once the scene is saved, or closed.
+// in its place; messages still name the scene. The editor deletes the copy once the scene is saved, or closed. So is a
+// file of ProjectSettings.
 #define UNITY_UNSAVED_FOLDER "Library/Purr/unsaved/"
 // ...and the editor's first scene that was never saved, which has no file but this copy: the Purr scene
 // UnityEngine.Scenes.Untitled, whose path in the map is Unity's for it, "".
 #define UNITY_UNTITLED_SCENE "Untitled.unity"
 
-// Changes whenever one of the prefabs, scenes, .asset files or metas under `assets` does, or one comes or goes, or one
-// of the editor's unsaved copies does.
+// Changes whenever one of the prefabs, scenes, .asset files or metas under `assets` or in a package of the project's does,
+// or one comes or goes, or one of the editor's unsaved copies does, or which packages the project has.
 unsigned long long unity_assets_stamp(const char *assets);
 // Says which files those are (say_read), but the ones the editor writes for purr in Library/Purr
 void unity_assets_say_reads(const char *assets);
@@ -107,7 +108,8 @@ void unity_assets_set_dev(bool dev);
 // of the match. One only the project's has is still read as a component: the game has it no more, and compiling the
 // prefab that does says so. NULL, the default, is the project's.
 void unity_assets_set_components(const char *path);
-// Whether a prefab or a scene under `assets`, or an unsaved copy of one, names one of these scripts
+// Whether a prefab or a scene under `assets`, an unsaved copy of one, or a package's prefab that the project uses names one
+// of these scripts
 bool unity_assets_hold(const char *assets, const char (*scripts)[33], int count);
 
 // Where a build keeps what it reads of the project, for the next to take as it is where nothing it was read from has
@@ -243,7 +245,8 @@ void unity_assets_set_meshes(bool required);
 
 // The packages that come with purr the scenes and prefabs in `assets` ask for, by their lines' names in a purr.packages
 // (packages_set_unity_builtins), into `names`, which has room for four: box3d, box2d, animator and chunks, by their
-// components. What the game's C# names, packages_resolve finds itself. How many.
+// components; and a package's prefabs, of those that `assets` uses. What the game's C# names, packages_resolve finds
+// itself. How many.
 int unity_physics_packages(const char *assets, const char **names);
 
 // What the bake does with a component of each of Unity's kinds `names` names, a name a line as Unity's files key its

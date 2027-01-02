@@ -272,7 +272,7 @@ and plays):
 | A `TargetJoint2D` | Nothing pulls the body to its Target. In its place, in a `[Simulate]` method: `rb.AddForce((target - rb.position) * pull - rb.linearVelocity * damping)` |
 | A `RelativeJoint2D` | The two bodies aren't held at their offset. Use a `PurrFixedJoint2D`, whose **Frequency** holds their turn softly |
 | A `SurfaceEffector2D`, `AreaEffector2D`, `BuoyancyEffector2D` or `PointEffector2D` | It does nothing to the bodies it touches. In its place, give the object a class that adds `other.gameObject` to a `List<GameObject>` in `OnTriggerEnter2D` (a surface: `collision.gameObject` in `OnCollisionEnter2D`), removes it in the Exit message, and in a `[Simulate]` method pushes each one's `PurrRigidbody2D` (`var rb = go.GetComponent<PurrRigidbody2D>();` then `rb.AddForce(...)`; a surface sets its `linearVelocity` along it) |
-| A Physics Material 2D that isn't in the project (a package's) | The collider is as one with none |
+| A Physics Material 2D that isn't in the project or its packages | The collider is as one with none |
 | A `BoxCollider2D` with **Auto Tiling** whose **Size** covers only part of its sprite | One box around all the tiles, where Unity has gaps between them. Set its Size to the whole sprite's, or turn Auto Tiling off and set its Size and Offset yourself |
 | A `PolygonCollider2D` with **Auto Tiling** | Its own path alone, not tiled or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole sprite |
 | A `PolygonCollider2D` whose path crosses itself or another | It's cut into convex pieces as far as can be, and some of what it fills may be left out. Make each path one that crosses no path |
@@ -691,6 +691,9 @@ impulse) given in this tick's step, `gravityScale`, `linearDamping`, `angularDam
 `CapsuleCollider` (the middles of its two circles, `a` and `b`, and `radius`), `PolygonCollider` (convex `points`, a
 rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `loop`) and `TilemapCollider`, each with
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
+
+In a class on that entity, `this.position` and `this.rotation` are the body's. Set `this.position` to put the body there. A
+method takes the body as a parameter, and can give it to another: `push(body: Physics2D.Body) { body.velocity = new Vec2(5, 0); }`.
 
 `Physics2D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`, `sleeping` and `maxSpin` set the world, read and written in
 simulated code. A body turns up to 45 degrees a tick unless `Physics2D.maxSpin` says how fast bodies may spin, in radians a

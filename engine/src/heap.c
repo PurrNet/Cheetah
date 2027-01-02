@@ -1224,13 +1224,20 @@ void purr_heap_need_pages(const purr_heap *base, purr_needs *n)
 
 static bool blank(const purr_heap *h);
 
+// It never held anything since it was made or freed, as most runs' heaps of a world: nothing to let go of.
+static bool empty(const purr_heap *h)
+{
+    return !(h->pages | h->dropped_count | h->retired_count | h->later_count | h->held_count) && !h->page && !h->most && !h->pending
+        && !h->assets && !h->assets_retired && !h->origins;
+}
+
 // `to`'s runs' heaps become `from`'s (NULL: none), sharing their pages.
 static void copy_runs(purr_heap *to, const purr_heap *from)
 {
     for (uint32_t run = 1; run < PURR_HEAP_RUNS; run++) {
         const purr_heap *theirs = run_made(from, run);
         purr_heap *ours = run_made(to, run);
-        if (blank(theirs) && !ours) continue;
+        if (blank(theirs) && (!ours || empty(ours))) continue;
         if (!ours) ours = run_of(to, run);
         if (blank(theirs)) purr_heap_free(ours);
         else purr_heap_copy(ours, theirs);

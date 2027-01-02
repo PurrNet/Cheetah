@@ -64,7 +64,15 @@ typedef struct purr_objects_desc {
     uint32_t key;        // 1 + the lane that says which each is, by what made it (8 bytes): alike in a tick that's played again and on
                          // every machine, wherever it is there. In a match that hides things, and where this machine keeps some; or 0
     bool rows;           // Whether some start as their row's own (PURR_STORE_FRESH)
+    uint32_t index;      // Which of a world's stores is the type's
 } purr_objects_desc;
+
+// So many of a world's stores one of them speaks for (purr_store.told): the first for the first 16, the second for the next.
+// For each: whether it has any in `zct`, and whether anything purr_objects_copy takes may be other than 0 in it
+#define PURR_STORES_TOLD 16u
+#define PURR_STORE_TOLD_GONE 1u
+#define PURR_STORE_TOLD_USED 2u
+#define PURR_STORES_EACH UINT64_C(0x0101010101010101) // (One of them, in each of 8)
 
 // An object of the match's that places of this machine's own refer to: how many, and which it is
 typedef struct purr_objects_lent {
@@ -97,7 +105,7 @@ typedef struct purr_store {
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
     uint32_t zct_count;        // How many are in `zct`
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What a key says of when an object was made: the match's clock
+    uint32_t stores_clock;     // The match's clock, in a world's first store for all of them (purr_objects_clock). 0 in the others
     uint32_t zct_room;
     purr_page **pages;         // [chunk * total_cols + col]
     purr_page **none;          // [col] What a chunk no object is in has for pages, beside others; NULL until there's one.
@@ -112,8 +120,6 @@ typedef struct purr_store {
     uint32_t *kept;            // The row's own objects (PURR_STORE_FRESH) that something came to have, for purr_stores_land
     uint32_t kept_count;
     uint32_t kept_room;
-    bool rows;                 // The system that runs makes its objects as its rows' own (purr_stores_rows)
-    bool later;                // ...and they can have some of these, which they don't count: none is freed before the system ends
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
     uint32_t was_room, was_chunks;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
@@ -123,12 +129,15 @@ typedef struct purr_store {
     purr_objects_lent *lent;
     uint32_t lent_count, lent_room;
     uint32_t past;             // ...and the last number given to one the match has no more
-    purr_objects_origin *origins; // In one with an event's objects: what each is a copy of
     uint32_t origin_room;
+    purr_objects_origin *origins; // In one with an event's objects: what each is a copy of
     struct purr_objects_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
     struct purr_store_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
     struct purr_store_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
     bool in_runs;                        // ...while one is in them (purr_stores_runs_begin)
+    uint64_t told[PURR_STORES_TOLD / 8u]; // Of 16 of the world's stores (not of this one): a byte for each (PURR_STORE_TOLD_*),
+                                         // so that looking for some in all of them is looking at few. Systems on
+                                         // several threads change them, each its own types'
 } purr_store;
 
 // Thread-local active world's stores array, for generated own/release/list helpers that don't take `purr_world *`.
@@ -567,14 +576,58 @@ PURR_STORE_COLD void purr_objects_trim_slow(purr_store *st, const purr_objects_d
 PURR_STORE_COLD void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
                                              void (*drop_fields)(void *ctx, uint32_t id), void *ctx);
 
+// What's said of the store for the whole world's (purr_store.told)
+static inline void purr_objects_say(purr_store *st, const purr_objects_desc *desc, const uint32_t what)
+{
+    uint8_t *const of = (uint8_t *)(st - desc->index)[desc->index / PURR_STORES_TOLD].told;
+    __atomic_store_n(&of[desc->index % PURR_STORES_TOLD], (uint8_t)what, __ATOMIC_RELAXED);
+}
+
+// The store has the first in its `zct`, or has none any more: it's said where purr_stores_any_gone looks
+static inline void purr_objects_tell(purr_store *st, const purr_objects_desc *desc, const bool some)
+{
+    purr_objects_say(st, desc, PURR_STORE_TOLD_USED | (some ? PURR_STORE_TOLD_GONE : 0u));
+}
+PURR_STORE_COLD void purr_stores_untold(uint32_t store);
+
+// What a key says of when an object of the store was made: the match's clock
+PURR_STORE_COLD void purr_stores_two_clocks(uint32_t store);
+static inline uint32_t purr_objects_clock(const purr_store *st, const purr_objects_desc *desc)
+{
+#ifdef PURR_HEAP_CHECKS // Builds that check: no other store than the first was given one
+    if (desc->index && st->stores_clock) purr_stores_two_clocks(desc->index);
+#endif
+    return (st - desc->index)->stores_clock;
+}
+
+// Whether any of a world's `count` stores may have an object that goes
+static inline bool purr_stores_any_gone(const purr_store *stores, const uint32_t count)
+{
+#ifdef PURR_HEAP_CHECKS // Builds that check: it's said of each that has one
+    for (uint32_t s = 0; s < count; s++) {
+        if (stores[s].zct_count && !(((const uint8_t *)stores[s / PURR_STORES_TOLD].told)[s % PURR_STORES_TOLD] & PURR_STORE_TOLD_GONE)) purr_stores_untold(s);
+    }
+#endif
+    uint64_t any = 0u;
+    for (uint32_t r = 0; r * PURR_STORES_TOLD < count; r++) {
+        any |= __atomic_load_n(&stores[r].told[0], __ATOMIC_RELAXED) | __atomic_load_n(&stores[r].told[1], __ATOMIC_RELAXED);
+    }
+    return any & PURR_STORES_EACH * PURR_STORE_TOLD_GONE;
+}
+
 // Fast inline ZCT push.
-static inline void purr_objects_zct_push(purr_store *st, const uint32_t slot)
+static inline void purr_objects_zct_put(purr_store *st, const uint32_t slot)
 {
     if (__builtin_expect(st->zct_count < st->zct_room, 1)) {
         st->zct[st->zct_count++] = slot;
         return;
     }
     purr_objects_zct_push_slow(st, slot);
+}
+static inline void purr_objects_zct_push(purr_store *st, const purr_objects_desc *desc, const uint32_t slot)
+{
+    if (!st->zct_count) purr_objects_tell(st, desc, true);
+    purr_objects_zct_put(st, slot);
 }
 
 // Fast inline check whether `id` is currently alive.
@@ -615,9 +668,21 @@ static inline uint8_t *purr_objects_write_at(purr_store *st, const purr_objects_
 
 PURR_STORE_COLD void purr_objects_keep_slow(purr_store *st, uint32_t slot);
 
+// What the system or handler that runs on this thread makes as its rows' own, a bit for each store (purr_objects_desc.index):
+// its objects, and what those can have. They don't count that, so none of it is freed before the system ends. NULL while none
+// does
+extern PURR_THREAD_LOCAL const uint64_t *purr_objects_rows_own, *purr_objects_rows_later;
+extern PURR_THREAD_LOCAL bool purr_objects_rows_kept; // Whether something has any of them by now (purr_store.kept)
+
+static inline bool purr_objects_rows_made(const uint32_t index)
+{
+    return purr_objects_rows_own && (purr_objects_rows_own[index >> 6] >> (index & 63u) & 1u);
+}
+
 // Object `idx`, which was its row's own, is something's from here on.
 static inline void purr_objects_keep(purr_store *st, const uint32_t idx)
 {
+    purr_objects_rows_kept = true;
     if (__builtin_expect(st->kept_count < st->kept_room, 1)) {
         st->kept[st->kept_count++] = idx;
         return;
@@ -630,7 +695,7 @@ static inline void purr_objects_keep(purr_store *st, const uint32_t idx)
 static inline bool purr_objects_fresh(const purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
     const uint32_t idx = id - 1u;
-    if (!st->rows || __builtin_expect(idx >= st->count, 0)) return false;
+    if (!purr_objects_rows_own || __builtin_expect(idx >= st->count, 0)) return false;
     return (((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK] & PURR_STORE_FRESH) != 0u;
 }
 
@@ -674,7 +739,7 @@ static inline void purr_objects_release(purr_store *st, const purr_objects_desc 
     if (desc->rows && *r == PURR_STORE_FRESH) return;
     if (*r == 2u) st->twice--;
     // (One that's its row's own is in `zct` since it was made)
-    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_objects_zct_push(st, idx);
+    if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) purr_objects_zct_push(st, desc, idx);
 }
 
 static inline void purr_objects_free_now(purr_store *st, const purr_objects_desc *desc, const uint32_t idx)
@@ -717,7 +782,7 @@ static inline void purr_objects_release_now(purr_store *st, const purr_objects_d
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
     if (*r == 2u) st->twice--;
     if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) {
-        if (__builtin_expect(st->later, 0)) purr_objects_zct_push(st, idx);
+        if (__builtin_expect(purr_objects_rows_later && (purr_objects_rows_later[desc->index >> 6] >> (desc->index & 63u) & 1u), 0)) purr_objects_zct_push(st, desc, idx);
         else purr_objects_free_now(st, desc, idx);
     }
 }
@@ -790,7 +855,7 @@ static inline uint32_t purr_objects_alloc_raw(purr_store *st, const purr_objects
             const uint32_t slot = (c << PURR_STORE_SHIFT) | (w << 6) | bit;
             if (slot >= st->count) st->count = slot + 1u;
             st->live_count++;
-            if (push_zct) purr_objects_zct_push(st, slot);
+            if (push_zct) purr_objects_zct_push(st, desc, slot);
             return slot + 1u;
         }
     }
@@ -802,7 +867,7 @@ static inline uint32_t purr_objects_alloc(purr_store *st, const purr_objects_des
     return purr_objects_alloc_raw(st, desc, true);
 }
 
-// ...as its row's own, where the system that runs makes them so (purr_store.rows): what's put in its fields stays in the
+// ...as its row's own, where the system that runs makes them so (purr_objects_rows_made): what's put in its fields stays in the
 // scratch area, and counts for nothing.
 static inline uint32_t purr_objects_alloc_row(purr_store *st, const purr_objects_desc *desc)
 {
@@ -856,6 +921,8 @@ static inline uint32_t purr_objects_gather_share(const uint32_t id)
 // World lifecycle operations.
 void purr_objects_free(purr_store *st, const purr_objects_desc *desc);
 void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc);
+// All `count` of a world's, whose clock goes with them. Of most types a game has no object, and never had: it looks at no such store
+void purr_stores_copy(purr_store *to, const purr_store *from, const purr_objects_desc *const *descs, uint32_t count);
 uint64_t purr_objects_hash(uint64_t h, const purr_store *st, const purr_objects_desc *desc);
 void purr_objects_stale(const purr_store *st, const purr_objects_desc *desc, purr_stale_pages *s);
 
@@ -942,18 +1009,22 @@ typedef struct purr_objects_cycle_hooks {
                                         // a type none of which is ever a row's own
 } purr_objects_cycle_hooks;
 
-// A system that makes the objects of the stores `rows` as its rows' own, or is done (`on`): `later` are the stores of what
-// those can have.
-void purr_stores_rows(purr_store *stores, const uint16_t *rows, uint32_t row_count, const uint16_t *later, uint32_t later_count, bool on);
+// A system or a handler that makes objects as its rows' own begins on this thread, or is done (NULL).
+static inline void purr_stores_rows(const uint64_t *rows, const uint64_t *later)
+{
+    purr_objects_rows_own = rows;
+    purr_objects_rows_later = later;
+    purr_scratch_rows = rows != NULL;
+}
 
 // Those its row made and something has by its end are the match's, with what only they have: before the row's scratch
 // memory goes. The rest stays as it is, for purr_stores_reclaim: nothing reads it.
 void purr_stores_land(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *rows, uint32_t count, void *ctx);
 
-// Every object that nothing has any more goes, of the stores `which` has (NULL: the first `count`), with what only those
-// had, which is in them too. A system does it as it ends, for the ones it can have let go of: others can be running on
-// other threads, with their own.
-void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
+// Every object that nothing has any more goes, of the stores `which` has a bit for (NULL: all `count` there are), with what
+// only those had, which is in them too. A system does it as it ends, for the ones it can have let go of: others can be
+// running on other threads, with their own.
+void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint64_t *which, uint32_t count, void *ctx);
 
 // ---- A system's runs on threads
 //
@@ -1009,7 +1080,7 @@ void purr_stores_runs_begin(purr_store *stores, const purr_objects_cycle_hooks *
 void purr_stores_runs_end(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
 // ...and then those of the stores `which` that nothing has any more go, with what only they had (purr_stores_reclaim).
 void purr_stores_runs_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part,
-                              const purr_objects_heaps *heaps, const uint16_t *which, uint32_t count);
+                              const purr_objects_heaps *heaps, const uint64_t *which, uint32_t count);
 // The stores as one of its tasks has them, to use from here on (purr_stores_use), and to let go of at its end.
 purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
 void purr_stores_run_leave(purr_store *views, const purr_objects_part *part);

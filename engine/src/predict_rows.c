@@ -750,6 +750,70 @@ bool purr_predict_same_cols(const purr_table *const a, const purr_table *const b
     return true;
 }
 
+void purr_predict_far_near(const purr_table *const t, const purr_columns *const cols, const uint32_t far_col, purr_far_set *const set)
+{
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col), *const near = memchr(tags, 0, n);
+        for (uint32_t i = near ? (uint32_t)(near - tags) : n; i < n; i++) {
+            if (!tags[i] && !purr_row_gone(&ent[i])) purr_far_set_add(set, ent[i]);
+        }
+    }
+}
+
+uint32_t purr_predict_far_part(const purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                               const uint32_t first, const purr_far_set *const set, const bool both, uint32_t row)
+{
+    while (row < t->count) {
+        const uint32_t c = row >> cols->shift, n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        const uint32_t *const of = purr_table_column(t, cols, c, first + 2u); // Its lineage's low half
+        for (uint32_t i = row & ((1u << cols->shift) - 1u); i < n; i++) {
+            const bool asked = tags[i] ? set->bits[of[i] >> 6 & 1023u] >> (of[i] & 63u) & 1u : both;
+            if (asked && !purr_row_gone(&ent[i])) return (c << cols->shift) + i;
+        }
+        row = (c + 1u) << cols->shift;
+    }
+    return t->count;
+}
+
+// Whether `count` rows from `row` on are the same in both, by their entities and those columns
+static bool same_rows(const purr_table *const a, const purr_table *const b, const purr_columns *const cols, const uint32_t c,
+                      const uint32_t row, const uint32_t count, const uint32_t pres_col, const uint32_t first_col,
+                      const uint32_t lane_count)
+{
+    const size_t base = (size_t)c * cols->count;
+    for (uint32_t k = 0u; k < lane_count + 2u; k++) {
+        const uint32_t col = k == 0u ? 0u : k == 1u ? pres_col : first_col + k - 2u;
+        if (col == UINT32_MAX || a->pages[base + col] == b->pages[base + col]) continue;
+        const uint8_t *const x = purr_table_column(a, cols, c, col), *const y = purr_table_column(b, cols, c, col);
+        const size_t size = cols->sizes[col];
+        if (memcmp(x + row * size, y + row * size, count * size) != 0) return false;
+    }
+    return true;
+}
+
+uint32_t purr_predict_row_changed(const purr_table *const a, const purr_table *const b, const purr_columns *const cols,
+                                  const uint32_t c, const uint32_t from, const uint32_t pres_col,
+                                  const uint32_t first_col, const uint32_t lane_count)
+{
+    const uint32_t n = purr_table_rows(a, cols->shift, c);
+    const uint32_t had = c < b->chunks ? purr_table_rows(b, cols->shift, c) : 0u;
+    const uint32_t both = n < had ? n : had;
+    uint32_t row = from;
+    while (row < both) {
+        const uint32_t run = both - row < 64u ? both - row : 64u; // Most are the same
+        if (!same_rows(a, b, cols, c, row, run, pres_col, first_col, lane_count)) {
+            while (same_rows(a, b, cols, c, row, 1u, pres_col, first_col, lane_count)) row++;
+            return row;
+        }
+        row += run;
+    }
+    return row < n ? row : n;
+}
+
 bool purr_predict_same_list(const purr_heaps *const ha, const purr_list a, const purr_heaps *const hb,
                             const purr_list b, const uint32_t elem_size)
 {

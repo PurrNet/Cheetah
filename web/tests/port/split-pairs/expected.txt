@@ -1,0 +1,267 @@
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,64 +1,141 @@
++import { defineEntity, Physics2D, rotation, simulate, Simulated, Vec2, Vec3, view, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Shown as it flies, and turned by its keys. */
+-export class Ship extends Phaser.Physics.Arcade.Sprite {
+-  declare body: Phaser.Physics.Arcade.Body;
++export class Ship extends Simulated {
++  // Its body is in ShipEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Sprite | null = null;
++  @rotation turn = 0;
+   private cursors: Phaser.Types.Input.Keyboard.CursorKeys;
+   private way = { x: 1, y: 0 };
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "crate");
+-    scene.add.existing(this);
+-    scene.physics.add.existing(this);
+-    this.cursors = scene.input.keyboard!.createCursorKeys();
++  constructor(x: number, y: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.cursors = this.sprite!.scene.input.keyboard!.createCursorKeys();
+   }
+ 
+-  update(): void {
+-    if (this.cursors.left.isDown) { this.setVelocityX(-50); this.flipX = true; }
+-    else { this.setVelocityX(50); this.flipX = false; }
+-    this.setAngle(this.angle + 2);
+-    if (this.cursors.up.isDown) this.scene.physics.velocityFromRotation(this.rotation, 200, this.body.velocity);
+-    if (this.cursors.down.isDown) this.body.velocity.copy(this.way).scale(20);
+-    if (this.body.velocity.length() > 80) this.body.velocity.subtract(this.way).add(new Phaser.Math.Vector2(0, 2));
+-    if (this.x > 800) this.body.velocity = new Phaser.Math.Vector2(-5, this.way.y);
++  @simulate update(body: Physics2D.Body): void {
++    if (this.cursors.left.isDown) { body.velocity = new Vec2(-50, body.velocity.y); View(() => this.sprite?.setFlipX(true)); }
++    else { body.velocity = new Vec2(50, body.velocity.y); View(() => this.sprite?.setFlipX(false)); }
++    this.turn += 2 * Math.PI / 180;
++    if (this.cursors.up.isDown) body.velocity = new Vec2(Math.cos(this.turn), Math.sin(this.turn)).scale(200);
++    if (this.cursors.down.isDown) body.velocity = new Vec2(this.way.x, this.way.y).scale(20);
++    if (body.velocity.length() > 80) body.velocity = body.velocity.sub(new Vec2(this.way.x, this.way.y)).add(new Vec2(0, 2));
++    if (this.position.x > 800) body.velocity = new Vec2(-5, this.way.y);
+   }
++
++  /** Only the picture turns. The body stays upright, as in Phaser. */
++  @view show() {
++    this.sprite?.setRotation(this.turn);
++  }
+ }
+ 
++/** A Ship with its body. It passes through Star and Shelf, as in Phaser. */
++export const ShipEntity = defineEntity({
++  ship: Ship,
++  body: new Physics2D.Body({ gravityScale: 0, fixedRotation: true, layer: 2, mask: ~12 }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(20, 16), friction: 0 }),
++});
++
++/** Makes what shows a Ship. */
++export function shipSprite(scene: Phaser.Scene, ship: Ship) {
++  ship.sprite = scene.add.sprite(0, 0, "crate");
++  return ship.sprite;
++}
++
+ /** Its turn is asked for: within half a turn, as Phaser has it. */
+-export class Mine extends Phaser.Physics.Arcade.Image {
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "bomb");
+-    scene.add.existing(this);
+-    scene.physics.add.existing(this);
+-    this.setRotation(1);
++export class Mine extends Simulated {
++  // Its body is in MineEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
++  @rotation turn = 0;
++  visible = true;
++
++  constructor(x: number, y: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.turnTo(1);
+   }
+ 
+-  update(): void {
+-    this.rotation += 0.1;
+-    if (this.rotation < 0) this.setVisible(false);
++  @simulate update(): void {
++    this.turnTo(this.turn + 0.1);
++    if (this.turn < 0) this.visible = false;
+   }
++
++  /** Turns it to `turn`, in radians, and keeps that within half a turn. */
++  turnTo(turn: number) {
++    this.turn = turn - Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
++  }
++
++  /** Only the picture turns. The body stays upright, as in Phaser. */
++  @view show() {
++    this.sprite?.setVisible(this.visible);
++    this.sprite?.setRotation(this.turn);
++  }
+ }
+ 
++/** A Mine with its body. */
++export const MineEntity = defineEntity({
++  mine: Mine,
++  body: new Physics2D.Body({ type: "kinematic" }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(8, 12), trigger: true }),
++});
++
++/** Makes what shows a Mine. */
++export function mineSprite(scene: Phaser.Scene, mine: Mine) {
++  mine.sprite = scene.add.image(0, 0, "bomb");
++  return mine.sprite;
++}
++
+ /** It has nothing but what it is, and the scene pairs it with the ship: it's split with it. */
+-export class Star extends Phaser.Physics.Arcade.Image {
++export class Star extends Simulated {
++  // Its body is in StarEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
+   worth = 10;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "bomb");
+-    scene.add.existing(this);
+-    scene.physics.add.existing(this);
+-    this.setCircle(4);
++  constructor(x: number, y: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
+   }
+ }
+ 
++/** A Star with its body. It passes through Ship and another Star, as in Phaser. */
++export const StarEntity = defineEntity({
++  star: Star,
++  body: new Physics2D.Body({ gravityScale: 0, fixedRotation: true, layer: 4, mask: ~6 }),
++  circle: new Physics2D.CircleCollider({ radius: 4, offset: new Vec2(0, -2), friction: 0 }),
++});
++
++/** Makes what shows a Star. */
++export function starSprite(scene: Phaser.Scene, star: Star) {
++  star.sprite = scene.add.image(0, 0, "bomb");
++  return star.sprite;
++}
++
+ /** ...and this with the star. */
+-export class Shelf extends Phaser.Physics.Arcade.Image {
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "crate");
+-    scene.physics.add.existing(this, true);
++export class Shelf extends Simulated {
++  // Its body is in ShelfEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
++
++  constructor(x: number, y: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
+   }
+ }
+ 
++/** A Shelf with its body. It passes through Ship, as in Phaser. */
++export const ShelfEntity = defineEntity({
++  shelf: Shelf,
++  body: new Physics2D.Body({ type: "static", layer: 8, mask: ~2 }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(20, 16) }),
++});
++
++/** Makes what shows a Shelf. */
++export function shelfSprite(scene: Phaser.Scene, shelf: Shelf) {
++  shelf.sprite = scene.add.image(0, 0, "crate");
++  return shelf.sprite;
++}
++
+ /** Nothing pairs it with one that is split. */
+ export class Cloud extends Phaser.Physics.Arcade.Image {
+   constructor(scene: Phaser.Scene, x: number, y: number) {
+@@ -79,5 +156,39 @@
+ }
+ 
+ /** A class on one line, and one that extends it. */
+-export class Coin extends Phaser.Physics.Arcade.Sprite { protected speed = 20; update() { this.setVelocityX(this.speed); this.angle += 3; } }
+-export class Ruby extends Coin { readonly worth = 50; } // here
++export class Coin extends Simulated {
++  sprite: Phaser.GameObjects.Sprite | null = null;
++  texture: string;
++  @rotation turn = 0;
++  protected speed = 20;
++
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
++  }
++
++  @simulate update(body: Physics2D.Body) { body.velocity = new Vec2(this.speed, body.velocity.y); this.turn += 3 * Math.PI / 180; }
++
++  /** Only the picture turns. The body stays upright, as in Phaser. */
++  @view show() {
++    this.sprite?.setRotation(this.turn);
++  }
++}
++
++/** Makes what shows a Coin. */
++export function coinSprite(scene: Phaser.Scene, coin: Coin) {
++    coin.sprite = scene.add.sprite(0, 0, coin.texture);
++    return coin.sprite;
++}
++export class Ruby extends Coin {
++  // Its body is in RubyEntity. Boxes bump into each other a little differently than in Phaser.
++  readonly worth = 50;
++}
++
++/** A Ruby with its body. */
++export const RubyEntity = defineEntity({
++  ruby: Ruby,
++  body: new Physics2D.Body({ type: "kinematic" }),
++  box: new Physics2D.BoxCollider({ trigger: true }),
++}); // here
+
+Done:
+  src/things.ts:5: split: Ship: its picture is in sprite, which shipSprite makes, and its body in ShipEntity
+  src/things.ts:18: tick: update
+  src/things.ts:19: wrapped: `this.sprite?.setFlipX(true)` in `View(() => ...)`: It only draws.
+  src/things.ts:20: wrapped: `this.sprite?.setFlipX(false)` in `View(() => ...)`: It only draws.
+  src/things.ts:48: split: Mine: its picture is in sprite, which mineSprite makes, and its body in MineEntity
+  src/things.ts:60: tick: update
+  src/things.ts:91: split: Star: its picture is in sprite, which starSprite makes, and its body in StarEntity
+  src/things.ts:116: split: Shelf: its picture is in sprite, which shelfSprite makes, and its body in ShelfEntity
+  src/things.ts:159: split: Coin: its picture is in sprite, which coinSprite makes
+  src/things.ts:171: tick: update
+
+Stays as it is:
+  src/scene.ts:4: Space is a Phaser Scene, so it stays the page's.
+
+Check these:
+  src/things.ts:21,171: These lines run once a tick now. Check their speed.
+
+Left for you (23 things):
+  src/scene.ts:18: The page can't make a Ship. Make it in a @simulate, @on or @command method.
+  src/scene.ts:19: The page can't make a Mine. Make it in a @simulate, @on or @command method.
+  src/scene.ts:20: The page can't make a Shelf. Make it in a @simulate, @on or @command method.
+  src/scene.ts:22: The page can't make a Star. Make it in a @simulate, @on or @command method.
+  src/scene.ts:27: Neither Ship nor Star hears the other, as they pass through each other. Ask Physics2D.overlap in Ship's update.
+  src/scene.ts:28: Star bumps into Shelf by its own body. Take this line out.
+  src/scene.ts:30: Ship can't meet Gem, which is still Phaser's. Give Gem a Physics2D.Body.
+  src/scene.ts:31: Ship doesn't bump into Gem, which is still Phaser's. Give Gem a Physics2D.Body.
+  src/scene.ts:32: Ship meets none of Phaser's pictures. Give those a static Physics2D.Body.
+  src/scene.ts:32: Phaser no longer tells when Ship meets rocks. Hear it in Ship with @on(Physics2D.Touched).
+  src/scene.ts:33: Ship meets none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.
+  src/scene.ts:33: Phaser no longer tells when Ship meets a tile. Hear it in Ship with @on(Physics2D.Touched).
+  src/scene.ts:34: Phaser no longer tells when Ship meets Mine. Hear it in Ship with @on(Physics2D.Touched).
+  src/scene.ts:38: The match calls Ship.update each tick. Take this call out.
+  src/scene.ts:39: The match calls Mine.update each tick. Take this call out.
+  src/things.ts:5: The page shows no Ship yet. Add sim.models(Ship, ship => shipSprite(this, ship)) to its scene.
+  src/things.ts:9: cursors holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:48: The page shows no Mine yet. Add sim.models(Mine, mine => mineSprite(this, mine)) to its scene.
+  src/things.ts:91: The page shows no Star yet. Add sim.models(Star, star => starSprite(this, star)) to its scene.
+  src/things.ts:116: The page shows no Shelf yet. Add sim.models(Shelf, shelf => shelfSprite(this, shelf)) to its scene.
+  src/things.ts:154: The match's body has no setMaxVelocity, so Gem stays whole. Limit body.velocity each tick.
+  src/things.ts:159: The page shows no Coin yet. Add sim.models(Coin, coin => coinSprite(this, coin)) to its scene.
+  src/things.ts:184: Nothing says how large Ruby's picture is. Give its box in RubyEntity a size.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

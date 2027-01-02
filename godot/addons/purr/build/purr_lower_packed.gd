@@ -34,6 +34,7 @@ var _cls := ""       # the class whose function is being read
 var _in := ""        # ...the function
 var _ret := ""       # ...and what it returns
 var _here := []      # the Packed arrays the game names
+var _having := {}    # a field's name: the classes that have one of that name, each with it or with the function that gives it
 var _scopes: Array = []   # name: [its type, what _held has it by, whether it was declared with `:=`]
 
 
@@ -46,6 +47,12 @@ func prepare(l: PurrLower, scripts: Array, texts: Array) -> void:
 			if not _functions.has(f.name):
 				_functions[f.name] = []
 			_functions[f.name].append([c.name, f])
+	for c in _scripts.values():
+		for f in c.fields + c.get("statics", []) + c.consts:
+			_has_field(f.name, c.name, f)
+		for f in c.funcs:
+			if f.name.begins_with(GIVEN_BY[0]) and f.name.ends_with(GIVEN_BY[1]):
+				_has_field(f.name.trim_prefix(GIVEN_BY[0]).trim_suffix(GIVEN_BY[1]), c.name, {"given_by": f})
 	for i in ROUNDS:
 		_more = false
 		_round()
@@ -53,6 +60,16 @@ func prepare(l: PurrLower, scripts: Array, texts: Array) -> void:
 			break
 	_saying = true
 	_round()
+
+
+static var GIVEN_BY := PurrGDParser.GETTER.split("%s")
+
+
+func _has_field(name: String, cls: String, f: Dictionary) -> void:
+	if not _having.has(name):
+		_having[name] = {}
+	if not _having[name].has(cls):
+		_having[name][cls] = f
 
 
 func _round() -> void:
@@ -612,7 +629,7 @@ func _place(e: Dictionary) -> String:
 			if on.begins_with("Dictionary"):
 				return _takes(on)
 	var type := _type(e)
-	return type if type != MIXED or e.k == "attr" and _scripts.values().any(func(c: Dictionary) -> bool: return _field_of(c, e.name) != "") else ""
+	return type if type != MIXED or e.k == "attr" and _having.get(e.name, {}).keys().any(func(cls: String) -> bool: return _field_of(cls, e.name) != "") else ""
 
 
 # The type of the field `name` of what is of the type `type`: of every one of that name where that isn't known
@@ -624,26 +641,21 @@ func _field(type: String, name: String) -> String:
 	var seen := {}
 	while _scripts.has(cls) and not seen.has(cls):
 		seen[cls] = true
-		var found := _field_of(_scripts[cls], name)
+		var found := _field_of(cls, name)
 		if found != "":
 			return found
 		cls = _scripts[cls].extends
 	if type == _cls or not type in ["", MIXED]:
 		return MIXED
 	var any := ""
-	for c in _scripts.values():
-		any = _both(any, _field_of(c, name))
+	for its: String in _having.get(name, {}):
+		any = _both(any, _field_of(its, name))
 	return any if any != "" else MIXED
 
 
-func _field_of(c: Dictionary, name: String) -> String:
-	for f in c.fields + c.get("statics", []) + c.consts:
-		if f.name == name:
-			return _declared(f)
-	for f in c.funcs:
-		if f.name == PurrGDParser.GETTER % name:
-			return f.get("of", f.ret)
-	return ""
+func _field_of(cls: String, name: String) -> String:
+	var f: Dictionary = _having.get(name, {}).get(cls, {})
+	return "" if f.is_empty() else f.given_by.get("of", f.given_by.ret) if f.has("given_by") else _declared(f)
 
 
 func _declared(f: Dictionary) -> String:

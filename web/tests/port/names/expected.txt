@@ -54,7 +54,7 @@ Done:
   src/match.ts:19: tick: update: dt was in seconds
 
 Stays as it is:
-  src/match.ts:5: Simulated keeps it, and it has no tick of its own. Match stays a plain class.
+  src/match.ts:7: Simulated keeps it, and it has no tick of its own. Match stays a plain class.
 
 Left for you (4 things):
   src/main.ts:5: The page can't make a Hint. Make it in a @simulate, @on or @command method.

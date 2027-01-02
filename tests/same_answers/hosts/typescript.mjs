@@ -111,39 +111,37 @@ class Vec3 {
 }
 class Vec2 {}
 class Quat {}
-// An entity of defineEntity is an object for each class it has, all at one place. new Bullet(3) and Bullet.spawn() of a class
-// that one has make the others first, as Bullet's own constructor begins
+// An entity of defineEntity is an object for each class it has, all at one place. new Bullet(3), which is read as
+// create(Bullet, [3]), and Bullet.spawn() of a class that one has make the others first, before Bullet's own constructor begins
 const entities = [];
-let making = null, start = null;
+let place = null;
 class Simulated {
-    #at; // (Private: a case may have a method at of its own)
+    #at = place ?? [new Vec3()]; // (Private: a case may have a method at of its own)
     static spawn({ position, ...given } = {}) {
-        start = position ?? null;
-        const made = new this();
+        const made = create(this, [], position);
         if (position) made.position = position;
         return Object.assign(made, given);
-    }
-    constructor() {
-        this.#at = making ?? [start ?? new Vec3()];
-        start = null;
-        const whole = making ? [] : entities.filter(e => Object.values(e).includes(new.target));
-        if (whole.length > 1) throw Error("Which entity?");
-        for (const of of Object.values(whole[0] ?? {}).filter(of => of !== new.target)) together(this.#at, () => new of());
     }
     get position() { return this.#at[0]; }
     set position(to) { this.#at[0] = to; }
     get alive() { return true; } // (No case destroys one)
 }
-function together(at, make) {
-    const before = making;
-    making = at;
-    try { return make(); } finally { making = before; }
+function build(of, given, at) {
+    const before = place;
+    place = at;
+    try { return new of(...given); } finally { place = before; }
+}
+function create(of, given, position) {
+    const whole = entities.filter(e => Object.values(e).includes(of)), at = [position ?? new Vec3()];
+    if (whole.length > 1) throw Error("Which entity?");
+    for (const other of Object.values(whole[0] ?? {})) if (other !== of) build(other, [], at);
+    return build(of, given, at);
 }
 function defineEntity(classes) {
     entities.push(classes);
     return {
         spawn({ position, ...given } = {}) {
-            const at = [position ?? new Vec3()], made = Object.fromEntries(Object.entries(classes).map(([key, of]) => [key, together(at, () => new of())]));
+            const at = [position ?? new Vec3()], made = Object.fromEntries(Object.entries(classes).map(([key, of]) => [key, build(of, [], at)]));
             if (position) at[0] = position;
             for (const key in given) Object.assign(made[key], given[key]);
             return { ...made, get position() { return at[0]; } };
@@ -173,7 +171,15 @@ export default async function typescript(options) {
     // Run together, by Node. One that it stops at is said, and the rest go on without it
     async function host(list) {
         const answers = new Map(), page = join(options.work, "plain.mjs");
-        const code = c => ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
+        // (`new Bullet(3)` of a class of the case's: create makes its entity)
+        const creates = ({ factory: f }) => file => {
+            const own = new Set(file.statements.filter(ts.isClassDeclaration).map(c => c.name?.text)), look = n => {
+                n = ts.visitEachChild(n, look, undefined);
+                return ts.isNewExpression(n) && own.has(n.expression.text) ? f.createCallExpression(f.createIdentifier("create"), undefined, [n.expression, f.createArrayLiteralExpression(n.arguments)]) : n;
+            };
+            return ts.visitNode(file, look);
+        };
+        const code = c => ts.transpileModule(named(c), { transformers: { before: [creates] }, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
         for (let left = list; left.length;) {
             const three = left.some(c => asks(c.source)) ? `globalThis.THREE = await import(${JSON.stringify(pathToFileURL(join(web, "node_modules/three/build/three.module.js")).href)});\n` : "";
             writeFileSync(page, `${three}const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`

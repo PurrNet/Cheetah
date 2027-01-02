@@ -5,6 +5,7 @@
 // Assets/Game/PurrListeners.g.cs, Unity compiled it into Identities.Game, and the match calls it inside the tick, its
 // fields the match's. The runner switched Unity's own call of it off, so the raise's shown line doesn't call it again
 // here. The Inspector wires it to the SirenLight's `Flash` too, plain C#: Unity's own, called as the shown line plays.
+// The Precinct spawns a Post, whose two Sirens, on its root and under it, are wired to the Warden on its root.
 // The scene is not in Build Settings (the game starts in the Arena), so it is opened by its path, which an editor
 // does and a player doesn't: these are an editor's tests.
 
@@ -35,8 +36,8 @@ namespace Identities.Tests
         public IEnumerator StartTheMatch()
         {
             yield return EditorSceneManager.LoadSceneAsyncInPlayMode(Scene, new LoadSceneParameters(LoadSceneMode.Single));
-            siren = Object.FindAnyObjectByType<Siren>();
-            warden = Object.FindAnyObjectByType<Warden>();
+            siren = GameObject.Find("Siren").GetComponent<Siren>();
+            warden = GameObject.Find("Warden").GetComponent<Warden>();
             light = Object.FindAnyObjectByType<SirenLight>();
             Assert.IsNotNull(siren, "the Sirens scene has the Siren");
             Assert.IsNotNull(warden, "...the Warden");
@@ -101,6 +102,18 @@ namespace Identities.Tests
             var sounded = siren.sounded;
             yield return Until(() => siren.sounded > sounded, 10, "another sound");
             Assert.AreEqual(siren.sounded, warden.heard, "the Warden heard each sound once: in the match, not again as the shown line played");
+        }
+
+        // The Warden on the root of the Post that code spawned hears its two Sirens in the match, each sound once
+        [UnityTest]
+        public IEnumerator ASpawnedPrefabsRootHearsItsOwnSirens()
+        {
+            yield return Until(() => GameObject.Find("Post(Clone)") is GameObject shown && Shown(shown), 30, "the match to show the Post");
+            var post = GameObject.Find("Post(Clone)");
+            var (its, horn) = (post.GetComponent<Siren>(), post.transform.Find("Horn").GetComponent<Siren>());
+            yield return Until(() => its.sounded >= 2 && horn.sounded >= 2, 30, "the Post's Sirens to sound twice each");
+            Assert.AreEqual(its.sounded + horn.sounded, post.GetComponent<Warden>().heard, "the root's Warden heard each sound of both once");
+            Assert.AreEqual(horn.sounded, post.GetComponent<Warden>().last, "...handed the count the raise was");
         }
     }
 }

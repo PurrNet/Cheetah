@@ -541,6 +541,16 @@ purr_add_game(purr_box2d_one_way_grouped SOURCES box2d/bridge.c box2d/test/one_w
 target_include_directories(purr_box2d_one_way_grouped PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_one_way_grouped PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_grouped COMMAND purr_box2d_one_way_grouped)
+# ...with a shape made again of other fields while it's let through, or while it stands there (box2d/test/one_way_resized.purr)
+purr_add_game(purr_box2d_one_way_resized SOURCES box2d/bridge.c box2d/test/one_way_resized.purr NAME one_way_resized
+    PACKAGES Box2D box2d/box2d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_resized_test.c)
+target_include_directories(purr_box2d_one_way_resized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box2d_one_way_resized PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box2d_one_way_resized COMMAND purr_box2d_one_way_resized)
 # ...passed by rays and casts that ask to, as the bodies are let through (QueryFilter.oneWay; box2d/test/one_way_casts.purr)
 purr_add_game(purr_box2d_one_way_casts SOURCES box2d/bridge.c box2d/test/one_way_casts.purr NAME oneway_casts PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_casts_test.c)
@@ -1780,6 +1790,20 @@ foreach(dimension 2 3)
     endforeach()
 endforeach()
 
+# ...and a predicted body keeps what it's made of that is another entity's: a shape, or a car's wheels.
+foreach(dimension 2 3)
+    set(test purr_box${dimension}d_near_parts)
+    purr_add_game(${test}
+        SOURCES box${dimension}d/bridge.c test/near_parts.purr
+        NAME near_parts DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/near_parts_test.c)
+    target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${test} PRIVATE NEAR_PARTS_${dimension}D=1)
+    target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+    add_test(NAME ${test} COMMAND ${test})
+    set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
 foreach(dimension 2 3)
     foreach(lists "" _LISTS)
@@ -1978,6 +2002,7 @@ foreach(dimension 2 3)
     set(moved_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.moved.purr")
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/box${dimension}d/unity.json" moved_rules)
     set(moved_text "// From packages/box${dimension}d/unity.json: what a game whose code moves Transforms has besides\n")
+    string(APPEND moved_text "#if PACKAGE_NAMED_AtBone // (the bake says it where it has one: unity_physics.inc, parts_glue)\n#define BODIES_ON_BONES\n#endif\n")
     foreach(moved_key movedSource partsMovedSource boneSource)
         string(JSON moved_lines LENGTH "${moved_rules}" ${moved_key})
         math(EXPR moved_last "${moved_lines} - 1")

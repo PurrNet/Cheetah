@@ -153,3 +153,49 @@ export class It extends Simulated {
         for (const said of ItLog.said) this.out.push(said);
     }
 }
+
+### WholeOwnDefault
+class ItLog extends Simulated { static said: string[] = []; static say(text: string): i32 { ItLog.said.push(text); return ItLog.said.length; } }
+class ItGlow extends Simulated { constructor(by: i32 = ItLog.say("glow default")) { super(); ItLog.say(`glow ${by}`); } }
+class ItBullet extends Simulated {
+    constructor(public speed: i32, public spread: i32 = ItLog.say("own default"), public left: i32 = spread + 1) { super(); ItLog.say(`bullet ${speed} ${spread}`); }
+}
+class ItPlain extends Simulated { constructor(public n: i32 = ItLog.say("plain default")) { super(); } }
+const ItBulletEntity = defineEntity({ bullet: ItBullet, glow: ItGlow });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const a = new ItBullet(ItLog.say("given")), b = new ItBullet(1, ItLog.say("spread")), c = new ItPlain();
+        this.out.push(`${a.spread} ${a.left} ${b.spread} ${b.left} ${c.n}`);
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### InMap
+class ItUnit extends Simulated {
+    bag: i32[] = [];
+    constructor(public n: i32 = 1) { super(); }
+    hit(by: i32): void { this.n -= by; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    by = new Map<i32, ItUnit>();
+    asked: i32 = 0;
+    key(): i32 { return this.asked++ % 2; }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, ItUnit>();
+        m.set("a", new ItUnit(1));
+        m.get("a")!.n += 5;
+        m.get("a")!.n++;
+        (m.get("a")!).hit(2);
+        m.get("a")!.bag.push(3);
+        m.get("a")!.bag[0] = 4;
+        m.get("a")!.position = m.get("a")!.position.add(Vec3.one);
+        this.by.set(0, new ItUnit(10));
+        this.by.set(1, m.get("a")!);
+        for (let i: i32 = 0; i < 3; i++) this.by.get(this.key())!.n += this.key() * 100 + 1;
+        this.by.get(this.key())!.n = this.by.get(0)!.n * 2;
+        m.get("b")?.hit(3);
+        this.out.push(`${m.get("a")!.n} ${m.get("a")!.bag[0]} ${m.get("a")!.position.x} ${this.by.get(0)!.n} ${this.by.get(1)!.n} ${this.asked}`);
+    }
+}
