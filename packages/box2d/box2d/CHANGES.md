@@ -543,6 +543,14 @@ compares the two after every step.
   them: its other contacts with them are held off too. The package calls it
   before a step, for the platforms that group alone, so the narrow phase asks
   nothing more of any touch; what it says it goes by is the last step's.
+- **`shape.c`, `box2d.h`: `b2Shapes_MakeContact`** (2027-01-01, marked `Purr:`,
+  for a collider that changes inside a one-way platform). The package makes a
+  shape again when its fields change, and the old shape's contacts go, their
+  `b2_simHeldOff` with them. This makes the contact of two shapes ahead of the
+  step that would find it, with the mark if it's told to. It asks what
+  `b2FlushCandidatePairs` asks, and whether the fat bounds overlap. The package
+  calls it before a step, only for contacts that ask the pre-solve callback.
+  `b2RefilterShape` shares its look at two shapes' filters (`b2ShapesMayMeet`).
 
 ### Which of a body's shapes weigh
 
