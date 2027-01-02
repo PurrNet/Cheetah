@@ -1,4 +1,5 @@
 #include <string.h>
+#include <time.h>
 
 #include "purr/events.h"
 #include "purr_test.h"
@@ -252,4 +253,109 @@ PURR_TEST(events_rows_go_where_an_event_that_reads_them_goes)
     PURR_CHECK(purr_heard_row_count(rows, 8) == 2 && rows && ((const uint64_t *)(rows + 1))[1] == 101);
     purr_hearing_free(&h);
     purr_event_log_free(&out);
+}
+
+// What a tick delivered, told by looking at every mark in turn: what the index by identity has to agree with.
+typedef struct told_mark {
+    uint64_t same, handlers;
+    uint32_t target;
+    uint16_t event;
+    bool met;
+} told_mark;
+
+// The handlers `heard` goes out to, or 0 when the tick delivered it already.
+static uint64_t told(told_mark *marks, uint32_t *marked, const purr_heard *heard)
+{
+    const bool availability = (heard->wants & PURR_HEARD_AVAILABILITY) != 0u;
+    for (uint32_t i = 0; i < *marked; i++) {
+        told_mark *m = &marks[i];
+        if (m->event != heard->event || m->same != heard->same || m->target != (uint32_t)heard->target.birth) continue;
+        if (m->met && !availability) continue;
+        m->met = true;
+        if (!availability) return 0;
+        const uint64_t deliver = heard->handlers & ~m->handlers;
+        m->handlers |= heard->handlers;
+        return deliver;
+    }
+    marks[(*marked)++] = (told_mark){heard->same, heard->handlers, (uint32_t)heard->target.birth, heard->event, true};
+    return heard->handlers;
+}
+
+PURR_TEST(events_run_again_at_random_go_out_as_when_every_mark_is_looked_at)
+{
+    static told_mark marks[4][4096];
+    uint32_t marked[4] = {0};
+    purr_event_log out = {.taken = true};
+    purr_hearing h = {0};
+    purr_hearing_init(&h, 4, &out);
+    uint32_t seed = 12345, wrong = 0, went = 0;
+    for (uint32_t round = 0; round < 600; round++) {
+        const uint32_t tick = (seed = seed * 1664525u + 1013904223u) >> 30; // Each of the ring's, run again and again
+        if (round % 37 == 36) { // Confirmed: it starts anew
+            purr_hearing_confirm(&h, tick);
+            purr_event_log_clear(&out);
+            marked[tick] = 0;
+        }
+        purr_event_log *run = purr_hearing_begin(&h, tick);
+        PURR_REQUIRE(run != NULL);
+        for (uint32_t i = 0; i < marked[tick]; i++) marks[tick][i].met = false;
+        static uint64_t expected[256];
+        const uint32_t sends = ((seed = seed * 1664525u + 1013904223u) >> 16) % 120u;
+        for (uint32_t i = 0; i < sends; i++) {
+            const uint32_t r = (seed = seed * 1664525u + 1013904223u) >> 8;
+            purr_heard *heard = purr_event_log_push(run, (uint32_t)sizeof *heard, BUILD);
+            heard->event = (uint16_t)(1u + r % 3u);
+            heard->target = (purr_entity){1u + (r >> 2) % 5u, 1u};
+            heard->same = (r >> 6) % 4u;
+            heard->handlers = 1u + (r >> 9) % 7u;
+            heard->wants = (uint8_t)(PURR_HEARD_PREDICTED | ((r >> 13) % 4u == 0u ? PURR_HEARD_AVAILABILITY : 0u));
+            expected[i] = told(marks[tick], &marked[tick], heard);
+        }
+        purr_event_log_clear(&out);
+        purr_hearing_end(&h, tick);
+        uint32_t at = 0;
+        const purr_heard *heard = purr_event_log_next(&out, &at);
+        for (uint32_t i = 0; i < sends; i++) {
+            if (!expected[i]) continue;
+            if (!heard || heard->handlers != expected[i]) wrong++;
+            heard = heard ? purr_event_log_next(&out, &at) : NULL;
+            went++;
+        }
+        if (heard) wrong++;
+    }
+    PURR_CHECK(wrong == 0);
+    PURR_CHECK(went > 1000);
+    purr_hearing_free(&h);
+    purr_event_log_free(&out);
+}
+
+// The seconds `ticks` ticks of `events` events each take, each run twice, as a tick predicted again is.
+static double heard_in(const uint32_t ticks, const uint32_t events, const uint32_t alike)
+{
+    purr_event_log out = {.taken = true};
+    purr_hearing h = {0};
+    purr_hearing_init(&h, 64, &out);
+    const clock_t began = clock();
+    for (uint32_t tick = 0; tick < ticks; tick++) {
+        for (uint32_t again = 0; again < 2; again++) {
+            purr_event_log *run = purr_hearing_begin(&h, tick);
+            for (uint32_t i = 0; i < events; i++) sent(run, 1, 1u + i / alike, 0xA, PURR_HEARD_PREDICTED);
+            purr_hearing_end(&h, tick);
+            purr_event_log_clear(&out);
+        }
+        purr_hearing_confirm(&h, tick);
+    }
+    const double seconds = (double)(clock() - began) / CLOCKS_PER_SEC;
+    purr_hearing_free(&h);
+    purr_event_log_free(&out);
+    return seconds;
+}
+
+PURR_TEST(events_of_a_tick_cost_what_as_many_in_several_do)
+{
+    for (uint32_t alike = 1; alike <= 32768u; alike *= 32768u) { // Each event another, then all alike
+        const double apart = heard_in(256, 128, alike), together = heard_in(1, 32768, alike);
+        // 128 times the time when each is looked for among all the others
+        PURR_CHECK(together < 0.1 + apart * 10.0);
+    }
 }
