@@ -130,6 +130,7 @@ typedef struct source {
     int line_count;
     bool objects;  // Of a language whose lists, maps and classes are objects, as its last line says (objects.h)
     bool authored; // Game and third-party package sources, excluding generated text and built-in packages.
+    bool games;    // Those, and the game's code that was given as text (compile_input.game_text): what its developers wrote
 } source;
 
 typedef enum diag_severity {

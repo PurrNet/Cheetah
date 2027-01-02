@@ -576,6 +576,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         src->path = inputs[i].path;
         src->package = inputs[i].package;
         src->authored = !inputs[i].text && !inputs[i].builtin_package;
+        src->games = src->authored || inputs[i].game_text;
         char *text;
         const char *given = inputs[i].text;
         if (given) {

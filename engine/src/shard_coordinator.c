@@ -680,17 +680,15 @@ int32_t purr_shard_coordinator_owner(const purr_shard_coordinator *c, const purr
     return -1;
 }
 
-// The handles of an ARRIVE's tree (after its header, flags and lender) go to
+// The handles of an ARRIVE's tree go to
 // the directory as the shard it went to's. One carried again was noted, and
 // its tree may have gone on elsewhere since
 static void note_tree(purr_shard_coordinator *c, const uint8_t *data, const uint32_t size, const uint32_t to, const bool again)
 {
-    if (size < 18u) return;
+    if (size < PURR_SHARD_ARRIVE_TREE + 4u) return;
     if (to < c->count) c->shards[to].arrival = c->shards[to].batch + 1u; // Its next instructions have it
     if (again) return;
-    purr_reader r = {data, size, 9u, false};
-    purr_read_u8(&r);
-    purr_read_u32(&r);
+    purr_reader r = {data, size, PURR_SHARD_ARRIVE_TREE, false};
     const uint32_t count = purr_read_u32(&r);
     for (uint32_t i = 0; i < count && !r.failed; i++) {
         const uint32_t record = purr_read_u32(&r);
@@ -721,10 +719,8 @@ static void protect_pending_arrivals(purr_shard_coordinator *c)
         purr_shard_outgoing message;
         while (purr_shard_next_outgoing(&out, &message)) {
             if (message.data[0] != PURR_SHARD_ARRIVE) continue;
-            if (message.size < 18u) return;
-            purr_reader tree = {message.data, message.size, 9u, false};
-            purr_read_u8(&tree);
-            purr_read_u32(&tree);
+            if (message.size < PURR_SHARD_ARRIVE_TREE + 4u) return;
+            purr_reader tree = {message.data, message.size, PURR_SHARD_ARRIVE_TREE, false};
             const uint32_t count = purr_read_u32(&tree);
             if (tree.failed || !count || count > (tree.size - tree.at) / 20u) return;
             for (uint32_t i = 0; i < count; i++) {
