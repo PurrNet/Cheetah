@@ -356,11 +356,17 @@ namespace PurrNet.Cheetah
             Subscribe<T>(EntitySubs.GetValue(node, static _ => new List<Subscribed>()), handler, verified);
         }
 
+        // Something here waits for the server to confirm what it hears, which the runner tells the match (purr_runner.gd)
+        static void Waits() => Engine.GetMainLoop()?.SetMeta(WaitsMeta, true);
+
+        static readonly StringName WaitsMeta = "_purr_waits";
+
         static void Subscribe<T>(List<Subscribed> of, Delegate handler, bool verified) where T : struct, IEvent
         {
             var group = of.Find(s => s.EventType == typeof(T) && s.Verified == verified);
             if (group == null) of.Add(group = new Subscribed { EventType = typeof(T), Verified = verified, Raise = RaiseSubscribed<T>, Give = GiveSubscribed<T> });
             group.Handlers.Add(handler);
+            if (verified) Waits();
             Runner()?.Call("want_event", IsShared(typeof(T)) ? typeof(T).FullName.Substring(SharedSpace.Length) : typeof(T).FullName ?? typeof(T).Name, ReferenceEquals(of, MatchSubs));
         }
 

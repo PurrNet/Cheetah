@@ -225,6 +225,9 @@ namespace Godot
         public void Set(StringName property, Variant value) { }
         public void SetDeferred(StringName property, Variant value) { }
         public bool HasMethod(StringName method) => false;
+        public void SetMeta(StringName name, Variant value) => (meta ??= new Dictionary<string, Variant>())[name] = value;
+        public bool HasMeta(StringName name) => meta != null && meta.ContainsKey(name);
+        Dictionary<string, Variant> meta;
         public bool HasSignal(StringName signal) => false;
         public Error Connect(StringName signal, Callable callable, uint flags = 0) => Error.Ok;
         public void Disconnect(StringName signal, Callable callable) { }

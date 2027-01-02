@@ -27,6 +27,18 @@ namespace PurrNet.Cheetah.Unity
         // (SendReads), so zero event data is serialized when no subscriber is registered.
         internal static Action<PurrRunner, ulong[]> ViewsMarkHeard;
 
+        // Whether the game's C# has anything that waits for the server to confirm an event, or had in this Play
+        internal static Func<bool> ViewsHearVerified;
+
+        internal int verifiedSaid = -1; // What the match was told of it: 1, 0, or nothing yet
+
+        // Has the match keep what such handlers hear for a machine that falls far behind, where there are any
+        void SayVerified()
+        {
+            var hears = PurrHearing.Verified || (ViewsHearVerified != null && ViewsHearVerified()) ? 1 : 0;
+            if (hears != verifiedSaid) library.HearsVerified(embed, (byte)(verifiedSaid = hears));
+        }
+
         internal void MarkRead(ulong[] bits, int type) => Mark(bits, type);
 
         // The GameObject that shows the match entity of a handle, in the frame's packet or not: one the packet

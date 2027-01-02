@@ -663,6 +663,9 @@ var _part_order: Array = []
 var _nested_order: Array = []
 var _watched_set := {}   # script class names watched for changed fields
 var _want_all_last := true
+var _waits := false      # something in the build waits for the server to confirm what it hears
+var _waits_shown := false   # ...a line of C# that is shown once
+var _waits_said := -1    # ...or in the scripts that run, as the match was told: 1, 0, or -1 for nothing yet
 ## Each script's properties that hold an Object (another node, a PackedScene) or a list of PackedScenes, which the match's
 ## values don't go into as they are
 var _object_props := {}
@@ -781,6 +784,8 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_load_views(data.get("views", {}))
 	_here = data.get("here", {})
 	_here_of.clear()
+	_waits = _any_verified(data.get("system_views", [])) or _any_verified(data.get("views", {}).values()) \
+		or _here.values().any(_any_verified)
 	for s in _slot_node.size():   # (those a newer build finds shown)
 		if _slot_node[s] != null and is_instance_valid(_slot_node[s]):
 			_hear_here(s)
@@ -813,6 +818,18 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 var _here := {}
 var _here_of := {}       # a script: those of it and of the scripts it extends
 var _heard_here := false # whether any node had some, which a build that takes them out takes from it
+
+
+static func _any_verified(said: Array) -> bool:
+	return said.any(func(one: Dictionary) -> bool: return one.get("verified", false))
+
+
+# Has the match keep what waits for confirmation here for a machine that falls far behind, where anything does
+func _say_waits() -> void:
+	var waits := int(_waits or _waits_shown or get_tree().has_meta(Simulated._World.WAITS))
+	if waits != _waits_said:
+		_waits_said = waits
+		simulation.hears_verified(waits == 1)
 
 
 func _here_in(script: Script) -> Array:
@@ -1686,9 +1703,12 @@ func _sync_view_want() -> void:
 		if es != "" and not wanted_seen.has(es):
 			wanted_seen[es] = true
 			wanted.append(es)
+	_waits_said = -1
+	_waits_shown = false
 	if schema != null:
 		for t in schema.types:
 			var tname: String = t.get("name", "")
+			_waits_shown = _waits_shown or tname.begins_with("PurrShownVerified_")
 			if (tname in ["Animator.Animated", "Navigation.Follower", _tiles.TYPE] or AGENT_SIGNALS.has(tname) or tname.begins_with(VIEWS) or tname.begins_with("PurrShown_") or tname.begins_with("PurrShownVerified_") or tname.begins_with("Changed<")) and not wanted_seen.has(tname):
 				wanted_seen[tname] = true
 				wanted.append(tname)
@@ -4635,6 +4655,7 @@ func _frame_before(delta: float) -> Array:
 	if want_all != _want_all_last:
 		_sync_view_want()
 	_scene_changed_by_hand()
+	_say_waits()
 	var viewport := get_viewport()
 	var size := viewport.get_visible_rect().size
 	var mouse := viewport.get_mouse_position()

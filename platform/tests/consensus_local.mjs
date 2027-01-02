@@ -57,13 +57,13 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // seats: whether somebody new gets the seat of whoever left for good first once every one had a player, as a relay from
 // before 2026-12-31 doesn't: `reseated` then counts them. One who was lost keeps theirs, as they do there for two minutes.
 // free: how many seats of a room are there for who comes, the others being somebody's who is away, or null for all.
-// margins: whether it says how early each input really came, as the relay does, or the same of all. `changes`: when each seat's
-// inputs came that weren't as the one before.
+// margins: whether it says how early each input really came, as the relay does, or the same of all. pressed: called
+// with a seat and the message its input came in, each time a key goes down or up (the last byte of the test's game's).
 // lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
     const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, hosts: {}, unlisted: 0, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, silence: true, silent: 0, seats: true, reseated: 0, free: null, timeouts: [], changes: [], margins: false, loosely: 0, letters: 0, thin: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
+        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, silence: true, silent: 0, seats: true, reseated: 0, free: null, timeouts: [], margins: false, loosely: 0, letters: 0, thin: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -396,10 +396,12 @@ export async function createConsensus(options = {}) {
         const take = (tick, input, guessed) => {
             if (loose) ticks.push(tick);
             else lay.inOrder++;
+            if (tick > (conn.sampled?.tick ?? -1)) { // (Some come again with later ones)
+                if (conn.sampled && conn.sampled.keys !== input.at(-1)) lay.pressed?.(conn.slot, m);
+                conn.sampled = { tick, keys: input.at(-1) };
+            }
             if (tick < room.tick || conn.inputs.get(tick)?.equals(input)) return;
             conn.times.set(tick, performance.now());
-            if (!conn.newest?.equals(input)) (lay.changes[conn.slot] ??= []).push(Date.now());
-            conn.newest = input;
             conn.inputs.set(tick, input);
             hear(conn, tick, input, guessed);
         };

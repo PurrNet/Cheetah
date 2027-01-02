@@ -215,7 +215,7 @@ namespace PurrNet.Cheetah.Unity
         public void OnVerified<T>(Action<T> heard)
         {
             PurrTypes.ValueEvent<T>();
-            PurrHearing.Listen(hearingVerified, heard, true);
+            PurrHearing.ListenVerified<T>(hearingVerified, heard);
         }
 
         public void Off<T>(Action<T> heard)
@@ -238,7 +238,7 @@ namespace PurrNet.Cheetah.Unity
         public void OnVerified<T>(Action<T, PurrEventInfo> heard)
         {
             PurrTypes.ValueEvent<T>();
-            PurrHearing.Listen(hearingVerified, heard, true);
+            PurrHearing.ListenVerified<T>(hearingVerified, heard);
         }
 
         public void Off<T>(Action<T, PurrEventInfo> heard)

@@ -108,7 +108,9 @@ namespace WeaverTests
                 Sim.PurrEvents.Subscribe(onPred);
                 var vAfterFirst = Sim.IdentityEvents.Version;
                 Sim.PurrEvents.Subscribe<DamageEvent>(onPredZero);
+                Program.Check(!Sim.IdentityEvents.Verified, "nothing waits for the server to confirm an event yet");
                 Sim.PurrEvents.Subscribe(onVer, verified: true);
+                Program.Check(Sim.IdentityEvents.Verified, "...and a verified subscriber does, which PurrRunner tells the match");
                 Sim.PurrEvents.Subscribe<DamageEvent>(onVerZero, verified: true);
                 Program.Check(vAfterFirst > v0, "first subscribe advances IdentityEvents.Version");
                 Program.Same(Sim.IdentityEvents.Version, vAfterFirst, "additional subscribers on an already-active channel do not churn Version");

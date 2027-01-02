@@ -1,0 +1,71 @@
+// What handlers hear of a match on a machine that predicts other players wrong and falls behind now and then, never so
+// far that it's sent the world again (events_catching_up_test.c): each event once, as predicted and as confirmed.
+
+settings { maxPlayers = 2; tickRate = 60; }
+
+input Controls { int push; }
+
+component Seat { }
+component Guest { int serial; }
+
+singleton Match
+{
+    int beats;
+    int guests;
+    int pushed;
+}
+
+scene Main { }
+
+// Made before anybody is in it, with a guest of its own: what that sends is heard with the match's next tick
+component Deal { int serial; }
+scene Room
+{
+    int left = 30;
+    prepare(Deal deal) { Spawn(Guest { serial = deal.serial }); }
+}
+
+event Beat { int serial; }
+
+event(PlayerJoined joined) Sit() { Spawn(Seat, Owner { player = joined.player }); }
+
+// What another player pressed is a guess until it comes: a tick guessed wrong runs again
+system Push(Controls controls, mut Match match, with Seat) { match.pushed = match.pushed * 3 + controls.push; }
+
+system Play(mut Match match, Time time, with Main)
+{
+    match.beats += 1;
+    Send(Beat { serial = match.beats });
+    if (time.tick % 20 != 0 || time.tick / 300 % 2 == 1) return; // (No machine predicts past a room that isn't made yet)
+    match.guests += 1;
+    Scene.Load(Room, Deal { serial = match.guests });
+}
+
+system Close(mut Room room)
+{
+    room.left -= 1;
+    if (room.left <= 0) Scene.Unload(this);
+}
+
+// What one kind of handler heard: each serial the one after the last, from the first on
+struct Count { int first; int last; int wrong; }
+
+void Next(mut Count count, int serial)
+{
+    if (count.first == 0) count.first = serial;
+    else if (serial != count.last + 1) count.wrong += 1;
+    count.last = serial;
+}
+
+local singleton Ears
+{
+    Count guessed;
+    Count sure;
+    Count guessedGuests;
+    Count sureGuests;
+}
+
+local event(Beat beat) GuessBeat(mut Ears ears) { Next(ears.guessed, beat.serial); }
+local event(verified Beat beat) SureBeat(mut Ears ears) { Next(ears.sure, beat.serial); }
+local event(Spawned) GuessGuest(Guest guest, mut Ears ears) { Next(ears.guessedGuests, guest.serial); }
+local event(verified Spawned) SureGuest(Guest guest, mut Ears ears) { Next(ears.sureGuests, guest.serial); }

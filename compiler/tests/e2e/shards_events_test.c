@@ -37,6 +37,7 @@ typedef struct machine {
 } machine;
 
 static machine machines[PLAYERS];
+static const purr_game *game = &purr_game_api; // The match's, and its machines'
 
 static void transports(void *user, const uint32_t shard, purr_transport out[2])
 {
@@ -49,19 +50,55 @@ static void *region_end;
 static bool stalled;
 static uint32_t (*take)(void *self, purr_address *from, void *data, uint32_t capacity);
 
+// ...and every way to one machine, whose datagrams are lost while it's `cut`, as are its own
+static struct { void *self; uint32_t index; } ends[PLAYERS * 50u];
+static uint32_t end_count;
+static uint32_t cut = UINT32_MAX;
+static void (*give)(void *self, purr_address to, const void *data, uint32_t size);
+
+static bool is_cut(const void *self)
+{
+    for (uint32_t i = 0; i < end_count; i++) {
+        if (ends[i].self == self && ends[i].index == cut) return true;
+    }
+    return false;
+}
+
 static uint32_t take_unless_stalled(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
-    return stalled && self == region_end ? 0u : take(self, from, data, capacity);
+    if (stalled && self == region_end) return 0u;
+    while (is_cut(self) && take(self, from, data, capacity)) {}
+    return take(self, from, data, capacity);
+}
+
+static void give_unless_cut(void *self, const purr_address to, const void *data, const uint32_t size)
+{
+    if (!is_cut(self)) give(self, to, data, size);
+}
+
+static purr_transport way_of(const uint32_t index, const uint32_t shard)
+{
+    purr_transport t = purr_loopback_endpoint(net, 100u + 50u * index + shard);
+    uint32_t at = 0;
+    while (at < end_count && ends[at].self != t.self) at++;
+    PURR_CHECK(at < sizeof ends / sizeof *ends);
+    if (at == end_count && at < sizeof ends / sizeof *ends) {
+        ends[end_count].self = t.self;
+        ends[end_count++].index = index;
+    }
+    take = t.receive;
+    give = t.send;
+    t.receive = take_unless_stalled;
+    t.send = give_unless_cut;
+    return t;
 }
 
 static bool reach(void *user, const uint32_t shard, const uint64_t match, purr_transport *transport, purr_address *server)
 {
     (void)match;
     const uint32_t index = ((const machine *)user)->index;
-    *transport = purr_loopback_endpoint(net, 100u + 50u * index + shard);
+    *transport = way_of(index, shard);
     if (index == 0 && shard == 1u) region_end = transport->self;
-    take = transport->receive;
-    transport->receive = take_unless_stalled;
     *server = purr_loopback_address(10u + shard);
     return true;
 }
@@ -72,7 +109,7 @@ static void join(const uint32_t index)
     m->index = index;
     m->heard = (purr_event_log){.taken = true};
     const purr_shard_client_desc d = {
-        .client = {.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 100u + 50u * index),
+        .client = {.game = game, .transport = way_of(index, 0u),
                    .server = purr_loopback_address(10u), .lead = 2, .events = &m->heard},
         .reach = reach,
         .user = m,
@@ -301,7 +338,7 @@ static void check_machines(void)
 
 static purr_shards_desc desc_of(void)
 {
-    return (purr_shards_desc){.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
+    return (purr_shards_desc){.game = game, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
                               .split = {2, 1, 1}, .transports = transports};
 }
 
@@ -310,6 +347,8 @@ static void begin(const char *name, const purr_shards_desc *d)
     test = name;
     now = 0;
     root_kept = uncounted = 0;
+    end_count = 0;
+    cut = UINT32_MAX;
     memset(machines, 0, sizeof machines);
     net = purr_loopback_create(3);
     shards = purr_shards_create(d, now);
@@ -451,6 +490,50 @@ PURR_TEST(shards_a_region_that_stalls_says_nothing_twice)
     check_heard(1, 0);
     check_machines();
     finish();
+}
+
+// A machine that hears nothing for longer than the shards keep their ticks goes on from the worlds they send it, and
+// its handlers that wait for confirmation still hear all it skipped, each once and in order, whichever region it was of
+PURR_TEST(shards_a_machine_that_fell_behind_hears_what_was_confirmed_meanwhile)
+{
+    purr_game patient = purr_game_api;
+    patient.timeout = 10u; // (One that's silent for longer than that has left the match)
+    game = &patient;
+    uint32_t sent_again = 0;
+    int back = 0;
+    for (uint32_t round = 0; round < 12u; round++) {
+        const purr_shards_desc d = desc_of();
+        begin("fell behind", &d);
+        PURR_REQUIRE(shards != NULL);
+        if (round % 3u == 1u) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.05, .jitter = 0.01, .loss = 0.02});
+        step();
+        for (uint32_t i = 0; i < 2u; i++) join(i);
+        run(1.5 + round * 0.19);
+        cut = 1u;
+        run(4.3 + round % 4u * 1.3);
+        cut = UINT32_MAX;
+        run(8.0);
+        check_heard(2, 0);
+        const Ears *ears = &machines[1].local.Ears;
+        PURR_CHECK(ears->sure == ROOT_RINGS && ears->near == RINGS - ROOT_RINGS && ears->sureGusts == GUSTS);
+        PURR_CHECK(ears->root.sure == BIT_FROM_1(ROOT_RINGS) && ears->bell7.sure == BIT_FROM_1(40)
+                   && ears->bell11.sure == BIT_FROM_1(30) && ears->bell13.sure == BIT_FROM_1(25));
+        if (ears->sure != ROOT_RINGS || ears->near != RINGS - ROOT_RINGS || ears->sureGusts != GUSTS)
+            printf("%s, round %u: %d of %d of the root's rings, %d of %d of the regions', %d of %d gusts\n", test, round,
+                   ears->sure, ROOT_RINGS, ears->near, RINGS - ROOT_RINGS, ears->sureGusts, GUSTS);
+        // (A region it starts to follow while its home still catches up can tell it of a ring before the home tells the last)
+        PURR_CHECK(ears->again == 0 && ears->wrong == 0);
+        back += ears->back;
+        check_ears(0); // (Nobody cut that one off)
+        check_order(0);
+        for (uint32_t k = 0; k < purr_shards_count(shards); k++) {
+            const purr_client *c = purr_shard_client_session(machines[1].client, k);
+            if (c) sent_again += purr_client_status_of(c).world_resends;
+        }
+        finish();
+    }
+    PURR_CHECK(sent_again >= 6u && back <= 1); // (Of those it still follows at the end)
+    game = &purr_game_api;
 }
 
 // How busy each shard is, as a host would measure it

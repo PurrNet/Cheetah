@@ -307,6 +307,10 @@ var PurrWebLibrary = {
     PurrWebViewAgain: function () {
         return PurrWeb.host().ask('view_again') || 0;
     },
+    PurrWebHearsVerified__deps: ['$PurrWeb'],
+    PurrWebHearsVerified: function (hears) {
+        PurrWeb.host().keep('hears_verified', hears);
+    },
     PurrWebViewPass__deps: ['$PurrWeb'],
     PurrWebViewPass: function (pass) {
         return PurrWeb.host().ask('view_pass', pass) || 0;

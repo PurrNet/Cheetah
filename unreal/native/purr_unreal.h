@@ -15,7 +15,7 @@ extern "C" {
 // with the embed's own number, so the whole's version has both
 #define PURR_UNREAL_TABLE 34u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 74u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 75u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -346,6 +346,7 @@ typedef struct purr_unreal_api {
     // purr/embed.h's calls that take and give plain values, passed on as they are: what each does is said there
     // <embed_api fields>
     void (*player_camera)(purr_unreal_match *match, double x, double y, double z, double pitch, double yaw, double roll, float field_of_view, float aspect, float near_clip, float far_clip, float half_height, bool orthographic);
+    void (*hears_verified)(purr_unreal_match *match, bool hears);
     uint32_t (*player_at)(purr_unreal_match *match, uint32_t place);
     void (*keep)(purr_unreal_match *match, float seconds);
     bool (*pause)(purr_unreal_match *match, bool paused);

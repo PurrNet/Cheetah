@@ -18,6 +18,7 @@ singleton Tally
     int present;      // The players in the match, a bit for each place
     List<int> weight; // Makes the world several datagrams long on any network
     int taps;         // How often a player's space went down
+    int strikes;      // How many Struck every tick sends (Strikes)
 }
 
 input Keys
@@ -100,6 +101,20 @@ command(int by) Bump(mut Tally tally, PlayerID sender)
 {
     tally.granted += by;
     if (sender != default) tally.granters += 1;
+}
+
+// Heard by the other program alone: one each half second, and as many a tick as Strikes asked for
+event Struck { int at; int order; }
+
+system Strike(Tally tally)
+{
+    if (tally.ticks % 30 == 0) Send(Struck { at = tally.ticks, order = 0 });
+    for (var i = 1; i <= tally.strikes; i++) Send(Struck { at = tally.ticks, order = i });
+}
+
+command(int each) Strikes(mut Tally tally, PlayerID sender)
+{
+    tally.strikes = each;
 }
 
 // What a view sees of the match at each frame, which the test's C writes down by its tick
